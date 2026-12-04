@@ -208,3 +208,37 @@ it('lists, searches, filters and deletes records in a table without loading a `L
     expect($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });
+
+it('signs in and out and sends the layout without loading a `Livewire\` class', function (): void {
+    auth()->logout();
+
+    $user = User::factory()->create(['password' => bcrypt('secret')]);
+
+    $this->get('/react/login')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('filament-panels::pages.simple')
+            ->etc());
+
+    $this->post('/react/login', [
+        '_method_name' => 'authenticate',
+        '_state' => ['data' => ['email' => $user->email, 'password' => 'secret', 'remember' => false]],
+    ], [PageController::ENDPOINT_HEADER => 'submit'])
+        ->assertStatus(303);
+
+    $this->assertAuthenticatedAs($user);
+
+    $this->get('/react/posts')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filament.layout.user.name', $user->name)
+            ->has('filament.layout.navigation.0.items')
+            ->etc());
+
+    $this->post('/react/logout')->assertRedirect('/react/login');
+
+    $this->assertGuest();
+
+    expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});

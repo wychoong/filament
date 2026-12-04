@@ -29,6 +29,7 @@ class ReactPanelProvider extends PanelProvider
             ->id('react')
             ->path('react')
             ->react()
+            ->login()
             ->resources([
                 PostResource::class,
             ])

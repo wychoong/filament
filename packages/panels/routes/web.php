@@ -7,6 +7,7 @@ use Filament\Auth\Http\Controllers\LogoutController;
 use Filament\Facades\Filament;
 use Filament\Http\Controllers\RedirectToHomeController;
 use Filament\Http\Controllers\RedirectToTenantController;
+use Filament\Pages\BasePage;
 use Filament\Panel;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\RouteUri;
@@ -35,7 +36,12 @@ Route::name('filament.')
 
                         Route::name('auth.')->group(function () use ($panel): void {
                             if ($panel->hasLogin()) {
-                                Route::get($panel->getLoginRouteSlug(), $panel->getLoginRouteAction())
+                                $loginRouteAction = $panel->getLoginRouteAction();
+
+                                // A login page is served by the panel's front-end driver, as every other page is.
+                                ((is_string($loginRouteAction) && is_subclass_of($loginRouteAction, BasePage::class))
+                                    ? $panel->getFrontendDriver()->registerPageRoute($panel, $panel->getLoginRouteSlug(), $loginRouteAction)
+                                    : Route::get($panel->getLoginRouteSlug(), $loginRouteAction))
                                     ->name('login');
                             }
 

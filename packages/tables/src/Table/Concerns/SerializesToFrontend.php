@@ -254,7 +254,7 @@ trait SerializesToFrontend
      */
     protected function getFrontendPagination(Collection | Paginator | CursorPaginator $records): ?array
     {
-        if ((! $records instanceof LengthAwarePaginator) || (! $this->isPaginated())) {
+        if ((! $records instanceof LengthAwarePaginator) || (! $this->hasRenderPagination())) {
             return null;
         }
 

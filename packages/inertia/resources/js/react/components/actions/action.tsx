@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react'
 import { useEffect, useRef, type MouseEvent, type RefObject } from 'react'
 import type { Text } from '../../../core/types.ts'
 import { usePage } from '../../context.tsx'
@@ -137,6 +138,22 @@ export function Action({
 
         if (handleClick) {
             handleClick()
+
+            return
+        }
+
+        // A URL of the same site, such as another page of the panel, is visited through Inertia.
+        if (
+            node.url &&
+            !node.shouldOpenUrlInNewTab &&
+            !event.metaKey &&
+            !event.ctrlKey &&
+            !event.shiftKey &&
+            new URL(node.url, window.location.href).origin ===
+                window.location.origin
+        ) {
+            event.preventDefault()
+            router.visit(node.url)
 
             return
         }

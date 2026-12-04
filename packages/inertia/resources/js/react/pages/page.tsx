@@ -1,10 +1,11 @@
 import { Link, router, usePage as useInertiaPage } from '@inertiajs/react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
     type ComponentNode,
     createFormStore,
     type NotificationNode,
     type PageNode,
+    type Text,
 } from '../../core/index.ts'
 import { Action } from '../components/actions/action.tsx'
 import { Modals, type ModalNode } from '../components/actions/modals.tsx'
@@ -14,6 +15,11 @@ import { MissingView } from '../components/missing.tsx'
 import { Schema } from '../components/schema.tsx'
 import type { TableNode } from '../components/table/table.tsx'
 import { PageContext, type PageContextValue } from '../context.tsx'
+import {
+    PanelLayout,
+    SimpleLayout,
+    type LayoutNode,
+} from '../layout/panel-layout.tsx'
 import { classNames, isFilled, textProps } from '../utilities.tsx'
 
 export const ENDPOINT_HEADER = 'X-Filament-Endpoint'
@@ -42,6 +48,7 @@ type SharedProps = {
             hasDarkMode: boolean
             isDarkModeForced: boolean
         }
+        layout: LayoutNode | null
         notifications: NotificationNode[]
         icons: PageNode['icons']
     }
@@ -57,11 +64,13 @@ export default function FilamentPage({
     actions,
     table,
     missingView,
+    isSimple = false,
 }: {
     page: PageNode
     actions?: ActionsProp
     table?: (TableNode & { icons: PageNode['icons'] }) | null
     missingView?: string
+    isSimple?: boolean
 }) {
     const { props } = useInertiaPage<SharedProps>()
     const shared = props.filament
@@ -240,98 +249,146 @@ export default function FilamentPage({
     const breadcrumbs = (page.breadcrumbs ?? []) as Breadcrumb[]
     const headerActions = (page.headerActions ?? []) as ComponentNode[]
 
+    const content = missingView ? (
+        <MissingView view={missingView} />
+    ) : (
+        <Schema schema={page.content} />
+    )
+
     return (
         <PageContext.Provider value={context}>
-            <div className="fi-layout">
-                <div
-                    className="fi-main-ctn"
-                    style={{ display: 'flex', opacity: 1 }}
+            {isSimple ? (
+                <SimpleLayout
+                    brandName={shared?.panel.brandName as Text}
+                    hasLogo={page.hasLogo ?? true}
+                    heading={page.heading}
+                    subheading={page.subheading}
+                    maxWidthClass={page.maxWidthClass ?? null}
                 >
-                    <main
-                        id="fi-main-content"
-                        tabIndex={-1}
-                        className={classNames('fi-main', page.maxContentWidth)}
+                    {content}
+                </SimpleLayout>
+            ) : shared?.layout ? (
+                <PanelLayout layout={shared.layout}>
+                    <PageBody
+                        page={page}
+                        breadcrumbs={breadcrumbs}
+                        headerActions={headerActions}
                     >
-                        <div className="fi-page">
-                            <div className="fi-page-header-main-ctn">
-                                {(isFilled(page.heading) ||
-                                    isFilled(page.subheading) ||
-                                    breadcrumbs.length > 0 ||
-                                    headerActions.length > 0) && (
-                                    <header
-                                        className={classNames('fi-header', {
-                                            'fi-header-has-breadcrumbs':
-                                                breadcrumbs.length > 0,
-                                            'fi-header-has-subheading':
-                                                isFilled(page.subheading),
-                                        })}
-                                    >
-                                        <div>
-                                            {breadcrumbs.length > 0 && (
-                                                <Breadcrumbs page={page} />
-                                            )}
-                                            {isFilled(page.heading) && (
-                                                <h1
-                                                    className="fi-header-heading"
-                                                    {...textProps(page.heading)}
-                                                />
-                                            )}
-                                            {isFilled(page.subheading) && (
-                                                <p
-                                                    className="fi-header-subheading"
-                                                    {...textProps(
-                                                        page.subheading,
-                                                    )}
-                                                />
-                                            )}
-                                        </div>
-
-                                        {headerActions.length > 0 && (
-                                            <div className="fi-header-actions-ctn">
-                                                <div
-                                                    className={classNames(
-                                                        'fi-ac',
-                                                        page.headerActionsAlignment
-                                                            ? `fi-align-${page.headerActionsAlignment}`
-                                                            : null,
-                                                    )}
-                                                >
-                                                    {headerActions.map(
-                                                        (action) => (
-                                                            <Action
-                                                                key={
-                                                                    action.key ??
-                                                                    action.name
-                                                                }
-                                                                node={action}
-                                                            />
-                                                        ),
-                                                    )}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </header>
-                                )}
-
-                                <div className="fi-page-main">
-                                    <div className="fi-page-content">
-                                        {missingView ? (
-                                            <MissingView view={missingView} />
-                                        ) : (
-                                            <Schema schema={page.content} />
-                                        )}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </main>
+                        {content}
+                    </PageBody>
+                </PanelLayout>
+            ) : (
+                <div className="fi-layout">
+                    <div
+                        className="fi-main-ctn"
+                        style={{ display: 'flex', opacity: 1 }}
+                    >
+                        <main
+                            id="fi-main-content"
+                            tabIndex={-1}
+                            className="fi-main"
+                        >
+                            <PageBody
+                                page={page}
+                                breadcrumbs={breadcrumbs}
+                                headerActions={headerActions}
+                            >
+                                {content}
+                            </PageBody>
+                        </main>
+                    </div>
                 </div>
-            </div>
+            )}
 
             <Modals modals={modals} />
 
             <Notifications notifications={shared?.notifications ?? []} />
         </PageContext.Provider>
+    )
+}
+
+/**
+ * A simple page, such as the login page, in the simple layout.
+ */
+export function SimpleFilamentPage(props: Parameters<typeof FilamentPage>[0]) {
+    return <FilamentPage {...props} isSimple />
+}
+
+/**
+ * The page's header (breadcrumbs, heading, subheading, header actions) and content, with the markup
+ * of the `filament-panels::pages.page` Blade view.
+ */
+function PageBody({
+    page,
+    breadcrumbs,
+    headerActions,
+    children,
+}: {
+    page: PageNode
+    breadcrumbs: Breadcrumb[]
+    headerActions: ComponentNode[]
+    children: ReactNode
+}) {
+    return (
+        <div className="fi-page">
+            <div className="fi-page-header-main-ctn">
+                {(isFilled(page.heading) ||
+                    isFilled(page.subheading) ||
+                    breadcrumbs.length > 0 ||
+                    headerActions.length > 0) && (
+                    <header
+                        className={classNames('fi-header', {
+                            'fi-header-has-breadcrumbs': breadcrumbs.length > 0,
+                            'fi-header-has-subheading': isFilled(
+                                page.subheading,
+                            ),
+                        })}
+                    >
+                        <div>
+                            {breadcrumbs.length > 0 && (
+                                <Breadcrumbs page={page} />
+                            )}
+                            {isFilled(page.heading) && (
+                                <h1
+                                    className="fi-header-heading"
+                                    {...textProps(page.heading)}
+                                />
+                            )}
+                            {isFilled(page.subheading) && (
+                                <p
+                                    className="fi-header-subheading"
+                                    {...textProps(page.subheading)}
+                                />
+                            )}
+                        </div>
+
+                        {headerActions.length > 0 && (
+                            <div className="fi-header-actions-ctn">
+                                <div
+                                    className={classNames(
+                                        'fi-ac',
+                                        page.headerActionsAlignment
+                                            ? `fi-align-${page.headerActionsAlignment}`
+                                            : null,
+                                    )}
+                                >
+                                    {headerActions.map((action) => (
+                                        <Action
+                                            key={action.key ?? action.name}
+                                            node={action}
+                                        />
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </header>
+                )}
+
+                <div className="fi-page-main">
+                    <div className="fi-page-content">{children}</div>
+                </div>
+            </div>
+        </div>
     )
 }
 

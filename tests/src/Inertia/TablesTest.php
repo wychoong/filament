@@ -122,6 +122,7 @@ it('shows the empty state when no records match', function (): void {
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('table.records', [])
             ->where('table.emptyState.heading', 'No posts')
+            ->where('table.pagination', null)
             ->etc());
 });
 

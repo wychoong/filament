@@ -144,7 +144,8 @@ class SupportServiceProvider extends PackageServiceProvider
             'originalRequest',
             function () {
                 // Use the matched route, not the `X-Livewire` header, so update requests always restore the page's route parameters from the snapshot.
-                if (! app(HandleRequests::class)->isLivewireRoute()) {
+                // Without the Livewire host base (an Inertia-only application), no request is a Livewire request.
+                if ((! HostResolver::usesLivewireBase()) || (! app(HandleRequests::class)->isLivewireRoute())) {
                     return request();
                 }
 

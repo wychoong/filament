@@ -20,6 +20,7 @@
         "filament::components.link"
     ],
     "pages": [
-        "filament-panels::pages.page"
+        "filament-panels::pages.page",
+        "filament-panels::pages.simple"
     ]
 }

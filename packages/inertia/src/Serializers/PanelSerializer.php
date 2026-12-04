@@ -21,6 +21,9 @@ class PanelSerializer
     {
         $panel = Filament::getCurrentOrDefaultPanel();
 
+        // Built before the icons are listed, so the icons it uses are among them.
+        $layout = app(LayoutSerializer::class)->serialize();
+
         return [
             'panel' => [
                 'id' => $panel->getId(),
@@ -28,6 +31,7 @@ class PanelSerializer
                 'hasDarkMode' => $panel->hasDarkMode(),
                 'isDarkModeForced' => $panel->isDarkModeForced(),
             ],
+            'layout' => $layout,
             'notifications' => $this->getNotifications(),
             'icons' => app(IconRegistry::class)->all(),
         ];

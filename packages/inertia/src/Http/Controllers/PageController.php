@@ -9,6 +9,8 @@ use Filament\Notifications\NotificationMailbox;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Schema;
 use Filament\Support\Hosts\HostContext;
+use Illuminate\Contracts\Support\Responsable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -200,7 +202,7 @@ class PageController
         $this->fillState($page, $request);
 
         try {
-            $page->{$method}();
+            $result = $page->{$method}();
         } catch (ValidationException $exception) {
             Inertia::share('errors', (object) array_map(
                 fn (array $messages): string => $messages[0],
@@ -210,7 +212,32 @@ class PageController
             return $this->render($page);
         }
 
-        return $this->getResponseFromHost($page) ?? $this->render($page);
+        return $this->getResponseFromHost($page)
+            ?? $this->getResponseFromResult($result, $request)
+            ?? $this->render($page);
+    }
+
+    /**
+     * A response the method returned, such as the `LoginResponse` of the login page, which Livewire would
+     * also send. A redirect is sent as `303 See Other`, so the browser follows it with a `GET`.
+     */
+    protected function getResponseFromResult(mixed $result, Request $request): ?Response
+    {
+        if ($result instanceof Responsable) {
+            $result = $result->toResponse($request);
+        }
+
+        if (! $result instanceof Response) {
+            return null;
+        }
+
+        app(NotificationMailbox::class)->flush();
+
+        if ($result instanceof RedirectResponse) {
+            $result->setStatusCode(303);
+        }
+
+        return $result;
     }
 
     /**
