@@ -89,4 +89,26 @@ class Frontend
 
         return null;
     }
+
+    /**
+     * Whether a value is plain data (scalars, `null`, and arrays of them) that can be sent as it is.
+     */
+    public static function isPlainData(mixed $value): bool
+    {
+        if (is_scalar($value) || ($value === null)) {
+            return true;
+        }
+
+        if (! is_array($value)) {
+            return false;
+        }
+
+        foreach ($value as $item) {
+            if (! static::isPlainData($item)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 }

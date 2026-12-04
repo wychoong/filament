@@ -191,3 +191,39 @@ compile({
     },
     outfile: './packages/inertia/dist/react/app.js',
 })
+
+// The view names the React bundle registers, for the server's check in tests (see `ComponentRegistry`).
+if (!isDev) {
+    const builtInsOutfile = './packages/inertia/dist/react/.built-ins.mjs'
+
+    await esbuild.build({
+        entryPoints: ['./packages/inertia/resources/js/react/built-ins.tsx'],
+        bundle: true,
+        format: 'esm',
+        platform: 'node',
+        jsx: 'automatic',
+        packages: 'external',
+        outfile: builtInsOutfile,
+        logLevel: 'error',
+    })
+
+    try {
+        const { builtInComponents, builtInPages } = await import(
+            new URL(`../${builtInsOutfile}`, import.meta.url)
+        )
+
+        fs.writeFileSync(
+            './packages/inertia/dist/react/components.json',
+            JSON.stringify(
+                {
+                    components: Object.keys(builtInComponents).sort(),
+                    pages: Object.keys(builtInPages).sort(),
+                },
+                null,
+                4,
+            ) + '\n',
+        )
+    } finally {
+        fs.rmSync(builtInsOutfile)
+    }
+}

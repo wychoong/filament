@@ -127,11 +127,6 @@ class Form extends Component implements CanEntangleWithSingularRelationships, Ex
         return $schema;
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'schemas.form';
-    }
-
     /**
      * @return array<string, mixed>
      */

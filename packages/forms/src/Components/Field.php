@@ -798,11 +798,6 @@ class Field extends Component implements Contracts\HasValidationRules
         return $this->shouldTranslateLabel ? __($label) : $label;
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'forms.field';
-    }
-
     /**
      * @return array<string, mixed>
      */

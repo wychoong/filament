@@ -13,7 +13,8 @@ it('serialises a submit button with the classes of its Blade output', function (
 
     expect($action->toFrontendArray())
         ->toMatchArray([
-            'type' => 'action',
+            'type' => Action::BUTTON_VIEW,
+            'kind' => 'action',
             'name' => 'save',
             'view' => 'button',
             'label' => 'Save',
@@ -34,6 +35,7 @@ it('serialises a link with a URL and an icon', function (): void {
 
     expect($action->toFrontendArray())
         ->toMatchArray([
+            'type' => Action::LINK_VIEW,
             'view' => 'link',
             'url' => 'https://example.com',
             'shouldOpenUrlInNewTab' => true,

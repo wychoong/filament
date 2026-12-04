@@ -18,7 +18,9 @@ export type SchemaNode = {
 }
 
 export type ComponentNode = {
+    /** The component's view name, which the registry looks its front-end component up by. */
     type: string
+    kind?: string
     key: string | null
     statePath: string | null
     gridColumn?: HtmlAttributes

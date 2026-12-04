@@ -1007,11 +1007,6 @@ class DateTimePicker extends Field implements Contracts\HasAffixes, HasEmbeddedV
         return 'datetime-local';
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'forms.date-time-picker';
-    }
-
     /**
      * Round 1 renders the native browser input only.
      *

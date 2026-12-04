@@ -140,11 +140,6 @@ class Toggle extends Field implements HasEmbeddedView
         ];
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'forms.toggle';
-    }
-
     /**
      * @return array<string, mixed>
      */

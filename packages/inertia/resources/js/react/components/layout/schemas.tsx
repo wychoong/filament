@@ -5,10 +5,6 @@ import { classNames, isFilled, textProps } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
 import { ChildSchema, Schema } from '../schema.tsx'
 
-export function Group({ node }: FilamentComponentProps) {
-    return <ChildSchema node={node} />
-}
-
 export function Grid({ node }: FilamentComponentProps) {
     return <ChildSchema node={node} />
 }
@@ -244,12 +240,12 @@ export function Section({ node }: FilamentComponentProps) {
 }
 
 export const layoutComponents = {
-    'schemas.embedded-schema': EmbeddedSchema,
-    'schemas.form': Form,
-    'schemas.grid': Grid,
-    'schemas.group': Group,
-    'schemas.section': Section,
-    'schemas.text': Text,
+    'Filament\\Schemas\\Components\\EmbeddedSchema': EmbeddedSchema,
+    'filament-schemas::components.form': Form,
+    // `Group` has no view of its own: its embedded HTML is overridden with the `Grid` view's name.
+    'filament-schemas::components.grid': Grid,
+    'filament-schemas::components.section': Section,
+    'filament-schemas::components.text': Text,
 }
 
 export { Fragment }

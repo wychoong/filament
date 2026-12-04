@@ -446,10 +446,10 @@ export function DateTimePicker({ node }: FilamentComponentProps) {
 }
 
 export const fieldComponents = {
-    'forms.checkbox': Checkbox,
-    'forms.date-time-picker': DateTimePicker,
-    'forms.select': Select,
-    'forms.text-input': TextInput,
-    'forms.textarea': Textarea,
-    'forms.toggle': Toggle,
+    'filament-forms::components.checkbox': Checkbox,
+    'filament-forms::components.date-time-picker': DateTimePicker,
+    'filament-forms::components.select': Select,
+    'filament-forms::components.text-input': TextInput,
+    'filament-forms::components.textarea': Textarea,
+    'filament-forms::components.toggle': Toggle,
 }

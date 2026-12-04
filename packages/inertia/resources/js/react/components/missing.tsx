@@ -1,31 +1,44 @@
+import { useEffect } from 'react'
 import type { FilamentComponentProps } from '../registry.tsx'
 
-declare const process: { env: { NODE_ENV?: string } }
+const reported = new Set<string>()
 
 /**
- * Shown for a component that has a Blade view but no front-end component, so it is never a silent
- * blank. `window.filamentThrowOnMissingComponents` (set in tests) turns it into an error.
+ * Shown for a component whose view name has no registered front-end component, so it is never a
+ * silent blank. The view name is logged once as a console error. `window.filamentThrowOnMissingComponents`
+ * (set in tests) turns it into an error.
  */
 export function Missing({ node }: FilamentComponentProps) {
-    const description =
-        node.type === 'missing' ? (node.props?.class ?? 'component') : node.type
+    return <MissingView view={node.type} />
+}
 
+export function MissingView({ view }: { view: string }) {
     if (
         (window as { filamentThrowOnMissingComponents?: boolean })
             .filamentThrowOnMissingComponents
     ) {
-        throw new Error(
-            `[${description}] is not available in the React front end.`,
-        )
+        throw new Error(`[${view}] is not available in the React front end.`)
     }
+
+    useEffect(() => {
+        if (reported.has(view)) {
+            return
+        }
+
+        reported.add(view)
+
+        console.error(
+            `[${view}] is not available in the React front end. Register a component for it with registerComponents().`,
+        )
+    }, [view])
 
     return (
         <div
             className="fi-inertia-missing-component"
-            data-missing-component={description}
+            data-missing-component={view}
             role="note"
         >
-            [{description}] is not available in the React front end.
+            [{view}] is not available in the React front end.
         </div>
     )
 }

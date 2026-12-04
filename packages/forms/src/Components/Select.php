@@ -2052,7 +2052,6 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
 
         ob_start(); ?>
 
-
                 <?php if ($isNative) { ?>
                     <?php $options = $this->getOptions(); ?>
 
@@ -2206,11 +2205,6 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
             ),
             extraWrapperAttributes: ['class' => 'fi-fo-select-wrp'],
         );
-    }
-
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'forms.select';
     }
 
     /**

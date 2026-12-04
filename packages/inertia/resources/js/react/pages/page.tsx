@@ -6,6 +6,7 @@ import {
     type PageNode,
 } from '../../core/index.ts'
 import { Notifications } from '../components/notifications.tsx'
+import { MissingView } from '../components/missing.tsx'
 import { Schema } from '../components/schema.tsx'
 import { PageContext, type PageContextValue } from '../context.tsx'
 import { classNames, isFilled, textProps } from '../utilities.tsx'
@@ -30,7 +31,13 @@ type SharedProps = {
  * The page component Inertia renders for every Filament page (`filament/page`). The page's form state
  * lives in a store in the browser, and is sent back to the page's own URL when a form is submitted.
  */
-export default function FilamentPage({ page }: { page: PageNode }) {
+export default function FilamentPage({
+    page,
+    missingView,
+}: {
+    page: PageNode
+    missingView?: string
+}) {
     const { props } = useInertiaPage<SharedProps>()
     const shared = props.filament
     const store = useMemo(() => createFormStore(page.state), [page.url])
@@ -131,7 +138,11 @@ export default function FilamentPage({ page }: { page: PageNode }) {
 
                                 <div className="fi-page-main">
                                     <div className="fi-page-content">
-                                        <Schema schema={page.content} />
+                                        {missingView ? (
+                                            <MissingView view={missingView} />
+                                        ) : (
+                                            <Schema schema={page.content} />
+                                        )}
                                     </div>
                                 </div>
                             </div>

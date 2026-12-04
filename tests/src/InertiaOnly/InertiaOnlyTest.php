@@ -25,7 +25,7 @@ it('renders a page without loading a `Livewire\` class', function (): void {
     $this->get('/react/spike')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('filament/page')
+            ->component('filament-panels::pages.page')
             ->where('page.state.data.name', 'Dan')
             ->etc());
 

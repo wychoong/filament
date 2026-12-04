@@ -1,12 +1,14 @@
 import { createInertiaApp } from '@inertiajs/react'
 import { createRoot } from 'react-dom/client'
-import { actionComponents } from './components/actions/action.tsx'
-import { layoutComponents } from './components/layout/schemas.tsx'
-import { fieldComponents } from './components/fields/inputs.tsx'
+import { builtInComponents, builtInPages } from './built-ins.tsx'
 import FilamentPage from './pages/page.tsx'
-import { registerComponents } from './registry.tsx'
+import { registerComponents, registerPages, resolvePage } from './registry.tsx'
 
-export { registerComponents, resolveComponent } from './registry.tsx'
+export {
+    registerComponents,
+    registerPages,
+    resolveComponent,
+} from './registry.tsx'
 export type { FilamentComponentProps } from './registry.tsx'
 export {
     usePage,
@@ -15,26 +17,22 @@ export {
     useCondition,
 } from './context.tsx'
 
-registerComponents({
-    ...layoutComponents,
-    ...fieldComponents,
-    ...actionComponents,
-})
+registerComponents(builtInComponents)
+registerPages(builtInPages)
 
-const pages: Record<string, unknown> = {
-    'filament/page': FilamentPage,
+/**
+ * A page whose `$view` has no registered page component is rendered as a standard Filament page, with
+ * the "not available" placeholder in place of its content.
+ */
+function missingPage(view: string) {
+    return function MissingPage(props: Record<string, any>) {
+        return <FilamentPage {...(props as any)} missingView={view} />
+    }
 }
 
 createInertiaApp({
-    resolve: (name: string) => {
-        const page = pages[name]
-
-        if (!page) {
-            throw new Error(`Unknown Filament page component [${name}].`)
-        }
-
-        return page as never
-    },
+    resolve: (name: string) =>
+        (resolvePage(name) ?? missingPage(name)) as never,
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />)
     },

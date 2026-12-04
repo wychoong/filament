@@ -463,11 +463,6 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
         return parent::mutatesStateForValidation() || $this->hasStripCharacters() || $this->isTrimmed();
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'forms.text-input';
-    }
-
     /**
      * @return array<string, mixed>
      */

@@ -57,7 +57,8 @@ trait SerializesToFrontend
         $attributes = $this->getFrontendAttributes($view, $size, $isDisabled);
 
         return [
-            'type' => 'action',
+            'type' => $this->getView(),
+            'kind' => 'action',
             'key' => $this->getName(),
             'name' => $this->getName(),
             'view' => $view,

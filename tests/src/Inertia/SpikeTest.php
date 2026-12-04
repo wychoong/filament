@@ -16,12 +16,12 @@ it('renders a page of a `react()` panel as an Inertia page', function (): void {
     $this->get('/react/spike')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('filament/page')
+            ->component('filament-panels::pages.page')
             ->where('page.heading', 'Spike')
             ->where('page.state.data.name', 'Dan')
-            ->where('page.content.components.0.type', 'schemas.form')
-            ->where('page.content.components.0.schemas.default.components.0.type', 'schemas.embedded-schema')
-            ->where('page.content.components.0.schemas.default.components.0.schemas.default.components.0.type', 'schemas.section')
+            ->where('page.content.components.0.type', 'filament-schemas::components.form')
+            ->where('page.content.components.0.schemas.default.components.0.type', 'Filament\Schemas\Components\EmbeddedSchema')
+            ->where('page.content.components.0.schemas.default.components.0.schemas.default.components.0.type', 'filament-schemas::components.section')
             ->etc());
 });
 
@@ -32,7 +32,7 @@ it('calls the form\'s submit handler and renders the page with the state it left
     ], [PageController::ENDPOINT_HEADER => 'submit'])
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('filament/page')
+            ->component('filament-panels::pages.page')
             ->where('page.state.data.name', 'Taylor')
             ->where('filament.notifications.0.title.html', 'Saved Taylor')
             ->etc());

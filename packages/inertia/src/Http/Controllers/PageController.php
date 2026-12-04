@@ -57,7 +57,7 @@ class PageController
 
     protected function render(object $page): InertiaResponse
     {
-        return Inertia::render('filament/page', [
+        return Inertia::render($page->getView(), [
             'page' => fn (): array => app(PageSerializer::class)->serialize($page),
         ]);
     }

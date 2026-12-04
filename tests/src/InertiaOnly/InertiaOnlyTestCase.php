@@ -7,6 +7,7 @@ use BladeUI\Icons\BladeIconsServiceProvider;
 use Filament\Actions\ActionsServiceProvider;
 use Filament\FilamentServiceProvider;
 use Filament\Forms\FormsServiceProvider;
+use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\InertiaServiceProvider;
 use Filament\Notifications\NotificationsServiceProvider;
 use Filament\Schemas\SchemasServiceProvider;
@@ -54,6 +55,9 @@ abstract class InertiaOnlyTestCase extends BaseTestCase
 
     protected function defineEnvironment($app): void
     {
+
+        // The monorepo's test environment is not `testing`, so the check is turned on here.
+        ComponentRegistry::checkViews();
         $app['config']->set('auth.providers.users.model', User::class);
         $app['config']->set('database.default', 'testing');
         $app['config']->set('inertia.testing.ensure_pages_exist', false);

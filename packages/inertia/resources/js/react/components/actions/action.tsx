@@ -12,7 +12,8 @@ import {
 import { Icon } from '../icon.tsx'
 
 export type ActionNode = {
-    type: 'action'
+    type: string
+    kind: 'action'
     key: string
     name: string
     view: 'button' | 'link' | 'icon-button' | 'badge'
@@ -268,6 +269,10 @@ export function Actions({ node }: FilamentComponentProps) {
 }
 
 export const actionComponents = {
-    action: Action,
-    'schemas.actions': Actions,
+    // An action's view is one of the Blade components it renders with; `kind` tells it from a group.
+    'filament::components.badge': Action,
+    'filament::components.button.index': Action,
+    'filament::components.icon-button': Action,
+    'filament::components.link': Action,
+    'filament-schemas::components.actions': Actions,
 }

@@ -78,7 +78,7 @@ export function SchemaComponent({
     )
     const Component = resolveComponent(node.type) ?? Missing
 
-    if (node.type === 'action' || node.type === 'action-group') {
+    if (node.kind === 'action' || node.kind === 'action-group') {
         return (
             <div
                 className={classNames('fi-sc-action', {

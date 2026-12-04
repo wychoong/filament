@@ -1,0 +1,23 @@
+{
+    "components": [
+        "Filament\\Schemas\\Components\\EmbeddedSchema",
+        "filament-forms::components.checkbox",
+        "filament-forms::components.date-time-picker",
+        "filament-forms::components.select",
+        "filament-forms::components.text-input",
+        "filament-forms::components.textarea",
+        "filament-forms::components.toggle",
+        "filament-schemas::components.actions",
+        "filament-schemas::components.form",
+        "filament-schemas::components.grid",
+        "filament-schemas::components.section",
+        "filament-schemas::components.text",
+        "filament::components.badge",
+        "filament::components.button.index",
+        "filament::components.icon-button",
+        "filament::components.link"
+    ],
+    "pages": [
+        "filament-panels::pages.page"
+    ]
+}

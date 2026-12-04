@@ -48,9 +48,4 @@ class Grid extends Component implements CanEntangleWithSingularRelationships, Ha
 
         <?php return ob_get_clean();
     }
-
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'schemas.grid';
-    }
 }

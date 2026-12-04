@@ -178,11 +178,6 @@ class Actions extends Component implements HasEmbeddedView
         return (bool) $this->evaluate($this->isSticky);
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'schemas.actions';
-    }
-
     /**
      * @return array<string, mixed>
      */

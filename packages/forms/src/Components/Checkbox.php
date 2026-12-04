@@ -84,11 +84,6 @@ class Checkbox extends Field implements HasEmbeddedView
         ];
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'forms.checkbox';
-    }
-
     /**
      * @return array<string, mixed>
      */

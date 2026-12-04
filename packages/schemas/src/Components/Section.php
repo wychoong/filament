@@ -518,11 +518,6 @@ class Section extends Component implements CanEntangleWithSingularRelationships,
         return 1;
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'schemas.section';
-    }
-
     /**
      * @return array<string, mixed>
      */

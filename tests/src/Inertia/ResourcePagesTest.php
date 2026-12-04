@@ -17,10 +17,10 @@ it('renders the create page with the form and its actions', function (): void {
     $this->get('/react/posts/create')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
-            ->component('filament/page')
+            ->component('filament-panels::pages.page')
             ->where('page.heading', 'Create Post')
             ->where('page.content.components.0.props.submitHandler', 'create')
-            ->where('page.content.components.0.schemas.footer.components.0.type', 'schemas.actions')
+            ->where('page.content.components.0.schemas.footer.components.0.type', 'filament-schemas::components.actions')
             ->where('page.content.components.0.schemas.footer.components.0.schemas.default.components.0.name', 'create')
             ->where('page.content.components.0.schemas.footer.components.0.schemas.default.components.0.submit', 'create')
             ->where('page.content.components.0.schemas.footer.components.0.schemas.default.components.1.method', 'createAnother')

@@ -240,11 +240,6 @@ class Text extends Component implements HasEmbeddedView
         <?php return ob_get_clean();
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'schemas.text';
-    }
-
     /**
      * The classes are built by the same attribute helpers as the Blade output, so the colors match.
      *

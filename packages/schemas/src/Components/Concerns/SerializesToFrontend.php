@@ -2,40 +2,33 @@
 
 namespace Filament\Schemas\Components\Concerns;
 
-use Closure;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Enums\Width;
+use Filament\Support\Frontend\Frontend;
 use Illuminate\View\ComponentAttributeBag;
 
 /**
  * Turns a schema component into the plain array a JavaScript front end renders.
  *
- * Each built-in component names its front-end component in `getDefaultFrontendComponent()`. A custom
- * component names its own with `$frontendComponent` (the counterpart of `$view`). A component with only
- * a Blade view is sent as `missing`, so the front end can show that it is not available.
+ * The front end looks its component up by the component's view name, the same name Blade uses: the
+ * `$view` of a component that has one, otherwise the name its embedded HTML can be overridden with
+ * (`$publishedViewOverrideCheckPath`), otherwise its class. A class therefore works with either front
+ * end without changes; a name the React registry does not know is shown as a placeholder in the browser.
  */
 trait SerializesToFrontend
 {
-    protected string | Closure | null $frontendComponent = null;
-
-    public function frontendComponent(string | Closure | null $component): static
-    {
-        $this->frontendComponent = $component;
-
-        return $this;
-    }
-
+    /**
+     * The name the front end looks the component up by.
+     */
     #[Unexposed]
-    public function getFrontendComponent(): ?string
+    public function getFrontendType(): string
     {
-        return $this->evaluate($this->frontendComponent) ?? $this->getDefaultFrontendComponent();
-    }
+        if ($this->hasView()) {
+            return $this->getView();
+        }
 
-    #[Unexposed]
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return null;
+        return $this->getPublishedViewOverrideCheckPath() ?? static::class;
     }
 
     /**
@@ -44,10 +37,8 @@ trait SerializesToFrontend
     #[Unexposed]
     public function toFrontendArray(): array
     {
-        $frontendComponent = $this->getFrontendComponent();
-
         return [
-            'type' => $frontendComponent ?? 'missing',
+            'type' => $this->getFrontendType(),
             'key' => $this->getKey(isAbsolute: true),
             'statePath' => filled($this->getStatePath(isAbsolute: false)) ? $this->getStatePath() : null,
             'gridColumn' => $this->getFrontendGridColumnAttributes(),
@@ -55,9 +46,10 @@ trait SerializesToFrontend
             'isGridContainer' => $this->isGridContainer(),
             'isLiberatedFromContainerGrid' => $this->isLiberatedFromContainerGrid(),
             'visibility' => $this->getFrontendVisibility(),
-            'props' => ($frontendComponent === null)
-                ? ['class' => static::class, 'view' => $this->getView()]
-                : $this->getFrontendProps(),
+            'props' => [
+                ...$this->getFrontendProps(),
+                ...$this->getFrontendViewData(),
+            ],
             'schemas' => $this->getFrontendChildSchemas(),
         ];
     }
@@ -75,6 +67,36 @@ trait SerializesToFrontend
             'class' => $attributes->get('class'),
             'style' => $attributes->get('style'),
         ];
+    }
+
+    /**
+     * The data passed with `view()` or `viewData()`, sent as the `viewData` prop when it is plain data.
+     * Values that are not plain data (models, closures' results that are objects, views) are left out,
+     * and their keys are listed in `omittedViewData`, so the front end never receives an object.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendViewData(): array
+    {
+        if (! $this->hasView()) {
+            return [];
+        }
+
+        $viewData = [];
+        $omittedKeys = [];
+
+        foreach ($this->getViewData() as $key => $value) {
+            if (Frontend::isPlainData($value)) {
+                $viewData[$key] = $value;
+            } else {
+                $omittedKeys[] = $key;
+            }
+        }
+
+        return array_filter([
+            'viewData' => $viewData,
+            'omittedViewData' => $omittedKeys,
+        ]);
     }
 
     /**

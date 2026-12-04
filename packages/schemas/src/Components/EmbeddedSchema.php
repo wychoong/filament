@@ -39,11 +39,6 @@ class EmbeddedSchema extends Component implements HasEmbeddedView
         return $this->getLivewire()->getSchema($this->getName())->toHtml();
     }
 
-    public function getDefaultFrontendComponent(): ?string
-    {
-        return 'schemas.embedded-schema';
-    }
-
     /**
      * @return array<string, array<string, mixed>>
      */

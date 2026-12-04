@@ -2,6 +2,7 @@
 
 namespace Filament\Inertia\Serializers;
 
+use Filament\Inertia\ComponentRegistry;
 use Filament\Support\Frontend\IconRegistry;
 use LogicException;
 
@@ -17,6 +18,8 @@ class PageSerializer
         }
 
         $data = $page->toFrontendArray();
+
+        ComponentRegistry::ensureViewsAreAvailable($data, method_exists($page, 'getView') ? $page->getView() : null);
 
         $context = $page->getHostContext();
 
