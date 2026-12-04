@@ -25,6 +25,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Js;
+use Illuminate\View\ComponentAttributeBag;
 use Livewire\Component;
 use LogicException;
 
@@ -331,6 +332,14 @@ class Column extends ViewComponent
      */
     public function getCellAttributesHtml(): string
     {
+        return $this->getCellAttributeBag()->toHtml();
+    }
+
+    /**
+     * @internal Never call or override this method. It is not part of the public API and may change in minor and patch releases.
+     */
+    public function getCellAttributeBag(): ComponentAttributeBag
+    {
         $columnAlignment = $this->getAlignment();
         $columnVerticalAlignment = $this->getVerticalAlignment();
 
@@ -341,7 +350,7 @@ class Column extends ViewComponent
             (($columnVerticalAlignment instanceof VerticalAlignment) ? "fi-vertical-align-{$columnVerticalAlignment->value}" : (is_string($columnVerticalAlignment) ? $columnVerticalAlignment : '')),
             (filled($columnHiddenFrom = $this->getHiddenFrom()) ? "{$columnHiddenFrom}:fi-hidden" : ''),
             (filled($columnVisibleFrom = $this->getVisibleFrom()) ? "{$columnVisibleFrom}:fi-visible" : ''),
-        ])->toHtml();
+        ]);
     }
 
     /**

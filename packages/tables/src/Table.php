@@ -52,6 +52,7 @@ class Table extends ViewComponent implements HasEmbeddedView
     use Table\Concerns\HasRecordUrl;
     use Table\Concerns\HasToolbar;
     use Table\Concerns\HasToolbarActions;
+    use Table\Concerns\SerializesToFrontend;
 
     protected ?string $publishedViewOverrideCheckPath = 'filament-tables::index';
 

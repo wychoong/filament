@@ -12,6 +12,7 @@ use Filament\Inertia\InertiaServiceProvider;
 use Filament\Notifications\NotificationsServiceProvider;
 use Filament\Schemas\SchemasServiceProvider;
 use Filament\Support\SupportServiceProvider;
+use Filament\Tables\TablesServiceProvider;
 use Filament\Tests\Fixtures\Inertia\Providers\ReactPanelProvider;
 use Filament\Tests\Fixtures\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -49,6 +50,7 @@ abstract class InertiaOnlyTestCase extends BaseTestCase
             NotificationsServiceProvider::class,
             SchemasServiceProvider::class,
             SupportServiceProvider::class,
+            TablesServiceProvider::class,
             ReactPanelProvider::class,
         ];
     }

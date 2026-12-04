@@ -1,6 +1,8 @@
 {
     "components": [
         "Filament\\Schemas\\Components\\EmbeddedSchema",
+        "Filament\\Schemas\\Components\\EmbeddedTable",
+        "Filament\\Schemas\\Components\\RenderHook",
         "filament-forms::components.checkbox",
         "filament-forms::components.date-time-picker",
         "filament-forms::components.select",

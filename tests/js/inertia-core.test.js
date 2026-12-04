@@ -40,8 +40,13 @@ test('`setPath()` turns an empty PHP array into an object for a named key, and k
 
     assert.ok(Array.isArray(nextState.mountedActions))
     assert.deepEqual(nextState.mountedActions[0].data, { title: 'Hello' })
-    assert.equal(JSON.stringify(nextState.mountedActions[0].data), '{"title":"Hello"}')
-    assert.deepEqual(setPath({ tags: ['a'] }, 'tags.1', 'b'), { tags: ['a', 'b'] })
+    assert.equal(
+        JSON.stringify(nextState.mountedActions[0].data),
+        '{"title":"Hello"}',
+    )
+    assert.deepEqual(setPath({ tags: ['a'] }, 'tags.1', 'b'), {
+        tags: ['a', 'b'],
+    })
 })
 
 test('`resolveRelativePath()` resolves paths against the container state path', () => {
@@ -146,4 +151,42 @@ test('`getDependencies()` lists the paths a condition reads', () => {
         ['data.a', 'data.b'],
     )
     assert.equal(getDependencies({ type: 'js', expression: 'true' }), null)
+})
+
+test('`tableUrl()` replaces query string parameters, with nested values in brackets', async () => {
+    const { tableUrl } =
+        await import('../../packages/inertia/resources/js/core/table.ts')
+
+    const url = tableUrl(
+        'http://localhost/posts?search=a&filters[kind][value]=one&page=3&tab=all',
+        {
+            search: 'b',
+            filters: { kind: { value: 'two' }, status: { value: null } },
+            page: null,
+        },
+    )
+
+    assert.equal(
+        decodeURIComponent(url),
+        'http://localhost/posts?tab=all&search=b&filters[kind][value]=two',
+    )
+    assert.equal(
+        tableUrl('http://localhost/posts?filters[kind][value]=one', {
+            filters: null,
+        }),
+        'http://localhost/posts',
+    )
+})
+
+test('`pluralize()` chooses the form of a translation as `trans_choice()` does', async () => {
+    const { pluralize } =
+        await import('../../packages/inertia/resources/js/core/table.ts')
+
+    const selected = '1 record selected|:count records selected'
+    const overview = '{1} Showing 1 result|[2,*] Showing :total results'
+
+    assert.equal(pluralize(selected, 1, { count: '1' }), '1 record selected')
+    assert.equal(pluralize(selected, 3, { count: '3' }), '3 records selected')
+    assert.equal(pluralize(overview, 1, { total: '1' }), 'Showing 1 result')
+    assert.equal(pluralize(overview, 7, { total: '7' }), 'Showing 7 results')
 })

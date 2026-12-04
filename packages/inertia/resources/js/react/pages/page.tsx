@@ -12,6 +12,7 @@ import { Icon } from '../components/icon.tsx'
 import { Notifications } from '../components/notifications.tsx'
 import { MissingView } from '../components/missing.tsx'
 import { Schema } from '../components/schema.tsx'
+import type { TableNode } from '../components/table/table.tsx'
 import { PageContext, type PageContextValue } from '../context.tsx'
 import { classNames, isFilled, textProps } from '../utilities.tsx'
 
@@ -54,10 +55,12 @@ type SharedProps = {
 export default function FilamentPage({
     page,
     actions,
+    table,
     missingView,
 }: {
     page: PageNode
     actions?: ActionsProp
+    table?: (TableNode & { icons: PageNode['icons'] }) | null
     missingView?: string
 }) {
     const { props } = useInertiaPage<SharedProps>()
@@ -66,9 +69,15 @@ export default function FilamentPage({
         () =>
             createFormStore({
                 ...page.state,
+                ...getTableFiltersState(table),
                 mountedActions: actions?.mountedActions ?? [],
             }),
         [page.url],
+    )
+
+    // The keys of the table records selected for a bulk action.
+    const [selectedTableRecords, setSelectedTableRecords] = useState<string[]>(
+        [],
     )
     const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -82,6 +91,7 @@ export default function FilamentPage({
     useEffect(() => {
         store.replace({
             ...page.state,
+            ...getTableFiltersState(table),
             mountedActions: store.get('mountedActions') ?? [],
         })
 
@@ -91,6 +101,15 @@ export default function FilamentPage({
 
         editsDuringRequest.current.clear()
     }, [page.state])
+
+    // The filters form shows the filters the table was loaded with.
+    useEffect(() => {
+        for (const [statePath, value] of Object.entries(
+            getTableFiltersState(table),
+        )) {
+            store.set(statePath, value)
+        }
+    }, [table?.filters?.state])
 
     const applyActions = (nextActions: ActionsProp | undefined) => {
         store.set('mountedActions', nextActions?.mountedActions ?? [])
@@ -114,6 +133,7 @@ export default function FilamentPage({
                 ...data,
                 _state: state,
                 _mountedActions: mountedActions ?? [],
+                _selectedTableRecords: selectedTableRecords,
             } as never,
             {
                 headers: { [ENDPOINT_HEADER]: endpoint },
@@ -128,10 +148,16 @@ export default function FilamentPage({
                 },
                 // A response whose `actions` prop equals the previous one may not update it, so a modal that opens
                 // again after it was closed in the browser is applied from the response itself.
-                onSuccess: (response) =>
+                onSuccess: (response) => {
                     applyActions(
                         (response.props as { actions?: ActionsProp }).actions,
-                    ),
+                    )
+
+                    // Records an action ran on, such as deleted ones, are no longer selected.
+                    if (data._operation === 'call') {
+                        setSelectedTableRecords([])
+                    }
+                },
                 onFinish: () => {
                     pendingRequests.current--
                     setIsSubmitting(false)
@@ -181,6 +207,7 @@ export default function FilamentPage({
             ...shared?.icons,
             ...page.icons,
             ...actions?.icons,
+            ...table?.icons,
         },
         isSubmitting,
         submit: (handler: string) => post('submit', { _method_name: handler }),
@@ -193,6 +220,8 @@ export default function FilamentPage({
         callMountedAction: (args?: Record<string, unknown> | null) =>
             post('action', { _operation: 'call', _arguments: args ?? {} }),
         unmountAction,
+        selectedTableRecords,
+        setSelectedTableRecords,
         refreshSchema: (statePath: string, oldValue: unknown) =>
             post('schema', { _updated: statePath, _old: oldValue ?? null }),
         setState: (statePath: string, value: unknown) => {
@@ -304,6 +333,19 @@ export default function FilamentPage({
             <Notifications notifications={shared?.notifications ?? []} />
         </PageContext.Provider>
     )
+}
+
+/**
+ * The state of the table's filters form, at its state path in the page's store.
+ */
+function getTableFiltersState(
+    table: TableNode | null | undefined,
+): Record<string, unknown> {
+    if (!table?.filters) {
+        return {}
+    }
+
+    return { [table.filters.statePath]: table.filters.state ?? {} }
 }
 
 type Breadcrumb = { url: string | null; label: PageNode['heading'] }

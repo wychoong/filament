@@ -1,0 +1,981 @@
+import { Link, router, usePage as useInertiaPage } from '@inertiajs/react'
+import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
+import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { pluralize, tableUrl, type QueryValue } from '../../../core/table.ts'
+import type { ComponentNode, SchemaNode, Text } from '../../../core/types.ts'
+import { usePage } from '../../context.tsx'
+import type { FilamentComponentProps } from '../../registry.tsx'
+import {
+    classNames,
+    isFilled,
+    parseStyle,
+    plainText,
+    textProps,
+} from '../../utilities.tsx'
+import { Action } from '../actions/action.tsx'
+import { Icon } from '../icon.tsx'
+import { Schema } from '../schema.tsx'
+
+/** The props a table visit asks for, as an Inertia partial reload. */
+export const TABLE_PROPS = ['table', 'filament', 'errors']
+
+type Attributes = { class: string | null; style: string | null }
+
+type ColumnNode = {
+    name: string
+    label: Text
+    attributes: Attributes
+    isSortable: boolean
+    sortDirection: 'asc' | 'desc' | null
+    nextSort: string | null
+}
+
+type CellNode = {
+    name: string
+    class: string | null
+    html: string
+    url: string | null
+    hasColumnUrl: boolean
+    shouldOpenUrlInNewTab: boolean
+}
+
+type RecordNode = {
+    key: string
+    class: string
+    isSelectable: boolean
+    checkboxLabel: string
+    cells: CellNode[]
+    actions: ComponentNode[]
+}
+
+type PaginationNode = {
+    pageName: string
+    currentPage: number
+    lastPage: number
+    hasPages: boolean
+    onFirstPage: boolean
+    hasMorePages: boolean
+    buttonClass: string
+    pages: Array<{
+        label: string
+        page: number | null
+        isActive?: boolean
+        ariaLabel?: string
+    }>
+    overview: string
+    label: string
+    previousLabel: string
+    nextLabel: string
+    perPage: number | string
+    perPageLabel: string
+    perPageOptions: Array<{ value: string; label: string }>
+}
+
+export type TableNode = {
+    type: 'table'
+    heading: Text
+    description: Text
+    accessibleLabel: string
+    queryString: {
+        search: string | null
+        sort: string | null
+        filters: string | null
+        perPage: string | null
+        page: string
+    }
+    columns: ColumnNode[]
+    records: RecordNode[]
+    hasRecordActions: boolean
+    recordActionsAlignment: string | null
+    recordActionsColumnLabel: Text
+    recordActionsColumnAccessibleLabel: string
+    search: {
+        isSearchable: boolean
+        value: string | null
+        placeholder: string
+        label: string
+        debounce: number
+        isOnBlur: boolean
+        icon: string | null
+    }
+    sort: { column: string | null; direction: string | null }
+    filters: {
+        statePath: string
+        state: Record<string, unknown> | null
+        isDeferred: boolean
+        schema: SchemaNode
+        heading: string
+        activeCount: number
+        triggerAction: ComponentNode & {
+            attributes: Attributes
+            icon: string | null
+            label: Text
+            badge: Text
+            badgeClass: string | null
+        }
+        applyAction: ComponentNode | null
+        resetAction: ComponentNode | null
+        widthClass: string
+    } | null
+    selection: {
+        isEnabled: boolean
+        pageCheckboxLabel: string
+        selectedCountLabel: string
+        locale: string
+        deselectAllLabel: string
+        deselectAllClass: string
+    }
+    bulkActions: ComponentNode[]
+    pagination: PaginationNode | null
+    emptyState: {
+        heading: Text
+        description: Text
+        icon: string | null
+        actions: ComponentNode[]
+    }
+    iconKeys: Record<
+        'sort' | 'sortAsc' | 'sortDesc' | 'previous' | 'next',
+        string | null
+    >
+}
+
+/**
+ * Renders the page's table, from the page's `table` prop, as `EmbeddedTable` renders it in Blade.
+ */
+export function EmbeddedTable() {
+    const { props } = useInertiaPage<{ table?: TableNode | null }>()
+
+    if (!props.table) {
+        return null
+    }
+
+    return <Table table={props.table} />
+}
+
+/**
+ * Renders a render hook's output, which the server sends as HTML.
+ */
+export function RenderHook({ node }: FilamentComponentProps) {
+    const html = node.props.html as string | null
+
+    if (!html?.trim()) {
+        return null
+    }
+
+    return <div dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+/**
+ * A table with the same markup as `Table::toHtml()`. Search, sort, filters and pagination live in the
+ * query string; changing them reloads only the `table` prop.
+ */
+export function Table({ table }: { table: TableNode }) {
+    const { selectedTableRecords, setSelectedTableRecords } = usePage()
+    const selected = selectedTableRecords as string[]
+
+    const visit = (
+        changes: Record<string, QueryValue | undefined>,
+        shouldResetPage = true,
+    ) => {
+        router.get(
+            tableUrl(window.location.href, {
+                ...changes,
+                ...(shouldResetPage ? { [table.queryString.page]: null } : {}),
+            }),
+            {},
+            {
+                only: TABLE_PROPS,
+                preserveState: true,
+                preserveScroll: true,
+                replace: true,
+            },
+        )
+    }
+
+    const selectableKeys = table.records
+        .filter((record) => record.isSelectable)
+        .map((record) => record.key)
+    const isPageSelected =
+        selectableKeys.length > 0 &&
+        selectableKeys.every((key) => selected.includes(key))
+
+    const toggleRecord = (key: string) =>
+        setSelectedTableRecords(
+            selected.includes(key)
+                ? selected.filter((selectedKey) => selectedKey !== key)
+                : [...selected, key],
+        )
+
+    const togglePage = () =>
+        setSelectedTableRecords(
+            isPageSelected
+                ? selected.filter((key) => !selectableKeys.includes(key))
+                : [...new Set([...selected, ...selectableKeys])],
+        )
+
+    const isSelectionEnabled = table.selection.isEnabled
+    const hasHeaderToolbar =
+        (isSelectionEnabled && table.bulkActions.length > 0) ||
+        table.search.isSearchable ||
+        table.filters !== null
+    const hasHeading = isFilled(table.heading) || isFilled(table.description)
+    const hasRecords = table.records.length > 0
+
+    return (
+        <div className="fi-ta">
+            <div
+                className={classNames('fi-ta-ctn', {
+                    'fi-ta-ctn-with-header': hasHeading || hasHeaderToolbar,
+                    'fi-ta-ctn-with-footer': table.pagination !== null,
+                })}
+            >
+                <div className="fi-ta-main">
+                    {hasHeading && (
+                        <div className="fi-ta-header">
+                            <div>
+                                {isFilled(table.heading) && (
+                                    <h3
+                                        className="fi-ta-header-heading"
+                                        {...textProps(table.heading)}
+                                    />
+                                )}
+                                {isFilled(table.description) && (
+                                    <p
+                                        className="fi-ta-header-description"
+                                        {...textProps(table.description)}
+                                    />
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {hasHeaderToolbar && (
+                        <div className="fi-ta-header-ctn">
+                            <div className="fi-ta-header-toolbar">
+                                <div className="fi-ta-actions fi-align-start fi-wrapped">
+                                    {selected.length > 0 &&
+                                        table.bulkActions.map((action) => (
+                                            <Action
+                                                key={action.key ?? action.type}
+                                                node={action}
+                                            />
+                                        ))}
+                                </div>
+
+                                <div>
+                                    {table.search.isSearchable && (
+                                        <SearchField
+                                            search={table.search}
+                                            onSearch={(value) =>
+                                                visit({
+                                                    [table.queryString.search ??
+                                                    'search']: value || null,
+                                                })
+                                            }
+                                        />
+                                    )}
+
+                                    {table.filters && (
+                                        <FiltersDropdown
+                                            filters={table.filters}
+                                            onApply={(state) =>
+                                                visit({
+                                                    [table.queryString
+                                                        .filters ?? 'filters']:
+                                                        state,
+                                                })
+                                            }
+                                        />
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {selected.length > 0 && (
+                        <div
+                            role="status"
+                            aria-live="polite"
+                            aria-atomic="true"
+                            className="fi-ta-selection-indicator"
+                        >
+                            <div>
+                                <span>
+                                    {pluralize(
+                                        table.selection.selectedCountLabel,
+                                        selected.length,
+                                        {
+                                            count: new Intl.NumberFormat(
+                                                table.selection.locale,
+                                            ).format(selected.length),
+                                        },
+                                    )}
+                                </span>
+                            </div>
+                            <div>
+                                <div className="fi-ta-selection-indicator-actions-ctn">
+                                    <button
+                                        type="button"
+                                        className={
+                                            table.selection.deselectAllClass
+                                        }
+                                        onClick={() =>
+                                            setSelectedTableRecords([])
+                                        }
+                                    >
+                                        <span className="fi-link-label">
+                                            {table.selection.deselectAllLabel}
+                                        </span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="fi-ta-content-ctn fi-fixed-positioning-context">
+                        {hasRecords ? (
+                            <table
+                                aria-label={table.accessibleLabel}
+                                className="fi-ta-table"
+                            >
+                                <thead>
+                                    <tr>
+                                        {isSelectionEnabled && (
+                                            <th
+                                                scope="col"
+                                                className="fi-ta-cell fi-ta-selection-cell"
+                                            >
+                                                <input
+                                                    type="checkbox"
+                                                    autoComplete="off"
+                                                    aria-label={
+                                                        table.selection
+                                                            .pageCheckboxLabel
+                                                    }
+                                                    className="fi-ta-page-checkbox fi-checkbox-input"
+                                                    checked={isPageSelected}
+                                                    onChange={togglePage}
+                                                />
+                                            </th>
+                                        )}
+
+                                        {table.columns.map((column) => (
+                                            <ColumnHeader
+                                                key={column.name}
+                                                column={column}
+                                                icons={table.iconKeys}
+                                                onSort={(sort) =>
+                                                    visit({
+                                                        [table.queryString
+                                                            .sort ?? 'sort']:
+                                                            sort,
+                                                    })
+                                                }
+                                            />
+                                        ))}
+
+                                        {table.hasRecordActions &&
+                                            (isFilled(
+                                                table.recordActionsColumnLabel,
+                                            ) ? (
+                                                <th
+                                                    scope="col"
+                                                    className="fi-ta-header-cell"
+                                                    {...textProps(
+                                                        table.recordActionsColumnLabel,
+                                                    )}
+                                                />
+                                            ) : (
+                                                <th
+                                                    scope="col"
+                                                    aria-label={
+                                                        table.recordActionsColumnAccessibleLabel
+                                                    }
+                                                    className="fi-ta-actions-header-cell fi-ta-empty-header-cell"
+                                                />
+                                            ))}
+                                    </tr>
+                                </thead>
+
+                                <tbody className="fi-ta-records">
+                                    {table.records.map((record) => (
+                                        <tr
+                                            key={record.key}
+                                            className={classNames(
+                                                record.class,
+                                                {
+                                                    'fi-selected':
+                                                        selected.includes(
+                                                            record.key,
+                                                        ),
+                                                },
+                                            )}
+                                        >
+                                            {isSelectionEnabled && (
+                                                <td className="fi-ta-cell fi-ta-selection-cell">
+                                                    {record.isSelectable && (
+                                                        <input
+                                                            type="checkbox"
+                                                            autoComplete="off"
+                                                            aria-label={
+                                                                record.checkboxLabel
+                                                            }
+                                                            value={record.key}
+                                                            className="fi-ta-record-checkbox fi-checkbox-input"
+                                                            checked={selected.includes(
+                                                                record.key,
+                                                            )}
+                                                            onChange={() =>
+                                                                toggleRecord(
+                                                                    record.key,
+                                                                )
+                                                            }
+                                                        />
+                                                    )}
+                                                </td>
+                                            )}
+
+                                            {record.cells.map((cell) => (
+                                                <td
+                                                    key={cell.name}
+                                                    className={
+                                                        cell.class ?? undefined
+                                                    }
+                                                >
+                                                    <Cell cell={cell} />
+                                                </td>
+                                            ))}
+
+                                            {table.hasRecordActions && (
+                                                <td className="fi-ta-cell">
+                                                    <div
+                                                        className={classNames(
+                                                            'fi-ta-actions',
+                                                            table.recordActionsAlignment,
+                                                        )}
+                                                    >
+                                                        {record.actions.map(
+                                                            (action) => (
+                                                                <Action
+                                                                    key={
+                                                                        action.key ??
+                                                                        action.type
+                                                                    }
+                                                                    node={
+                                                                        action
+                                                                    }
+                                                                />
+                                                            ),
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            )}
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        ) : (
+                            <EmptyState emptyState={table.emptyState} />
+                        )}
+                    </div>
+
+                    {table.pagination && (
+                        <Pagination
+                            pagination={table.pagination}
+                            icons={table.iconKeys}
+                            onPage={(page) =>
+                                visit(
+                                    {
+                                        [table.queryString.page]:
+                                            page > 1 ? page : null,
+                                    },
+                                    false,
+                                )
+                            }
+                            onPerPage={(perPage) =>
+                                visit({
+                                    [table.queryString.perPage ?? 'perPage']:
+                                        perPage,
+                                })
+                            }
+                        />
+                    )}
+                </div>
+            </div>
+        </div>
+    )
+}
+
+function Cell({ cell }: { cell: CellNode }) {
+    const className = classNames('fi-ta-col', {
+        'fi-ta-col-has-column-url': cell.hasColumnUrl,
+    })
+
+    if (!cell.url) {
+        return (
+            <div
+                className={className}
+                dangerouslySetInnerHTML={{ __html: cell.html }}
+            />
+        )
+    }
+
+    if (cell.shouldOpenUrlInNewTab) {
+        return (
+            <a
+                href={cell.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={className}
+                dangerouslySetInnerHTML={{ __html: cell.html }}
+            />
+        )
+    }
+
+    // The URL of a record of the same panel is visited through Inertia; others load the page.
+    return (
+        <Link
+            href={cell.url}
+            className={className}
+            dangerouslySetInnerHTML={{ __html: cell.html }}
+        />
+    )
+}
+
+function ColumnHeader({
+    column,
+    icons,
+    onSort,
+}: {
+    column: ColumnNode
+    icons: TableNode['iconKeys']
+    onSort: (sort: string | null) => void
+}) {
+    const ariaSort = column.isSortable
+        ? column.sortDirection === 'asc'
+            ? 'ascending'
+            : column.sortDirection === 'desc'
+              ? 'descending'
+              : 'none'
+        : undefined
+
+    return (
+        <th
+            scope="col"
+            aria-sort={ariaSort}
+            className={column.attributes.class ?? undefined}
+            style={parseStyle(column.attributes.style)}
+        >
+            {column.isSortable ? (
+                <button
+                    type="button"
+                    className="fi-ta-header-cell-sort-btn"
+                    onClick={() => onSort(column.nextSort)}
+                >
+                    <span {...textProps(column.label)} />
+                    <Icon
+                        icon={
+                            column.sortDirection === 'asc'
+                                ? icons.sortAsc
+                                : column.sortDirection === 'desc'
+                                  ? icons.sortDesc
+                                  : icons.sort
+                        }
+                    />
+                </button>
+            ) : (
+                <span {...textProps(column.label)} />
+            )}
+        </th>
+    )
+}
+
+function SearchField({
+    search,
+    onSearch,
+}: {
+    search: TableNode['search']
+    onSearch: (value: string) => void
+}) {
+    const [value, setValue] = useState(search.value ?? '')
+    const timeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const lastSearched = useRef(search.value ?? '')
+
+    // A visit that changes the search elsewhere (such as the browser's back button) updates the field.
+    useEffect(() => {
+        lastSearched.current = search.value ?? ''
+        setValue(search.value ?? '')
+    }, [search.value])
+
+    useEffect(
+        () => () => {
+            if (timeout.current) {
+                clearTimeout(timeout.current)
+            }
+        },
+        [],
+    )
+
+    const searchFor = (nextValue: string) => {
+        if (nextValue === lastSearched.current) {
+            return
+        }
+
+        lastSearched.current = nextValue
+        onSearch(nextValue)
+    }
+
+    const onChange = (event: ChangeEvent<HTMLInputElement>) => {
+        const nextValue = event.target.value
+        setValue(nextValue)
+
+        if (search.isOnBlur) {
+            return
+        }
+
+        if (timeout.current) {
+            clearTimeout(timeout.current)
+        }
+
+        timeout.current = setTimeout(
+            () => searchFor(nextValue),
+            search.debounce,
+        )
+    }
+
+    return (
+        <div className="fi-ta-search-field">
+            <label className="fi-sr-only" htmlFor="fi-ta-search-input">
+                {search.label}
+            </label>
+            <div className="fi-input-wrp">
+                <div className="fi-input-wrp-prefix fi-input-wrp-prefix-has-content fi-inline">
+                    <Icon icon={search.icon} />
+                </div>
+                <div className="fi-input-wrp-content-ctn">
+                    <input
+                        id="fi-ta-search-input"
+                        type="search"
+                        autoComplete="off"
+                        maxLength={1000}
+                        placeholder={search.placeholder}
+                        className="fi-input fi-input-has-inline-prefix"
+                        value={value}
+                        onChange={onChange}
+                        onBlur={() => search.isOnBlur && searchFor(value)}
+                        onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                                event.preventDefault()
+                                searchFor(value)
+                            }
+                        }}
+                    />
+                </div>
+            </div>
+        </div>
+    )
+}
+
+/**
+ * The filters dropdown, whose form is bound to the page's store at the table's filters state path
+ * (`tableDeferredFilters` when filters are deferred). Applying sends the form's state as the `filters`
+ * query string parameter; resetting removes it.
+ */
+function FiltersDropdown({
+    filters,
+    onApply,
+}: {
+    filters: NonNullable<TableNode['filters']>
+    onApply: (state: Record<string, unknown> | null) => void
+}) {
+    const { store } = usePage()
+    const [isOpen, setIsOpen] = useState(false)
+    const trigger = filters.triggerAction
+
+    const apply = () => {
+        setIsOpen(false)
+        onApply(
+            (store.get(filters.statePath) as Record<string, unknown>) ?? null,
+        )
+    }
+
+    const reset = () => {
+        setIsOpen(false)
+        onApply(null)
+    }
+
+    return (
+        <div className="fi-dropdown fi-ta-filters-dropdown">
+            <Popover open={isOpen} onOpenChange={setIsOpen}>
+                <div className="fi-dropdown-trigger">
+                    <PopoverTrigger
+                        type="button"
+                        title={plainText(trigger.label)}
+                        aria-label={plainText(trigger.label)}
+                        className={trigger.attributes.class ?? undefined}
+                    >
+                        <Icon icon={trigger.icon} />
+                        {isFilled(trigger.badge) && (
+                            <div className="fi-icon-btn-badge-ctn">
+                                <span
+                                    className={trigger.badgeClass ?? 'fi-badge'}
+                                    {...textProps(trigger.badge)}
+                                />
+                            </div>
+                        )}
+                    </PopoverTrigger>
+                </div>
+
+                <PopoverContent
+                    side="bottom"
+                    align="end"
+                    sideOffset={8}
+                    className={classNames(
+                        'fi-dropdown-panel',
+                        filters.widthClass,
+                    )}
+                >
+                    <div className="fi-ta-filters">
+                        <div className="fi-ta-filters-header">
+                            <h2 className="fi-ta-filters-heading">
+                                {filters.heading}
+                            </h2>
+                            {filters.resetAction && (
+                                <div>
+                                    <Action
+                                        node={filters.resetAction}
+                                        onClick={reset}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        <Schema schema={filters.schema} />
+
+                        {filters.applyAction && (
+                            <div className="fi-ta-filters-actions-ctn">
+                                <Action
+                                    node={filters.applyAction}
+                                    onClick={apply}
+                                />
+                            </div>
+                        )}
+                    </div>
+                </PopoverContent>
+            </Popover>
+        </div>
+    )
+}
+
+function EmptyState({ emptyState }: { emptyState: TableNode['emptyState'] }) {
+    return (
+        <div className="fi-ta-empty-state" role="status">
+            <div className="fi-ta-empty-state-content">
+                <div className="fi-ta-empty-state-icon-bg">
+                    <Icon icon={emptyState.icon} size="lg" />
+                </div>
+
+                <h2
+                    className="fi-ta-empty-state-heading"
+                    {...textProps(emptyState.heading)}
+                />
+
+                {isFilled(emptyState.description) && (
+                    <p
+                        className="fi-ta-empty-state-description"
+                        {...textProps(emptyState.description)}
+                    />
+                )}
+
+                {emptyState.actions.length > 0 && (
+                    <div className="fi-ta-actions fi-align-center fi-wrapped">
+                        {emptyState.actions.map((action) => (
+                            <Action
+                                key={action.key ?? action.type}
+                                node={action}
+                            />
+                        ))}
+                    </div>
+                )}
+            </div>
+        </div>
+    )
+}
+
+function Pagination({
+    pagination,
+    icons,
+    onPage,
+    onPerPage,
+}: {
+    pagination: PaginationNode
+    icons: TableNode['iconKeys']
+    onPage: (page: number) => void
+    onPerPage: (perPage: string) => void
+}) {
+    const perPageSelect = (
+        <select
+            className="fi-select-input"
+            value={String(pagination.perPage)}
+            onChange={(event) => onPerPage(event.target.value)}
+        >
+            {pagination.perPageOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                    {option.label}
+                </option>
+            ))}
+        </select>
+    )
+
+    return (
+        <nav aria-label={pagination.label} className="fi-pagination">
+            {!pagination.onFirstPage && (
+                <button
+                    type="button"
+                    rel="prev"
+                    className={classNames(
+                        pagination.buttonClass,
+                        'fi-pagination-previous-btn',
+                    )}
+                    onClick={() => onPage(pagination.currentPage - 1)}
+                >
+                    <span>{pagination.previousLabel}</span>
+                </button>
+            )}
+
+            <span className="fi-pagination-overview">
+                {pagination.overview}
+            </span>
+
+            {pagination.perPageOptions.length > 1 && (
+                <div className="fi-pagination-records-per-page-select-ctn">
+                    <label className="fi-pagination-records-per-page-select fi-compact">
+                        <div className="fi-input-wrp">
+                            <div className="fi-input-wrp-content-ctn">
+                                {perPageSelect}
+                            </div>
+                        </div>
+                        <span className="fi-sr-only">
+                            {pagination.perPageLabel}
+                        </span>
+                    </label>
+
+                    <label className="fi-pagination-records-per-page-select">
+                        <div className="fi-input-wrp">
+                            <div className="fi-input-wrp-prefix fi-input-wrp-prefix-has-content fi-input-wrp-prefix-has-label">
+                                <span className="fi-input-wrp-label">
+                                    {pagination.perPageLabel}
+                                </span>
+                            </div>
+                            <div className="fi-input-wrp-content-ctn">
+                                {perPageSelect}
+                            </div>
+                        </div>
+                    </label>
+                </div>
+            )}
+
+            {pagination.hasMorePages && (
+                <button
+                    type="button"
+                    rel="next"
+                    className={classNames(
+                        pagination.buttonClass,
+                        'fi-pagination-next-btn',
+                    )}
+                    onClick={() => onPage(pagination.currentPage + 1)}
+                >
+                    <span>{pagination.nextLabel}</span>
+                </button>
+            )}
+
+            {pagination.hasPages && (
+                <ol className="fi-pagination-items">
+                    {!pagination.onFirstPage && (
+                        <PaginationItem
+                            ariaLabel={pagination.previousLabel}
+                            icon={icons.previous}
+                            rel="prev"
+                            onClick={() => onPage(pagination.currentPage - 1)}
+                        />
+                    )}
+
+                    {pagination.pages.map((page, index) =>
+                        page.page === null ? (
+                            <PaginationItem
+                                key={`separator-${index}`}
+                                label={page.label}
+                                isDisabled
+                            />
+                        ) : (
+                            <PaginationItem
+                                key={page.page}
+                                label={page.label}
+                                ariaLabel={page.ariaLabel}
+                                isActive={page.isActive}
+                                onClick={() => onPage(page.page as number)}
+                            />
+                        ),
+                    )}
+
+                    {pagination.hasMorePages && (
+                        <PaginationItem
+                            ariaLabel={pagination.nextLabel}
+                            icon={icons.next}
+                            rel="next"
+                            onClick={() => onPage(pagination.currentPage + 1)}
+                        />
+                    )}
+                </ol>
+            )}
+        </nav>
+    )
+}
+
+function PaginationItem({
+    label,
+    ariaLabel,
+    icon,
+    rel,
+    isActive = false,
+    isDisabled = false,
+    onClick,
+}: {
+    label?: string
+    ariaLabel?: string
+    icon?: string | null
+    rel?: string
+    isActive?: boolean
+    isDisabled?: boolean
+    onClick?: () => void
+}) {
+    return (
+        <li
+            className={classNames('fi-pagination-item', {
+                'fi-disabled': isDisabled,
+                'fi-active': isActive,
+            })}
+        >
+            <button
+                type="button"
+                rel={rel}
+                aria-label={ariaLabel}
+                aria-current={isActive ? 'page' : undefined}
+                aria-hidden={isDisabled ? true : undefined}
+                disabled={isDisabled}
+                className="fi-pagination-item-btn"
+                onClick={onClick}
+            >
+                {icon && <Icon icon={icon} />}
+                {label !== undefined && (
+                    <span className="fi-pagination-item-label">{label}</span>
+                )}
+            </button>
+        </li>
+    )
+}
+
+export const tableComponents = {
+    'Filament\\Schemas\\Components\\EmbeddedTable': EmbeddedTable,
+    'Filament\\Schemas\\Components\\RenderHook': RenderHook,
+}

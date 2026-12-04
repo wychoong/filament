@@ -32,6 +32,8 @@ export type PageContextValue = {
     ) => void
     callMountedAction: (args?: Record<string, unknown> | null) => void
     unmountAction: (nestingIndex?: number) => void
+    selectedTableRecords: string[]
+    setSelectedTableRecords: (keys: string[]) => void
     [key: string]: any
 }
 

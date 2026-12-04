@@ -62,6 +62,7 @@ class PageController
         return Inertia::render($page->getView(), [
             'page' => fn (): array => app(PageSerializer::class)->serialize($page),
             'actions' => fn (): array => app(PageSerializer::class)->serializeMountedActions($page),
+            'table' => fn (): ?array => app(PageSerializer::class)->serializeTable($page),
         ]);
     }
 
@@ -85,6 +86,7 @@ class PageController
         abort_unless(method_exists($page, 'mountAction'), 400, 'The page has no actions.');
 
         $this->fillState($page, $request);
+        $this->fillTableSelection($page, $request);
         $this->fillMountedActions($page, $request);
 
         $mountedActionsCount = count($page->mountedActions ?? []);
@@ -150,6 +152,24 @@ class PageController
         $page->mountedActions = $mountedActions;
         $page->updatedInteractsWithActions('mountedActions');
         $page->unmountUnavailableActions();
+    }
+
+    /**
+     * Restores the table records the browser has selected for a bulk action. The keys are only used to
+     * scope the table's query, so a bulk action only receives records that the table's query returns.
+     */
+    protected function fillTableSelection(object $page, Request $request): void
+    {
+        if (! property_exists($page, 'selectedTableRecords')) {
+            return;
+        }
+
+        $page->selectedTableRecords = array_values(array_filter(
+            $this->getArrayInput($request, '_selectedTableRecords'),
+            fn (mixed $key): bool => is_string($key) || is_int($key),
+        ));
+        $page->deselectedTableRecords = [];
+        $page->isTrackingDeselectedTableRecords = false;
     }
 
     /**

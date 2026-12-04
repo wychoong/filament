@@ -85,6 +85,18 @@ class RenderHook extends Component implements HasEmbeddedView
         return array_unique($scopes);
     }
 
+    /**
+     * The hook's output is sent as HTML, as the Blade front end renders it.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            'html' => $this->toEmbeddedHtml(),
+        ];
+    }
+
     public function toEmbeddedHtml(): string
     {
         return FilamentView::renderHook($this->getName(), scopes: $this->getScopes())->toHtml();

@@ -104,7 +104,13 @@ function useKeyBindings(
  * Renders an action with the same tag, classes and content as `Action::toHtml()` for the button, link,
  * icon button and badge views.
  */
-export function Action({ node: serialisedNode }: FilamentComponentProps) {
+export function Action({
+    node: serialisedNode,
+    onClick: handleClick,
+}: FilamentComponentProps & {
+    /** Replaces what a click does, for actions the browser handles itself, such as applying table filters. */
+    onClick?: () => void
+}) {
     const node = serialisedNode as unknown as ActionNode
     const {
         submit,
@@ -125,6 +131,12 @@ export function Action({ node: serialisedNode }: FilamentComponentProps) {
     const onClick = (event: MouseEvent) => {
         if (node.isDisabled) {
             event.preventDefault()
+
+            return
+        }
+
+        if (handleClick) {
+            handleClick()
 
             return
         }

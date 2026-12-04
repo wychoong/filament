@@ -40,6 +40,9 @@ class HostLifecycle
 
         $this->callTraitHook($host, 'initialize');
 
+        // As Livewire initialises `#[Url]` properties, before the `mount` hooks read them.
+        app(QueryStringState::class)->apply($host, request());
+
         $this->callHook($host, 'mount', $parameters);
         $this->callTraitHook($host, 'mount', $parameters);
 

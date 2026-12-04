@@ -1,0 +1,314 @@
+<?php
+
+namespace Filament\Tables\Table\Concerns;
+
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\IconSize;
+use Filament\Support\Enums\Width;
+use Filament\Support\Frontend\Frontend;
+use Filament\Support\Icons\Heroicon;
+use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
+use Filament\Support\View\Components\ButtonComponent;
+use Filament\Support\View\Components\LinkComponent;
+use Filament\Support\View\SupportIconAlias;
+use Filament\Tables\Columns\Column;
+use Filament\Tables\View\TablesIconAlias;
+use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Number;
+
+/**
+ * Serialises a table for a JavaScript front end, with the classes and structure of its Blade output.
+ *
+ * The table's chrome (search, filters, column headings and sorting, selection, record and bulk actions,
+ * pagination, empty state) is sent as data. Each cell is sent as the HTML the column renders in Blade
+ * (`Column::toHtml()`), so every column type looks the same in both front ends.
+ */
+trait SerializesToFrontend
+{
+    /**
+     * @param  array<string, string>  $queryString  the query string parameter of each piece of table state (`search`, `sort`, `filters`, `page`, `perPage`)
+     * @return array<string, mixed>
+     */
+    #[Unexposed]
+    public function toFrontendArray(array $queryString = []): array
+    {
+        $livewire = $this->getLivewire();
+        $records = $this->getRecords();
+        $columns = $this->getVisibleColumns();
+        $sortColumn = $this->getSortColumn();
+        $sortDirection = $this->getSortDirection();
+        $isSelectionEnabled = $this->isSelectionEnabled();
+        $hasDeferredFilters = $this->hasDeferredFilters();
+
+        $bulkActions = collect($this->getFlatBulkActions())
+            ->filter(fn (BulkAction | Action $action): bool => $action->isVisible())
+            ->map(fn (BulkAction | Action $action): array => $action->toFrontendArray())
+            ->values()
+            ->all();
+
+        return [
+            'type' => 'table',
+            'heading' => Frontend::text($this->getHeading()),
+            'description' => Frontend::text($this->getDescription()),
+            'accessibleLabel' => filled($label = trim(strip_tags((string) $this->getHeading()))) ? $label : $this->getPluralModelLabel(),
+            'queryString' => $queryString,
+            'columns' => array_values(array_map(
+                fn (Column $column): array => $this->getFrontendColumnHeader($column, $sortColumn, $sortDirection),
+                $columns,
+            )),
+            'records' => $this->getFrontendRecords($records, $columns, $isSelectionEnabled),
+            'hasRecordActions' => $this->hasRenderRecordActions(),
+            'recordActionsAlignment' => match ($this->getRenderRecordActionsAlignment()) {
+                Alignment::Center => 'fi-align-center',
+                Alignment::Start, Alignment::Left => 'fi-align-start',
+                Alignment::Between, Alignment::Justify => 'fi-align-between',
+                default => null,
+            },
+            'recordActionsColumnLabel' => Frontend::text($this->getRecordActionsColumnLabel()),
+            'recordActionsColumnAccessibleLabel' => trans_choice('filament-tables::table.columns.actions.label', count($this->getFlatRecordActions())),
+            'search' => [
+                'isSearchable' => $this->isSearchable(),
+                'value' => filled($search = data_get($livewire, 'tableSearch')) ? (string) $search : null,
+                'placeholder' => $this->getSearchPlaceholder() ?? __('filament-tables::table.fields.search.placeholder'),
+                'label' => __('filament-tables::table.fields.search.label'),
+                'debounce' => (int) filter_var($this->getSearchDebounce(), FILTER_SANITIZE_NUMBER_INT),
+                'isOnBlur' => $this->isSearchOnBlur(),
+                'icon' => Frontend::icon(Heroicon::MagnifyingGlass, TablesIconAlias::SEARCH_FIELD),
+            ],
+            'sort' => [
+                'column' => $sortColumn,
+                'direction' => $sortDirection,
+            ],
+            'filters' => $this->getFrontendFilters($hasDeferredFilters),
+            'selection' => [
+                'isEnabled' => $isSelectionEnabled && count($bulkActions),
+                'pageCheckboxLabel' => __('filament-tables::table.fields.bulk_select_page.label'),
+                // A pluralised translation (`1 record selected|:count records selected`), chosen by the browser.
+                'selectedCountLabel' => __('filament-tables::table.selection_indicator.selected_count'),
+                'locale' => str_replace('_', '-', app()->getLocale()),
+                'deselectAllLabel' => __('filament-tables::table.selection_indicator.actions.deselect_all.label'),
+                'deselectAllClass' => (new FilamentComponentAttributeBag)->color(LinkComponent::class, 'danger')->class(['fi-link', 'fi-size-md'])->get('class'),
+            ],
+            'bulkActions' => $bulkActions,
+            'pagination' => $this->getFrontendPagination($records),
+            'emptyState' => [
+                'heading' => Frontend::text($this->getEmptyStateHeading()),
+                'description' => Frontend::text($this->getEmptyStateDescription()),
+                'icon' => Frontend::icon($this->getEmptyStateIcon(), size: IconSize::Large),
+                'actions' => collect($this->getEmptyStateActions())
+                    ->filter(fn (Action | ActionGroup $action): bool => ($action instanceof Action) && $action->isVisible())
+                    ->map(fn (Action $action): array => $action->toFrontendArray())
+                    ->values()
+                    ->all(),
+            ],
+            'iconKeys' => [
+                'sort' => Frontend::icon(Heroicon::ChevronDown, TablesIconAlias::HEADER_CELL_SORT_BUTTON),
+                'sortAsc' => Frontend::icon(Heroicon::ChevronUp, TablesIconAlias::HEADER_CELL_SORT_ASC_BUTTON),
+                'sortDesc' => Frontend::icon(Heroicon::ChevronDown, TablesIconAlias::HEADER_CELL_SORT_DESC_BUTTON),
+                'previous' => Frontend::icon(Heroicon::ChevronLeft, SupportIconAlias::PAGINATION_PREVIOUS_BUTTON),
+                'next' => Frontend::icon(Heroicon::ChevronRight, SupportIconAlias::PAGINATION_NEXT_BUTTON),
+            ],
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendColumnHeader(Column $column, ?string $sortColumn, ?string $sortDirection): array
+    {
+        $isSorted = $sortColumn === $column->getName();
+        $isSortable = $column->isSortable() && (! $this->isReordering());
+        $alignment = $column->getAlignment();
+        $width = $column->getWidth();
+
+        $attributes = $column->getExtraHeaderAttributeBag()
+            ->class([
+                'fi-ta-header-cell',
+                'fi-ta-header-cell-' . str($column->getName())->camel()->kebab(),
+                'fi-growable' => blank($width) && $column->canGrow(default: false),
+                'fi-wrapped' => $column->canHeaderWrap(),
+                'fi-ta-header-cell-sorted' => $isSorted,
+                ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+                (filled($hiddenFrom = $column->getHiddenFrom()) ? "{$hiddenFrom}:fi-hidden" : ''),
+                (filled($visibleFrom = $column->getVisibleFrom()) ? "{$visibleFrom}:fi-visible" : ''),
+            ])
+            ->style([
+                ('width: ' . e($width)) => filled($width),
+            ]);
+
+        return [
+            'name' => $column->getName(),
+            'label' => Frontend::text($column->getLabel()),
+            'attributes' => ['class' => $attributes->get('class'), 'style' => $attributes->get('style')],
+            'isSortable' => $isSortable,
+            'sortDirection' => $isSorted ? $sortDirection : null,
+            // What the next click sorts by, as `sortTable()` cycles: ascending, descending, then unsorted.
+            'nextSort' => match (true) {
+                ! $isSortable => null,
+                ! $isSorted => "{$column->getName()}:asc",
+                $sortDirection === 'asc' => "{$column->getName()}:desc",
+                default => null,
+            },
+        ];
+    }
+
+    /**
+     * @param  Collection<int | string, Model | array<string, mixed>> | Paginator | CursorPaginator  $records
+     * @param  array<string, Column>  $columns
+     * @return array<array<string, mixed>>
+     */
+    protected function getFrontendRecords(Collection | Paginator | CursorPaginator $records, array $columns, bool $isSelectionEnabled): array
+    {
+        $frontendRecords = [];
+        $isStriped = false;
+
+        foreach ($records as $record) {
+            $recordKey = $this->getRecordKey($record);
+            $recordUrl = $this->getRecordUrl($record);
+            $recordAction = $recordUrl ? null : $this->getRecordAction($record);
+
+            $cells = [];
+
+            foreach ($columns as $column) {
+                $column->record($record);
+                $column->recordKey($recordKey);
+
+                $columnUrl = $column->getUrl();
+                $isClickDisabled = $column->isClickDisabled() || $this->isReordering();
+
+                $cells[] = [
+                    'name' => $column->getName(),
+                    'class' => $column->getCellAttributeBag()->get('class'),
+                    'html' => $column->toHtml(),
+                    'url' => $isClickDisabled ? null : ($columnUrl ?: $recordUrl),
+                    'hasColumnUrl' => filled($columnUrl),
+                    'shouldOpenUrlInNewTab' => $columnUrl ? $column->shouldOpenUrlInNewTab() : $this->shouldOpenRecordUrlInNewTab($record),
+                ];
+            }
+
+            $frontendRecords[] = [
+                'key' => $recordKey,
+                'class' => implode(' ', array_filter([
+                    'fi-ta-row',
+                    ($recordUrl || $recordAction) ? 'fi-clickable' : null,
+                    ($this->isStriped() && $isStriped) ? 'fi-striped' : null,
+                    ...$this->getRecordClasses($record),
+                ])),
+                'isSelectable' => $isSelectionEnabled && $this->isRecordSelectable($record),
+                'checkboxLabel' => __('filament-tables::table.fields.bulk_select_record.label', ['key' => $recordKey]),
+                'cells' => $cells,
+                'actions' => collect($this->getVisibleRenderRecordActions($record))
+                    ->filter(fn (Action | ActionGroup $action): bool => $action instanceof Action)
+                    ->map(fn (Action $action): array => $action->toFrontendArray())
+                    ->values()
+                    ->all(),
+            ];
+
+            $isStriped = ! $isStriped;
+        }
+
+        return $frontendRecords;
+    }
+
+    /**
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendFilters(bool $hasDeferredFilters): ?array
+    {
+        if (! $this->isFilterable()) {
+            return null;
+        }
+
+        $form = $this->getFiltersForm();
+        $formWidth = $this->getFiltersFormWidth();
+
+        return [
+            'statePath' => $hasDeferredFilters ? 'tableDeferredFilters' : 'tableFilters',
+            'state' => Frontend::value($form->getRawState()),
+            'isDeferred' => $hasDeferredFilters,
+            'schema' => $form->toFrontendArray(),
+            'heading' => __('filament-tables::table.filters.heading'),
+            'activeCount' => $this->getActiveFiltersCount(),
+            'triggerAction' => $this->getFiltersTriggerAction()->toFrontendArray(),
+            'applyAction' => ($hasDeferredFilters && ($applyAction = $this->getFiltersApplyAction())->isVisible()) ? $applyAction->toFrontendArray() : null,
+            'resetAction' => ($resetAction = $this->getFiltersResetAction())->isVisible() ? $resetAction->defaultView($resetAction::LINK_VIEW)->toFrontendArray() : null,
+            'widthClass' => match (true) {
+                $formWidth instanceof Width => "fi-width-{$formWidth->value}",
+                is_string($formWidth) => $formWidth,
+                default => 'fi-width-xs',
+            },
+        ];
+    }
+
+    /**
+     * @param  Collection<int | string, Model | array<string, mixed>> | Paginator | CursorPaginator  $records
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendPagination(Collection | Paginator | CursorPaginator $records): ?array
+    {
+        if ((! $records instanceof LengthAwarePaginator) || (! $this->isPaginated())) {
+            return null;
+        }
+
+        $currentPage = $records->currentPage();
+        $pages = [];
+
+        foreach (data_get($records->onEachSide(1)->render(), 'elements') ?? [] as $element) {
+            if (is_string($element)) {
+                $pages[] = ['label' => $element, 'page' => null];
+
+                continue;
+            }
+
+            if (! is_array($element)) {
+                continue;
+            }
+
+            foreach (array_keys($element) as $page) {
+                $pages[] = [
+                    'label' => Number::format($page),
+                    'page' => $page,
+                    'isActive' => $page === $currentPage,
+                    'ariaLabel' => trans_choice('filament::components/pagination.actions.go_to_page.label', $page, ['page' => Number::format($page)]),
+                ];
+            }
+        }
+
+        return [
+            'pageName' => $records->getPageName(),
+            'currentPage' => $currentPage,
+            'lastPage' => $records->lastPage(),
+            'hasPages' => $records->hasPages(),
+            'pages' => $pages,
+            'overview' => trans_choice('filament::components/pagination.overview', $records->total(), [
+                'first' => Number::format($records->firstItem() ?? 0),
+                'last' => Number::format($records->lastItem() ?? 0),
+                'total' => Number::format($records->total()),
+            ]),
+            'label' => __('filament::components/pagination.label'),
+            'onFirstPage' => $records->onFirstPage(),
+            'hasMorePages' => $records->hasMorePages(),
+            // The "Previous" and "Next" buttons shown on small screens, as `<x-filament::button color="gray">`.
+            'buttonClass' => (new FilamentComponentAttributeBag)->class(['fi-btn', 'fi-size-md'])->color(ButtonComponent::make(false), 'gray')->get('class'),
+            'previousLabel' => __('filament::components/pagination.actions.previous.label'),
+            'nextLabel' => __('filament::components/pagination.actions.next.label'),
+            'perPage' => $this->getLivewire()->getTableRecordsPerPage(),
+            'perPageLabel' => __('filament::components/pagination.fields.records_per_page.label'),
+            'perPageOptions' => array_map(
+                fn (int | string $option): array => [
+                    'value' => (string) $option,
+                    'label' => ($option === 'all') ? __('filament::components/pagination.fields.records_per_page.options.all') : (string) $option,
+                ],
+                $this->getPaginationPageOptions(),
+            ),
+        ];
+    }
+}

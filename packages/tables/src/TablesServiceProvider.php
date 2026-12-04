@@ -5,6 +5,7 @@ namespace Filament\Tables;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Hosts\HostResolver;
 use Filament\Tables\Testing\TestsActions;
 use Filament\Tables\Testing\TestsBulkActions;
 use Filament\Tables\Testing\TestsColumns;
@@ -49,11 +50,13 @@ class TablesServiceProvider extends PackageServiceProvider
             }
         }
 
-        Testable::mixin(new TestsActions);
-        Testable::mixin(new TestsBulkActions);
-        Testable::mixin(new TestsColumns);
-        Testable::mixin(new TestsFilters);
-        Testable::mixin(new TestsRecords);
-        Testable::mixin(new TestsSummaries);
+        if (HostResolver::usesLivewireBase()) {
+            Testable::mixin(new TestsActions);
+            Testable::mixin(new TestsBulkActions);
+            Testable::mixin(new TestsColumns);
+            Testable::mixin(new TestsFilters);
+            Testable::mixin(new TestsRecords);
+            Testable::mixin(new TestsSummaries);
+        }
     }
 }

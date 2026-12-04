@@ -163,3 +163,48 @@ it('opens a modal, validates its form and runs actions without loading a `Livewi
     expect($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });
+
+it('lists, searches, filters and deletes records in a table without loading a `Livewire\` class', function (): void {
+    $kept = Post::factory()->create(['title' => 'Kept', 'string_backed_enum' => 'one']);
+    $deleted = Post::factory()->create(['title' => 'Deleted', 'string_backed_enum' => 'one']);
+    $selected = Post::factory()->create(['title' => 'Selected', 'string_backed_enum' => 'two']);
+
+    $this->get('/react/posts?search=Kept&sort=title:asc')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('table.records', fn ($records): bool => collect($records)->pluck('key')->all() === [(string) $kept->getKey()])
+            ->where('table.search.placeholder', 'Search')
+            ->where('table.pagination.overview', 'Showing 1 result')
+            ->etc());
+
+    $this->get('/react/posts?filters[string_backed_enum][value]=two', [
+        'X-Inertia' => 'true',
+        'X-Inertia-Partial-Component' => 'filament-panels::pages.page',
+        'X-Inertia-Partial-Data' => 'table',
+    ])
+        ->assertOk()
+        ->assertJsonPath('props.table.records.0.key', (string) $selected->getKey())
+        ->assertJsonMissingPath('props.page');
+
+    $this->post('/react/posts', [
+        '_state' => [],
+        '_operation' => 'call',
+        '_mountedActions' => [['name' => 'delete', 'context' => ['recordKey' => (string) $deleted->getKey(), 'table' => true]]],
+    ], [PageController::ENDPOINT_HEADER => 'action'])
+        ->assertOk();
+
+    $this->post('/react/posts?filters[string_backed_enum][value]=two', [
+        '_state' => [],
+        '_operation' => 'call',
+        '_mountedActions' => [['name' => 'delete', 'context' => ['table' => true, 'bulk' => true]]],
+        '_selectedTableRecords' => [(string) $selected->getKey(), (string) $kept->getKey()],
+    ], [PageController::ENDPOINT_HEADER => 'action'])
+        ->assertOk();
+
+    $this->assertSoftDeleted($deleted);
+    $this->assertSoftDeleted($selected);
+    $this->assertNotSoftDeleted($kept);
+
+    expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});

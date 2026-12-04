@@ -2,6 +2,7 @@ import type { ComponentType } from 'react'
 import { actionComponents } from './components/actions/action.tsx'
 import { fieldComponents } from './components/fields/inputs.tsx'
 import { layoutComponents } from './components/layout/schemas.tsx'
+import { tableComponents } from './components/table/table.tsx'
 import FilamentPage from './pages/page.tsx'
 import type { FilamentComponentProps } from './registry.tsx'
 
@@ -17,6 +18,7 @@ export const builtInComponents: Record<
     ...layoutComponents,
     ...fieldComponents,
     ...actionComponents,
+    ...tableComponents,
 }
 
 /**
