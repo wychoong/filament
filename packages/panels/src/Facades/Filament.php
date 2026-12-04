@@ -7,6 +7,7 @@ use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\Contracts\MultiFactorAuthenticationProvider;
 use Filament\Billing\Providers\Contracts\BillingProvider;
 use Filament\Contracts\Plugin;
+use Filament\Drivers\Contracts\PanelDriver;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
 use Filament\Enums\ThemeMode;
@@ -76,6 +77,7 @@ use Livewire\Component;
  * @method static string | null getFontUrl()
  * @method static string | null getMonoFontUrl()
  * @method static string | null getSerifFontUrl()
+ * @method static PanelDriver getFrontendDriver(string $name, ?Panel $panel = null)
  * @method static string getGlobalSearchDebounce()
  * @method static string | null getGlobalSearchFieldSuffix()
  * @method static array<string> getGlobalSearchKeyBindings()
@@ -95,6 +97,8 @@ use Livewire\Component;
  * @method static array<class-string> getPages()
  * @method static Panel | null getPanel(?string $id = null, bool $isStrict = true)
  * @method static array<string, Panel> getPanels()
+ * @method static bool hasFrontendDriver(string $name)
+ * @method static void registerFrontendDriver(string $name, class-string<PanelDriver> | PanelDriver $driver)
  * @method static Plugin getPlugin(string $id)
  * @method static string | null getProfilePage()
  * @method static string | null getProfileUrl(array<string, mixed> $parameters = [])

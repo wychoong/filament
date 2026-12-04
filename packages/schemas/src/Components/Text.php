@@ -21,6 +21,7 @@ use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\TextSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\BadgeComponent;
 use Illuminate\Contracts\Support\Htmlable;
@@ -237,5 +238,50 @@ class Text extends Component implements HasEmbeddedView
         </span>
 
         <?php return ob_get_clean();
+    }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'schemas.text';
+    }
+
+    /**
+     * The classes are built by the same attribute helpers as the Blade output, so the colors match.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $color = $this->getColor();
+        $size = $this->getSize();
+        $weight = $this->getWeight();
+        $isBadge = $this->isBadge();
+
+        if ($isBadge && (! $size instanceof Size)) {
+            $size = filled($size) ? (is_string($size) ? (Size::tryFrom($size) ?? $size) : $size) : Size::Medium;
+        }
+
+        $attributes = $isBadge
+            ? (new FilamentComponentAttributeBag)
+                ->class([
+                    'fi-sc-text',
+                    'fi-badge',
+                    ($size instanceof BackedEnum) ? "fi-size-{$size->value}" : $size,
+                ])
+                ->color(BadgeComponent::class, $color ?? 'primary')
+            : (new FilamentComponentAttributeBag)
+                ->color(TextComponent::class, $color)
+                ->class([
+                    'fi-sc-text',
+                    ($size instanceof BackedEnum) ? "fi-size-{$size->value}" : $size,
+                    ($weight instanceof FontWeight) ? "fi-font-{$weight->value}" : $weight,
+                ]);
+
+        return [
+            'content' => Frontend::text($this->getContent()),
+            'isBadge' => $isBadge,
+            'class' => $attributes->get('class'),
+            'style' => $attributes->get('style'),
+        ];
     }
 }

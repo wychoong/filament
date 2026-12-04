@@ -16,6 +16,7 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Resources\RelationManagers\RelationManagerConfiguration;
 use Filament\Resources\Resource;
 use Filament\Resources\ResourceConfiguration;
+use Filament\Support\Hosts\HostResolver;
 use Filament\Widgets\Widget;
 use Filament\Widgets\WidgetConfiguration;
 use Illuminate\Database\Eloquent\Model;
@@ -574,6 +575,10 @@ trait HasComponents
 
     protected function registerLivewireComponents(): void
     {
+        if ((! HostResolver::usesLivewireBase()) || $this->usesInertia()) {
+            return;
+        }
+
         if (! $this->hasCachedComponents()) {
             $this->queueLivewireComponentForRegistration($this->getDatabaseNotificationsLivewireComponent());
             $this->queueLivewireComponentForRegistration(EditProfile::class);
@@ -691,6 +696,10 @@ trait HasComponents
 
     protected function queueLivewireComponentForRegistration(string $component): void
     {
+        if ((! HostResolver::usesLivewireBase()) || $this->usesInertia()) {
+            return;
+        }
+
         [$namespace, $componentName] = app(Finder::class)->parseNamespaceAndName($component);
 
         $this->livewireComponents[$componentName] = $component;

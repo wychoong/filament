@@ -5,13 +5,13 @@ namespace Filament\Tables\Concerns;
 use Filament\Facades\Filament;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Hosts\Concerns\WithPagination;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
-use Livewire\WithPagination;
 use ReflectionMethod;
 
 use function Filament\Support\encode_key_segments;

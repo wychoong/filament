@@ -21,6 +21,7 @@ use Filament\Auth\Http\Responses\LoginResponse;
 use Filament\Auth\Http\Responses\LogoutResponse;
 use Filament\Auth\Http\Responses\PasswordResetResponse;
 use Filament\Auth\Http\Responses\RegistrationResponse;
+use Filament\Drivers\LivewirePanelDriver;
 use Filament\Facades\Filament;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -40,6 +41,7 @@ use Filament\Support\Assets\Font;
 use Filament\Support\Assets\Js;
 use Filament\Support\Assets\Theme;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Hosts\HostResolver;
 use Filament\View\LegacyComponents;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Filesystem\Filesystem;
@@ -99,13 +101,19 @@ class FilamentServiceProvider extends PackageServiceProvider
         $this->app->bind(PasswordResetResponseContract::class, PasswordResetResponse::class);
         $this->app->bind(RegistrationResponseContract::class, RegistrationResponse::class);
 
+        if (HostResolver::usesLivewireBase()) {
+            FilamentManager::registerFrontendDriverBinding('livewire', LivewirePanelDriver::class);
+        }
+
         app(Router::class)->aliasMiddleware('panel', SetUpPanel::class);
         app(Router::class)->aliasMiddleware('resource-configuration', IdentifyResourceConfiguration::class);
         app(Router::class)->aliasMiddleware('page-configuration', IdentifyPageConfiguration::class);
 
-        $this->app->booting(static function (): void {
-            app('livewire')->componentHook(app(ScopedModelPropertiesComponentHook::class));
-        });
+        if (HostResolver::usesLivewireBase()) {
+            $this->app->booting(static function (): void {
+                app('livewire')->componentHook(app(ScopedModelPropertiesComponentHook::class));
+            });
+        }
 
         foreach ([
             ImportCsv::class => RestoreImportPanel::class,
@@ -135,14 +143,9 @@ class FilamentServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        ValidatePanelOrigin::register();
-
-        Livewire::listen('hydrate', static function (Component $component, array $memo): void {
-            // Livewire skips lifecycle hooks for lazy components that have not mounted yet.
-            if (($component instanceof RelationManager) && (($memo['lazyLoaded'] ?? null) === false)) {
-                $component->bootCanAuthorizeAccess();
-            }
-        });
+        if (HostResolver::usesLivewireBase()) {
+            $this->bootLivewire();
+        }
 
         RateLimiter::for(
             'filament:auth',
@@ -162,18 +165,6 @@ class FilamentServiceProvider extends PackageServiceProvider
             Theme::make('app', __DIR__ . '/../dist/theme.css'),
         ], 'filament/filament');
 
-        Livewire::addPersistentMiddleware([
-            Authenticate::class,
-            AuthenticateSession::class,
-            \Illuminate\Session\Middleware\AuthenticateSession::class,
-            DisableBladeIconComponents::class,
-            DispatchServingFilamentEvent::class,
-            IdentifyPageConfiguration::class,
-            IdentifyResourceConfiguration::class,
-            IdentifyTenant::class,
-            SetUpPanel::class,
-        ]);
-
         // Register panels if they have not been registered already,
         // by executing pending `resolving()` callbacks.
         app(PanelRegistry::class);
@@ -189,5 +180,32 @@ class FilamentServiceProvider extends PackageServiceProvider
                 ], 'filament-stubs');
             }
         }
+    }
+
+    /**
+     * Livewire hooks and persistent middleware, registered only when pages extend the Livewire host base.
+     */
+    protected function bootLivewire(): void
+    {
+        ValidatePanelOrigin::register();
+
+        Livewire::listen('hydrate', static function (Component $component, array $memo): void {
+            // Livewire skips lifecycle hooks for lazy components that have not mounted yet.
+            if (($component instanceof RelationManager) && (($memo['lazyLoaded'] ?? null) === false)) {
+                $component->bootCanAuthorizeAccess();
+            }
+        });
+
+        Livewire::addPersistentMiddleware([
+            Authenticate::class,
+            AuthenticateSession::class,
+            \Illuminate\Session\Middleware\AuthenticateSession::class,
+            DisableBladeIconComponents::class,
+            DispatchServingFilamentEvent::class,
+            IdentifyPageConfiguration::class,
+            IdentifyResourceConfiguration::class,
+            IdentifyTenant::class,
+            SetUpPanel::class,
+        ]);
     }
 }

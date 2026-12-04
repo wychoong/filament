@@ -173,4 +173,27 @@ class Textarea extends Field implements Contracts\CanBeLengthConstrained, HasEmb
     {
         return parent::mutatesStateForValidation() || $this->hasStripCharacters() || $this->isTrimmed();
     }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'forms.textarea';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            'placeholder' => $this->getPlaceholder(),
+            'rows' => $this->getRows(),
+            'cols' => $this->getCols(),
+            'isAutofocused' => $this->isAutofocused(),
+            'isReadOnly' => $this->isReadOnly(),
+            'maxLength' => $this->getMaxLength(),
+            'minLength' => $this->getMinLength(),
+            'shouldAutosize' => $this->shouldAutosize(),
+        ];
+    }
 }

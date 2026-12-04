@@ -14,6 +14,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\ViewComponent;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\VerticalAlignment;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\InputComponent\WrapperComponent\IconComponent;
 use Illuminate\Contracts\Support\Htmlable;
@@ -795,5 +796,54 @@ class Field extends Component implements Contracts\HasValidationRules
             ->ucfirst();
 
         return $this->shouldTranslateLabel ? __($label) : $label;
+    }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'forms.field';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()),
+            'isLabelHidden' => $this->isLabelHidden(),
+            'isMarkedAsRequired' => $this->isMarkedAsRequired(),
+            'isRequired' => $this->isRequired(),
+            'isDisabled' => $this->isDisabled(),
+            'hasInlineLabel' => $this->hasInlineLabel(),
+            'shouldRenderRequiredMarkDescription' => $this->shouldRenderRequiredMarkDescription(),
+            'requiredMarkLabel' => __('filament::components/required-mark.label'),
+            'requiredDescription' => $this->getRequiredDescription(),
+            'descriptionIds' => array_values(array_filter($this->getDescriptionIds(), fn (string $descriptionId): bool => $descriptionId !== "{$this->getId()}-error")),
+            'isLive' => $this->isLive(),
+            'liveDebounce' => $this->getLiveDebounce(),
+            'isLiveOnBlur' => $this->isLiveOnBlur(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendAffixProps(): array
+    {
+        if (! $this instanceof Contracts\HasAffixes) {
+            return [];
+        }
+
+        return [
+            'prefixLabel' => Frontend::text($this->getPrefixLabel()),
+            'prefixIcon' => Frontend::icon($this->getPrefixIcon()),
+            'prefixIconClass' => (new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getPrefixIconColor() ?? 'gray')->get('class'),
+            'isPrefixInline' => $this->isPrefixInline(),
+            'suffixLabel' => Frontend::text($this->getSuffixLabel()),
+            'suffixIcon' => Frontend::icon($this->getSuffixIcon()),
+            'suffixIconClass' => (new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getSuffixIconColor() ?? 'gray')->get('class'),
+            'isSuffixInline' => $this->isSuffixInline(),
+        ];
     }
 }

@@ -14,6 +14,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
 use Filament\Support\Enums\VerticalAlignment;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\RawJs;
 use LogicException;
 
@@ -460,5 +461,34 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
     public function mutatesStateForValidation(): bool
     {
         return parent::mutatesStateForValidation() || $this->hasStripCharacters() || $this->isTrimmed();
+    }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'forms.text-input';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            ...$this->getFrontendAffixProps(),
+            'type' => $this->getType(),
+            'placeholder' => $this->getPlaceholder(),
+            'autocomplete' => Frontend::value($this->getAutocomplete()),
+            'autocapitalize' => Frontend::value($this->getAutocapitalize()),
+            'inputMode' => $this->getInputMode(),
+            'isAutofocused' => $this->isAutofocused(),
+            'isReadOnly' => $this->isReadOnly(),
+            'maxLength' => $this->getMaxLength(),
+            'minLength' => $this->getMinLength(),
+            'maxValue' => Frontend::value($this->getMaxValue()),
+            'minValue' => Frontend::value($this->getMinValue()),
+            'step' => Frontend::value($this->getStep()),
+            'datalistOptions' => array_values($this->getDatalistOptions() ?? []),
+        ];
     }
 }

@@ -10,6 +10,31 @@ use Filament\Support\Contracts\TranslatableContentDriver;
 
 interface HasSchemas
 {
+    /**
+     * The host's unique ID for this request. Livewire components and Filament's host bases
+     * (`Filament\Support\Hosts\Host`) both provide it.
+     *
+     * @return string
+     */
+    public function getId();
+
+    /**
+     * Dispatches a browser event from the host. Livewire components and Filament's host bases both
+     * provide it.
+     *
+     * @param  string  $event
+     * @param  mixed  ...$params
+     * @return mixed
+     */
+    public function dispatch($event, ...$params);
+
+    /**
+     * @param  string  $url
+     * @param  bool  $navigate
+     * @return mixed
+     */
+    public function redirect($url, $navigate = false);
+
     public function makeFilamentTranslatableContentDriver(): ?TranslatableContentDriver;
 
     public function getOldSchemaState(string $statePath): mixed;

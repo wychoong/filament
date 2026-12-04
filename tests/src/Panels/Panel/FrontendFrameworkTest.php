@@ -1,0 +1,31 @@
+<?php
+
+use Filament\Drivers\LivewirePanelDriver;
+use Filament\Enums\FrontendFramework;
+use Filament\Panel;
+use Filament\Tests\TestCase;
+
+uses(TestCase::class);
+
+it('uses Livewire by default when Livewire is installed', function (): void {
+    $panel = Panel::make()->id('frontend-framework');
+
+    expect($panel->getFrontendFramework())->toBe(FrontendFramework::Livewire)
+        ->and($panel->usesInertia())->toBeFalse()
+        ->and($panel->getFrontendDriver())->toBeInstanceOf(LivewirePanelDriver::class);
+});
+
+it('can be served with React', function (): void {
+    $panel = Panel::make()->id('frontend-framework')->react();
+
+    expect($panel->getFrontendFramework())->toBe(FrontendFramework::React)
+        ->and($panel->usesInertia())->toBeTrue();
+});
+
+it('throws a clear exception when the driver a panel needs is not installed', function (): void {
+    Panel::make()->id('frontend-framework')->react()->getFrontendDriver();
+})->throws(LogicException::class, 'The [frontend-framework] panel needs the [inertia] front-end driver, which is not installed. Run `composer require filament/inertia`.');
+
+it('does not support Vue or Svelte yet', function (string $method): void {
+    Panel::make()->{$method}();
+})->with(['vue', 'svelte'])->throws(LogicException::class, 'front end is not supported yet');

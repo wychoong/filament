@@ -255,6 +255,8 @@ jobs:
         env:
           DB_PASSWORD: password
           SQLSRV_PASSWORD: Filament_Test123!
+      - name: Execute Inertia-only tests (Livewire unavailable)
+        run: ./vendor/bin/pest --configuration=phpunit.inertia-only.xml
       - name: Upload failed browser screenshots
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

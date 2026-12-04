@@ -1006,4 +1006,32 @@ class DateTimePicker extends Field implements Contracts\HasAffixes, HasEmbeddedV
 
         return 'datetime-local';
     }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'forms.date-time-picker';
+    }
+
+    /**
+     * Round 1 renders the native browser input only.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            ...$this->getFrontendAffixProps(),
+            'type' => $this->getType(),
+            'hasDate' => $this->hasDate(),
+            'hasTime' => $this->hasTime(),
+            'hasSeconds' => $this->hasSeconds(),
+            'maxDate' => $this->getMaxDate(),
+            'minDate' => $this->getMinDate(),
+            'step' => $this->getStep(),
+            'isAutofocused' => $this->isAutofocused(),
+            'isReadOnly' => $this->isReadOnly(),
+            'placeholder' => $this->getPlaceholder(),
+        ];
+    }
 }

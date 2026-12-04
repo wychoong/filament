@@ -23,6 +23,7 @@ use Filament\Schemas\Components\Concerns\HasKey;
 use Filament\Schemas\Components\Concerns\HasMaxWidth;
 use Filament\Schemas\Components\Concerns\HasMeta;
 use Filament\Schemas\Components\Concerns\HasState;
+use Filament\Schemas\Components\Concerns\SerializesToFrontend;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Concerns\HasColumns;
@@ -74,6 +75,7 @@ class Component extends ViewComponent
     use HasMeta;
     use HasState;
     use HasStateBindingModifiers;
+    use SerializesToFrontend;
 
     protected string $evaluationIdentifier = 'component';
 

@@ -5,6 +5,7 @@ namespace Filament\Schemas\Concerns;
 use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Hosts\Exceptions\HostPropertyNotFoundException;
 use Illuminate\Support\Str;
 use Livewire\Exceptions\PropertyNotFoundException;
 
@@ -25,7 +26,7 @@ trait ResolvesDynamicLivewireProperties
 
         try {
             $value = parent::__get($property);
-        } catch (PropertyNotFoundException $exception) {
+        } catch (PropertyNotFoundException | HostPropertyNotFoundException $exception) {
             // Client-supplied property names must not discover schemas or mount actions.
             $value = ($this instanceof HasSchemas ? $this->getCachedSchema($property) : null)
                 ?? ($this instanceof HasActions ? ($this->cachedActions[$property] ?? null) : null)
@@ -38,14 +39,14 @@ trait ResolvesDynamicLivewireProperties
     /**
      * @param  string  $property
      *
-     * @throws PropertyNotFoundException
+     * @throws PropertyNotFoundException | HostPropertyNotFoundException
      */
     #[Unexposed]
     public function __get($property): mixed
     {
         try {
             return parent::__get($property);
-        } catch (PropertyNotFoundException $exception) {
+        } catch (PropertyNotFoundException | HostPropertyNotFoundException $exception) {
         }
 
         if (

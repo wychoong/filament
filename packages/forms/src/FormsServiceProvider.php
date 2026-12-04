@@ -8,6 +8,7 @@ use Filament\Forms\Testing\TestsFormComponentActions;
 use Filament\Forms\Testing\TestsForms;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Hosts\HostResolver;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -95,9 +96,11 @@ class FormsServiceProvider extends PackageServiceProvider
             }
         }
 
-        Livewire::component('table-select', TableSelectLivewireComponent::class);
+        if (HostResolver::usesLivewireBase()) {
+            Livewire::component('table-select', TableSelectLivewireComponent::class);
 
-        Testable::mixin(new TestsForms);
-        Testable::mixin(new TestsFormComponentActions);
+            Testable::mixin(new TestsForms);
+            Testable::mixin(new TestsFormComponentActions);
+        }
     }
 }

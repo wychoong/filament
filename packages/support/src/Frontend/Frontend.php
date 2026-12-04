@@ -1,0 +1,92 @@
+<?php
+
+namespace Filament\Support\Frontend;
+
+use BackedEnum;
+use Filament\Support\Contracts\HasLabel;
+use Filament\Support\Enums\IconSize;
+use Illuminate\Contracts\Support\Htmlable;
+use JsonSerializable;
+use Stringable;
+use UnitEnum;
+
+/**
+ * Helpers for turning PHP values into the plain values a JavaScript front end renders.
+ */
+class Frontend
+{
+    /**
+     * Text is sent as a string, and `Htmlable` text as `['html' => ...]`, so the front end
+     * only renders HTML that the developer marked as safe.
+     *
+     * @return string | array{html: string} | null
+     */
+    public static function text(mixed $value): string | array | null
+    {
+        if ($value instanceof Htmlable) {
+            return ['html' => $value->toHtml()];
+        }
+
+        if ($value instanceof HasLabel) {
+            return static::text($value->getLabel());
+        }
+
+        if ($value instanceof BackedEnum) {
+            return (string) $value->value;
+        }
+
+        if ($value instanceof UnitEnum) {
+            return $value->name;
+        }
+
+        if (blank($value)) {
+            return null;
+        }
+
+        return (string) $value;
+    }
+
+    /**
+     * @param  string | array<string> | null  $alias
+     */
+    public static function icon(string | BackedEnum | Htmlable | null $icon, string | array | null $alias = null, ?IconSize $size = null): ?string
+    {
+        return app(IconRegistry::class)->register($icon, $alias, $size);
+    }
+
+    /**
+     * @param  string | array<int | string, string | int> | null  $color
+     */
+    public static function color(string | array | null $color): ?string
+    {
+        return is_string($color) ? $color : null;
+    }
+
+    /**
+     * Keeps a value only if it is plain data, so objects are never sent by accident.
+     */
+    public static function value(mixed $value): mixed
+    {
+        if ($value instanceof BackedEnum) {
+            return $value->value;
+        }
+
+        if (is_array($value)) {
+            return array_map(static::value(...), $value);
+        }
+
+        if (is_scalar($value) || ($value === null)) {
+            return $value;
+        }
+
+        if ($value instanceof Stringable) {
+            return (string) $value;
+        }
+
+        if ($value instanceof JsonSerializable) {
+            return $value->jsonSerialize();
+        }
+
+        return null;
+    }
+}

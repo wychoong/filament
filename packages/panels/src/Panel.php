@@ -28,6 +28,7 @@ class Panel extends Component
     use Panel\Concerns\HasErrorNotifications;
     use Panel\Concerns\HasFavicon;
     use Panel\Concerns\HasFont;
+    use Panel\Concerns\HasFrontendFramework;
     use Panel\Concerns\HasGlobalSearch;
     use Panel\Concerns\HasIcons;
     use Panel\Concerns\HasId;

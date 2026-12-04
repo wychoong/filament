@@ -3,6 +3,7 @@
 namespace Filament\Panel\Concerns;
 
 use Filament\Http\Middleware\IdentifyTenant;
+use Filament\Support\Hosts\HostResolver;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -126,6 +127,10 @@ trait HasMiddleware
     protected function registerLivewirePersistentMiddleware(): void
     {
         app()->booted(function (): void {
+            if ((! HostResolver::usesLivewireBase()) || $this->usesInertia()) {
+                return;
+            }
+
             $middleware = app(Router::class)->resolveMiddleware([
                 ...$this->livewirePersistentMiddleware,
                 $this->getEmailVerifiedMiddlewareName(),

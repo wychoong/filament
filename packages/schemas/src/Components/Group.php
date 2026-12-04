@@ -50,4 +50,9 @@ class Group extends Component implements CanEntangleWithSingularRelationships, H
 
         <?php return ob_get_clean();
     }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'schemas.group';
+    }
 }

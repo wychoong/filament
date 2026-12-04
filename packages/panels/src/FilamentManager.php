@@ -6,6 +6,7 @@ use Closure;
 use Filament\Actions\Action;
 use Filament\Auth\MultiFactor\Contracts\MultiFactorAuthenticationProvider;
 use Filament\Contracts\Plugin;
+use Filament\Drivers\Contracts\PanelDriver;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Enums\GlobalSearchPosition;
 use Filament\Enums\ThemeMode;
@@ -395,6 +396,40 @@ class FilamentManager
     public function getPanel(?string $id = null, bool $isStrict = true): ?Panel
     {
         return app(PanelRegistry::class)->get($id, $isStrict);
+    }
+
+    /**
+     * @param  class-string<PanelDriver> | PanelDriver  $driver
+     */
+    public function registerFrontendDriver(string $name, string | PanelDriver $driver): void
+    {
+        static::registerFrontendDriverBinding($name, $driver);
+    }
+
+    /**
+     * Registers a driver without resolving the manager, for use while service providers register.
+     *
+     * @param  class-string<PanelDriver> | PanelDriver  $driver
+     */
+    public static function registerFrontendDriverBinding(string $name, string | PanelDriver $driver): void
+    {
+        app()->singleton("filament.frontend-drivers.{$name}", fn (): PanelDriver => is_string($driver) ? app($driver) : $driver);
+    }
+
+    public function hasFrontendDriver(string $name): bool
+    {
+        return app()->bound("filament.frontend-drivers.{$name}");
+    }
+
+    public function getFrontendDriver(string $name, ?Panel $panel = null): PanelDriver
+    {
+        if (! $this->hasFrontendDriver($name)) {
+            $panelDescription = $panel ? "The [{$panel->getId()}] panel" : 'A panel';
+
+            throw new LogicException("{$panelDescription} needs the [{$name}] front-end driver, which is not installed. Run `composer require filament/{$name}`.");
+        }
+
+        return app("filament.frontend-drivers.{$name}");
     }
 
     /**

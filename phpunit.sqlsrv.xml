@@ -3,6 +3,7 @@
   <testsuites>
     <testsuite name="Tests">
       <directory suffix="Test.php">./tests/src/</directory>
+      <exclude>./tests/src/InertiaOnly/</exclude>
     </testsuite>
   </testsuites>
   <logging>

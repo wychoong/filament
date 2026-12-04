@@ -16,6 +16,7 @@ use Filament\Support\Concerns\HasColor;
 use Filament\Support\Concerns\HasIconSize;
 use Filament\Support\Contracts\ScalableIcon;
 use Filament\Support\Enums\IconSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -454,5 +455,39 @@ class Notification extends ViewComponent implements Arrayable, HasEmbeddedView
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * The notification as the plain array a JavaScript front end renders. Classes are built by the same
+     * attribute helpers as the Blade output, and the title and body are sanitised as they are there.
+     *
+     * @return array<string, mixed>
+     */
+    public function toFrontendArray(): array
+    {
+        $status = $this->getStatus();
+        $title = $this->getTitle();
+        $body = $this->getBody();
+
+        return [
+            'id' => $this->getId(),
+            'class' => (new FilamentComponentAttributeBag)
+                ->color(NotificationComponent::class, $this->getColor() ?? 'gray')
+                ->class([
+                    'fi-no-notification',
+                    "fi-status-{$status}" => $status,
+                ])
+                ->get('class'),
+            'status' => $status,
+            'title' => filled($title) ? ['html' => (string) str($title)->sanitizeHtml()] : null,
+            'body' => filled($body) ? ['html' => (string) str($body)->sanitizeHtml()] : null,
+            'date' => $this->getDate(),
+            'icon' => Frontend::icon($this->getIcon()),
+            'iconClass' => (new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getIconColor())->class(['fi-no-notification-icon'])->get('class'),
+            'iconSize' => ($iconSize = $this->getIconSize()) instanceof IconSize ? $iconSize->value : ($iconSize ?? IconSize::Medium->value),
+            'duration' => $this->getDuration(),
+            'closeIcon' => Frontend::icon(Heroicon::XMark, NotificationsIconAlias::NOTIFICATION_CLOSE_BUTTON),
+            'closeLabel' => __('filament-notifications::notification.actions.close.label'),
+        ];
     }
 }

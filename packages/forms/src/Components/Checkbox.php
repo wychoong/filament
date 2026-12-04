@@ -83,4 +83,21 @@ class Checkbox extends Field implements HasEmbeddedView
             app(BooleanStateCast::class, ['isNullable' => false]),
         ];
     }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'forms.checkbox';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            'isInline' => $this->isInline(),
+            'isAutofocused' => $this->isAutofocused(),
+        ];
+    }
 }

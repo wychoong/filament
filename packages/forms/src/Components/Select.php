@@ -20,6 +20,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\Services\RelationshipJoiner;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
@@ -2205,5 +2206,56 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
             ),
             extraWrapperAttributes: ['class' => 'fi-fo-select-wrp'],
         );
+    }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'forms.select';
+    }
+
+    /**
+     * Round 1 serialises static options for a single select. Options loaded on search and relationships
+     * are a later round.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $options = [];
+
+        foreach ($this->getOptions() as $value => $label) {
+            if (is_array($label)) {
+                foreach ($label as $groupedValue => $groupedLabel) {
+                    $options[] = [
+                        'value' => (string) $groupedValue,
+                        'label' => Frontend::text($groupedLabel),
+                        'group' => (string) $value,
+                        'isDisabled' => $this->isOptionDisabled($groupedValue, $groupedLabel),
+                    ];
+                }
+
+                continue;
+            }
+
+            $options[] = [
+                'value' => (string) $value,
+                'label' => Frontend::text($label),
+                'group' => null,
+                'isDisabled' => $this->isOptionDisabled($value, $label),
+            ];
+        }
+
+        return [
+            ...parent::getFrontendProps(),
+            ...$this->getFrontendAffixProps(),
+            'options' => $options,
+            'placeholder' => $this->getPlaceholder(),
+            'canSelectPlaceholder' => $this->canSelectPlaceholder(),
+            'isNative' => $this->isNative(),
+            'isMultiple' => $this->isMultiple(),
+            'isAutofocused' => $this->isAutofocused(),
+            'isSearchable' => $this->isSearchable(),
+            'noOptionsMessage' => Frontend::text($this->getNoOptionsMessage()),
+        ];
     }
 }

@@ -13,6 +13,8 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Contracts\TranslatableContentDriver;
+use Filament\Support\Hosts\Concerns\WithFileUploads;
+use Filament\Support\Hosts\Exceptions\HostPropertyNotFoundException;
 use Filament\Support\Livewire\Partials\PartialsComponentHook;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
@@ -21,7 +23,6 @@ use Livewire\Attributes\Locked;
 use Livewire\Attributes\Renderless;
 use Livewire\Exceptions\PropertyNotFoundException;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
-use Livewire\WithFileUploads;
 use LogicException;
 use ReflectionAttribute;
 use ReflectionMethod;
@@ -345,7 +346,7 @@ trait InteractsWithSchemas
 
         try {
             $this->oldSchemaState[$statePath] ??= $this->getPropertyValue($statePath);
-        } catch (PropertyNotFoundException) {
+        } catch (PropertyNotFoundException | HostPropertyNotFoundException) {
             // Pagination hooks may pass a page value rather than a state path.
         }
     }

@@ -6,7 +6,6 @@ use Filament\Pages\PageConfiguration;
 use Filament\Panel;
 use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\Route;
 
 trait HasRoutes
 {
@@ -41,7 +40,7 @@ trait HasRoutes
             ];
         }
 
-        $route = Route::get($routePath, static::class)
+        $route = $panel->getFrontendDriver()->registerPageRoute($panel, $routePath, static::class)
             ->middleware($middleware)
             ->withoutMiddleware(static::getWithoutRouteMiddleware($panel))
             ->name(static::getRelativeRouteName($panel));

@@ -9,6 +9,7 @@ use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Testing\TestsNotifications;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Hosts\HostResolver;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Contracts\Http\Kernel;
@@ -40,9 +41,13 @@ class NotificationsServiceProvider extends PackageServiceProvider
             Js::make('notifications', __DIR__ . '/../dist/index.js'),
         ], 'filament/notifications');
 
-        Livewire::component('database-notifications', DatabaseNotifications::class);
+        if (HostResolver::usesLivewireBase()) {
+            Livewire::component('database-notifications', DatabaseNotifications::class);
 
-        Livewire::component('notifications', Notifications::class);
+            Livewire::component('notifications', Notifications::class);
+
+            Testable::mixin(new TestsNotifications);
+        }
 
         $this->callAfterResolving(Kernel::class, static function (Kernel $kernel): void {
             $kernel->prependMiddleware(PublishNotifications::class);
@@ -64,7 +69,5 @@ class NotificationsServiceProvider extends PackageServiceProvider
         $this->app['events']->listen(Logout::class, static function (): void {
             app(NotificationMailbox::class)->rotateScope(shouldPreservePublishedNotifications: true);
         });
-
-        Testable::mixin(new TestsNotifications);
     }
 }

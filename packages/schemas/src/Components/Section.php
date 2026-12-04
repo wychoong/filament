@@ -26,6 +26,7 @@ use Filament\Support\Concerns\HasIconSize;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Size;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\IconButtonComponent;
@@ -515,5 +516,46 @@ class Section extends Component implements CanEntangleWithSingularRelationships,
         }
 
         return 1;
+    }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'schemas.section';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $iconSize = $this->getIconSize();
+
+        if (filled($iconSize) && (! $iconSize instanceof IconSize)) {
+            $iconSize = IconSize::tryFrom($iconSize) ?? $iconSize;
+        }
+
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()),
+            'heading' => Frontend::text($this->getHeading()),
+            'headingTag' => $this->getHeadingTag(),
+            'description' => Frontend::text($this->getDescription()),
+            'icon' => Frontend::icon($this->getIcon()),
+            'iconClass' => (new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getIconColor() ?? 'gray')->get('class'),
+            'iconSize' => ($iconSize instanceof IconSize) ? $iconSize->value : ($iconSize ?? IconSize::Large->value),
+            'isAside' => $this->isAside(),
+            'isCollapsible' => $this->isCollapsible(),
+            'isCollapsed' => $this->isCollapsed(),
+            'shouldPersistCollapsed' => $this->shouldPersistCollapsed(),
+            'isCompact' => $this->isCompact(),
+            'isContained' => $this->isContained(),
+            'isSecondary' => $this->isSecondary(),
+            'isDivided' => $this->isDivided(),
+            'isContentBefore' => $this->isContentBefore(),
+            'collapseIcon' => Frontend::icon(Heroicon::ChevronUp, SupportIconAlias::SECTION_COLLAPSE_BUTTON),
+            'collapseButtonClass' => (new FilamentComponentAttributeBag)->class(['fi-icon-btn', 'fi-size-md', 'fi-section-collapse-btn'])->color(IconButtonComponent::class, 'gray')->get('class'),
+            'collapseLabel' => __('filament-schemas::components.section.actions.collapse.label'),
+            'expandLabel' => __('filament-schemas::components.section.actions.expand.label'),
+        ];
     }
 }

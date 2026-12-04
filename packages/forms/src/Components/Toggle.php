@@ -8,6 +8,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\VerticalAlignment;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\ToggleComponent;
 use Illuminate\Support\Arr;
@@ -136,6 +137,27 @@ class Toggle extends Field implements HasEmbeddedView
         return [
             ...parent::getDefaultStateCasts(),
             app(BooleanStateCast::class, ['isNullable' => false]),
+        ];
+    }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'forms.toggle';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            'isInline' => $this->isInline(),
+            'isAutofocused' => $this->isAutofocused(),
+            'onIcon' => Frontend::icon($this->getOnIcon(), size: IconSize::ExtraSmall),
+            'offIcon' => Frontend::icon($this->getOffIcon(), size: IconSize::ExtraSmall),
+            'onClass' => Arr::toCssClasses(['fi-toggle-on', ...get_component_color_classes(ToggleComponent::class, $this->getOnColor() ?? 'primary')]),
+            'offClass' => Arr::toCssClasses(['fi-toggle-off', ...get_component_color_classes(ToggleComponent::class, $this->getOffColor() ?? 'gray')]),
         ];
     }
 }

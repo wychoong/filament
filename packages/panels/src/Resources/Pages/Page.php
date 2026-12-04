@@ -34,7 +34,6 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Route as RouteFacade;
 use LogicException;
 
 use function Filament\Support\original_request;
@@ -206,7 +205,7 @@ abstract class Page extends BasePage
     {
         return new PageRegistration(
             page: static::class,
-            route: fn (Panel $panel): Route => RouteFacade::get($path, static::class)
+            route: fn (Panel $panel): Route => $panel->getFrontendDriver()->registerPageRoute($panel, $path, static::class)
                 ->middleware(static::getRouteMiddleware($panel))
                 ->withoutMiddleware(static::getWithoutRouteMiddleware($panel)),
         );

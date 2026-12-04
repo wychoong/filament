@@ -8,6 +8,7 @@ use Filament\Schemas\Testing\TestsSchemas;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Hosts\HostResolver;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
@@ -48,6 +49,16 @@ class SchemasServiceProvider extends PackageServiceProvider
             }
         }
 
+        if (HostResolver::usesLivewireBase()) {
+            $this->bootLivewire();
+        }
+    }
+
+    /**
+     * Livewire testing helpers and request guards, registered only when pages extend the Livewire host base.
+     */
+    protected function bootLivewire(): void
+    {
         Testable::mixin(new TestsSchemas);
 
         on('call', function (object $component, string $method): void {

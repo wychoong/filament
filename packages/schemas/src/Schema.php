@@ -180,6 +180,42 @@ class Schema extends ViewComponent implements HasEmbeddedView
         return $this->isLazyLoaded();
     }
 
+    /**
+     * The schema as the plain array a JavaScript front end renders. Components that are hidden on the
+     * server are left out, unless their visibility depends on a condition the browser evaluates.
+     *
+     * @return array<string, mixed>
+     */
+    public function toFrontendArray(): array
+    {
+        return Component::withVisibilityCache(function (): array {
+            $alignment = $this->getAlignment();
+            $isInline = $this->isInline();
+            $attributes = $this->getExtraAttributeBag()
+                ->when(
+                    ! $isInline,
+                    fn (ComponentAttributeBag $attributes) => $attributes->grid($this->getColumns()),
+                );
+
+            return [
+                'type' => 'schema',
+                'key' => $this->getKey(),
+                'statePath' => $this->getStatePath(),
+                'attributes' => ['class' => $attributes->get('class'), 'style' => $attributes->get('style')],
+                'isInline' => $isInline,
+                'hasGap' => $this->hasGap(),
+                'isDense' => $this->isDense(),
+                'alignment' => ($alignment instanceof Alignment) ? $alignment->value : $alignment,
+                'isDisabled' => $this->isDisabled(),
+                'components' => collect($this->getComponents(withHidden: true))
+                    ->filter(fn (Component | Action | ActionGroup $component): bool => $component->isVisible() || (($component instanceof Component) && $component->hasFrontendVisibilityCondition()))
+                    ->map(fn (Component | Action | ActionGroup $component): array => $component->toFrontendArray())
+                    ->values()
+                    ->all(),
+            ];
+        });
+    }
+
     public function toEmbeddedHtml(): string
     {
         return Component::withVisibilityCache(fn (): string => $this->renderEmbeddedHtml());

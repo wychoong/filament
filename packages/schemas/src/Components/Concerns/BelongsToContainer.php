@@ -4,7 +4,6 @@ namespace Filament\Schemas\Components\Concerns;
 
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
-use Livewire\Component;
 
 trait BelongsToContainer
 {
@@ -94,7 +93,7 @@ trait BelongsToContainer
         return $container;
     }
 
-    public function getLivewire(): Component & HasSchemas
+    public function getLivewire(): HasSchemas
     {
         return $this->getContainer()->getLivewire();
     }

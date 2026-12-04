@@ -178,3 +178,16 @@ widgets.forEach((widget) => {
         outfile: `./packages/widgets/dist/components/${widget}.js`,
     })
 })
+
+compile({
+    ...defaultOptions,
+    platform: 'browser',
+    format: 'esm',
+    jsx: 'automatic',
+    target: ['es2022'],
+    entryPoints: ['./packages/inertia/resources/js/react/app.tsx'],
+    banner: {
+        js: '/*! Includes @ui-sdk/core and @ui-sdk/react (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */',
+    },
+    outfile: './packages/inertia/dist/react/app.js',
+})

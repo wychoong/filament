@@ -10,6 +10,8 @@ Port Filament 5.x from Livewire + Alpine + Blade to Inertia with a JavaScript fr
 4. **No build for built-in features.** Adding a field, column, filter or action in PHP never needs `npm run build`. Filament ships a prebuilt bundle, as it ships prebuilt Alpine components today. Only custom JavaScript components need the user's build.
 5. **Same design language.** The front end emits the existing `fi-*` hook classes and markup structure and loads the existing compiled theme CSS, so the look and existing custom themes carry over.
 6. **Alongside first, replace later.** The Inertia path is added next to the Livewire path and selected per panel with `->react()`. Livewire stays the default and its tests keep passing until the Inertia path reaches parity; removal is a later round. This keeps the fork rebasable on upstream.
+7. **Driver-neutral core, two driver packages.** The core packages (`support`, `schemas`, `forms`, `tables`, `actions`, `notifications`, `panels`, …) depend on neither front end. `filament/livewire` is the only package that requires `livewire/livewire`, and `filament/inertia` the only one that requires `inertiajs/inertia-laravel`. The two never conflict in Composer: an application installs either or both. (This round the Livewire code still lives in the core packages and `filament/livewire` is not yet extracted; see Findings.)
+8. **No Livewire in the Inertia path.** A request to a `->react()` panel loads no `Livewire\` class when Livewire is not installed, and calls no Livewire API when it is.
 
 ## Decisions
 
@@ -19,7 +21,15 @@ Port Filament 5.x from Livewire + Alpine + Blade to Inertia with a JavaScript fr
 $panel->react();   // later: ->vue(), ->svelte()
 ```
 
-Stored as a `Filament\Enums\FrontendFramework` on the panel (`Livewire` by default). `->vue()` and `->svelte()` exist and throw a clear "not yet supported" exception this round. Switching framework mid-project is a migration for the user's custom components and `RawJs` strings; built-in features are unaffected.
+Stored as a `Filament\Enums\FrontendFramework` on the panel. Each framework names a driver (`livewire` or `inertia`); drivers are registered by their packages' service providers and implement `Filament\Drivers\Contracts\PanelDriver` (today: how a page route is registered). Three install states:
+
+| Installed | Panel without a framework call | `->react()` |
+| --- | --- | --- |
+| Livewire only | Livewire | `LogicException`: the `inertia` driver is not installed, `composer require filament/inertia` |
+| Inertia only | React | React |
+| Both | Livewire | React |
+
+A panel that explicitly needs a missing driver gets that exception when its routes are registered. `->vue()` and `->svelte()` exist and throw a clear "not supported yet" exception this round. Switching framework mid-project is a migration for the user's custom components and `RawJs` strings; built-in features are unaffected.
 
 ### Serialising PHP objects
 
@@ -38,11 +48,19 @@ Every renderable object (schema, schema component, field, action, table, column,
 
 Schemas, tables and actions need a host (`HasSchemas`, `HasTable`, `HasActions`). In the Inertia path the host is still the user's page class, instantiated per request by an Inertia controller, outside the Livewire lifecycle: route parameters are assigned, `mount()` runs, form state is filled from the request body when there is one.
 
+**Conditional base.** Filament's page hierarchy (`BasePage` and everything below it) extends `Filament\Support\Hosts\Host`, a name that is aliased once, before the first page class loads, by `HostResolver`:
+
+- Livewire installed → `Filament\Support\Hosts\LivewireHost`, which extends `Livewire\Component`. Livewire panels work exactly as before.
+- Livewire not installed → `Filament\Inertia\Hosts\PlainHost`, a plain object.
+- `FILAMENT_HOST_BASE=livewire|plain` forces a base (the monorepo's Inertia-only test process uses `plain`).
+
+Both bases use `Filament\Support\Hosts\Concerns\InteractsWithHostContext`, the neutral host contract the Inertia driver relies on: a `HostContext` per request holds the id, redirect, dispatched events, error bag and skip-render flag, and the Livewire method names Filament's traits call (`redirect()`, `dispatch()`, `validate()`, `addError()`, `getErrorBag()`, `skipRender()`, `getId()`, `__get()`…) map to it. On `LivewireHost` they only do so while a host context is set, so a Livewire request is untouched. The Livewire traits Filament uses (`WithPagination`, `WithFileUploads`) are aliased the same way under `Filament\Support\Hosts\Concerns`. `Filament\Inertia\Hosts\HostLifecycle` runs the same `boot`, `initialize`, `mount`, `booted` hooks, on the class and its traits, in Livewire's order. User classes (`class EditUser extends EditRecord`) are byte-identical in every install state.
+
 - Closures may inject `$page`. `$livewire` keeps working as a deprecated alias this round.
 - Public properties are not persisted between requests. Anything Livewire would have locked is re-derived from the URL and re-authorised.
 - Livewire-only calls on a page (`dispatch()`, `js()`, `skipRender()`, `#[On]`, `wire:` attributes) have no Inertia equivalent. Each must either be mapped (redirects, notifications) or fail with a clear exception; never silently ignored.
 
-**Milestone 0 validates this.** If a `Livewire\Component` subclass cannot be driven cleanly outside its lifecycle, stop and report the options (for example a host contract with separate base page classes) before going further.
+**Milestone 0 validated this** (see Findings). The fallback, separate page hierarchies per driver sharing traits, was not needed.
 
 ### Requests
 
@@ -51,11 +69,11 @@ Routes are registered once per panel page, parameterised. Defining an action, fi
 | Interaction | Request |
 | --- | --- |
 | Open a page | `GET` page URL → `Inertia::render()` with layout props (navigation, user, theme) and page props (heading, header actions, schemas, table) |
-| Submit a create / edit form | Inertia form `POST` / `PUT` to the page URL; validation errors in Inertia's error bag keyed by state path; success → redirect with a flash notification |
+| Submit a form | Inertia `POST` to the page URL (`X-Filament-Endpoint: submit`, the default) with `_method_name` (must be the submit handler of a `Form` component in the page's content schema) and `_state` (only properties that are schema state paths are filled). The response is the page as the method left it, or the redirect it asked for; validation errors are in Inertia's `errors` prop keyed by state path, without a redirect, so the form keeps what was typed |
 | Table search, sort, filters, pagination, tab | `GET` page URL with a query string, partial reload of the `table` prop |
-| Open an action modal | One generic endpoint per page (`POST {page}/actions`), action identified in the body by name and context (table record key, schema component key, parent action, arguments); returns the modal's serialised schema as JSON (`useHttp`) |
+| Open an action modal | `POST` to the page URL with `X-Filament-Endpoint: action`; action identified in the body by name and context (table record key, schema component key, parent action, arguments); returns the modal's serialised schema as JSON (`useHttp`) |
 | Run an action | Same endpoint with form data; returns an Inertia redirect back with flash data (notification), or validation errors |
-| Server refresh of a schema | `POST {page}/schema` with current form state (`useHttp`); returns the re-serialised schema and state patches |
+| Server refresh of a schema | `POST` to the page URL with `X-Filament-Endpoint: schema` and the current form state (`useHttp`); returns the re-serialised schema and state patches |
 | File uploads (later round) | Standard multipart in the form submission, stored with Laravel's `UploadedFile`; no temporary-upload step |
 | Notifications | Inertia flash data |
 | Lazy / polling widgets (later round) | Deferred props, `usePoll` |
@@ -80,10 +98,11 @@ In Livewire Filament the server holds state, so PHP closures are the default and
 
 ### Front end
 
-- Source in `packages/panels/resources/inertia/`:
+- All Inertia code is in `packages/inertia` (`filament/inertia`): PHP in `src/`, front-end source in `resources/js/`:
   - `core/` — framework-agnostic TypeScript: protocol types, form state store, expression evaluator (`When` and `RawJs`), action client.
   - `react/` — the Inertia app, layout, component registry and built-in components.
-- Built with Vite to `packages/panels/dist/inertia/react/` and registered through Filament's asset system, so `php artisan filament:assets` publishes it and applications need no build.
+- Serialisation (`toFrontendArray()`) lives on the core classes, next to the Blade rendering it mirrors.
+- Built with esbuild (the repository's `bin/build.js`) to `packages/inertia/dist/react/app.js`, committed like every other `dist`, and registered through Filament's asset system as a module, so `php artisan filament:assets` publishes it and applications need no build.
 - **Behaviour** comes from UI SDK (`@ui-sdk/core`, `@ui-sdk/react`): dialogs, menus, selects, popovers, tabs, focus and keyboard handling. It is in beta; keep it behind our own components so it can be swapped. Read `node_modules/@ui-sdk/react/docs/llms.txt` before using it, and check the licence is compatible with MIT distribution. If it is not usable, stop and report; do not silently substitute another library.
 - **Styling** is the existing Filament CSS: components emit the same `fi-*` classes and structure as the Blade views they replace. No Tailwind utilities in JSX, matching the repository rule for Blade.
 - shadcn's part is the distribution model for overridable components (a registry users can pull component source from). Not in this round.
@@ -91,7 +110,7 @@ In Livewire Filament the server holds state, so PHP closures are the default and
 ### Custom components
 
 - **Existing 5.x contract first.** `JsComponent`, `JsField` and JS widgets (a module that default-exports a mount function returning `update` / `destroy`) are mounted by the React app unchanged. Users who already wrote React, Vue or Svelte renderers migrate nothing, and this path needs no shared React instance.
-- **Native components** (a React component receiving the serialised props plus `useField()`-style hooks) are registered by name from the user's own Vite entry, which imports the Filament app and calls `registerComponents()`. PHP side: `protected string $component = 'fields.rating'` in place of `$view`. Design the registry for this now; the user-owned entry (`$panel->viteEntry(...)`) can land after the built-ins.
+- **Native components** (a React component receiving the serialised props plus `useField()`-style hooks) are registered by name from the user's own Vite entry, which imports the Filament app and calls `registerComponents()`. PHP side: `protected string $frontendComponent = 'fields.rating'` in place of `$view` (`$component` is taken; see Findings). Design the registry for this now; the user-owned entry (`$panel->viteEntry(...)`) can land after the built-ins.
 - A component with only a Blade `$view` and no JS counterpart renders a visible "not available in the React front end" placeholder in development and throws in tests; never a blank.
 
 ## Round 1: vertical slice
@@ -140,4 +159,61 @@ Uploads; repeater and builder; infolists; widgets and dashboard; relation manage
 
 ## Findings
 
-_Filled in during milestone 0._
+### Milestone 0 (spike): the gate passes
+
+**Host approach: feasible with the conditional base.** `tests/src/Fixtures/Inertia/Pages/SpikePage.php` is an ordinary `class SpikePage extends Page` with a `form()` (Section, TextInput, Select, Textarea with helper text, Toggle), a `content()` with a `Form` whose submit handler is `save()`, `mount()` filling the form, and `save()` calling `$this->form->getState()` and sending a notification. The same file is served:
+
+- in the mixed install (`tests/src/Inertia`), where `Host` is `LivewireHost extends Livewire\Component` and the object is driven outside the Livewire lifecycle by `HostLifecycle` and `PageController`; and
+- in the Inertia-only process (`phpunit.inertia-only.xml`, `tests/src/InertiaOnly`), where `Host` is the plain `PlainHost`, the Livewire service provider is not registered and `tests/inertia-only-bootstrap.php` wraps Composer's autoloader so no `Livewire\` class can load. Rendering, submitting and validating the page load no `Livewire\` class and do not even try to (the tests assert both).
+
+Mixed-install guards (`tests/src/Inertia/MixedInstallTest.php`): the `react()` panel's route action is `PageController` with no `Livewire\` middleware, the panel queues no Livewire component, and a GET and a submit fire no Livewire lifecycle event (`mount`, `hydrate`, `call`, `render`, `dehydrate`, `request`, `response`) and emit no Livewire script or `wire:` attribute. Livewire panels in the same application are unaffected.
+
+What it took in the core, beyond the new `packages/inertia`:
+
+- `BasePage extends Host`; `InteractsWithTable` and `InteractsWithSchemas` use the aliased `WithPagination` / `WithFileUploads`.
+- Service providers (`support`, `schemas`, `forms`, `actions`, `notifications`, `panels`) and `PublishNotifications` register Livewire hooks, components, testing mixins and persistent middleware only when `HostResolver::usesLivewireBase()`. Panels skip Livewire component registration and persistent middleware for `->react()` panels.
+- `Livewire\Component & HasSchemas` type declarations in `schemas` (`getLivewire()`, and the `hiddenOn()` / `visibleOn()` / `disabledOn()` / singular-relationship closures) became `HasSchemas`, which every host already implements. This widens a public return type; subclasses that narrow it still work.
+- `PlainHost` keeps `Livewire\Component`'s untyped method signatures, because Filament traits override some of them (for example `getPropertyValue()`).
+- Views compiled in a process with Livewire contain calls to its Blade extensions, so the Inertia-only test process compiles views into its own directory. An application only ever has one install state, so this only matters in the monorepo.
+
+Recommendation: keep the **conditional base**. It met every requirement here (byte-identical user classes in all three states, no Livewire class in an Inertia-only request), and the cost is concentrated in a few seams (`Host`, `HostContext`, the two aliased traits, provider guards). Separate page hierarchies per driver sharing traits would duplicate every page class (`Page`, `EditRecord`, `ListRecords`, …), and users would have to change `extends` when switching drivers; it remains the fallback if a later round finds a Livewire behaviour that cannot be mapped onto the host context.
+
+**Asset delivery with no application build: works.** The React bundle (React, `@inertiajs/react`, UI SDK and Filament's components, about 420 KB minified, not yet split) is built by `bin/build.js` into `packages/inertia/dist/react/app.js`, registered as `Js::make('react', …)->module()->loadedOnRequest()` under `filament/inertia`, published by `php artisan filament:assets` to `public/js/filament/inertia/react.js` and loaded by the root view `filament-inertia::app` with the existing theme CSS (`@filamentStyles`, the panel theme, fonts, colour variables, dark mode script). The Pest Browser test publishes the assets, opens `/react/spike`, toggles the switch, submits, sees the notification, keeps the typed state, clears the name and sees the validation message; the screenshot shows the Section, inputs, select, toggle, helper text, error state and toast styled exactly as the Blade versions.
+
+**UI SDK: usable, licence compatible.** `@ui-sdk/core` and `@ui-sdk/react` are Apache-2.0, which can be distributed in an MIT-licensed package provided the licence and notice are kept: the bundle starts with a banner naming them and the licence (UI SDK's files carry no licence comment of their own), and the full Apache-2.0 text should ship with the package before a release. They are unstyled, need React 19 (the repository already has it), have no providers or portals, and accept `className`, so Filament's `fi-*` classes and markup apply. The Toggle field uses UI SDK's `Switch` (role, keyboard, hidden native input) with Filament's classes and inner markup, verified in the browser. Caveats: the packages are beta, and the latest version (`0.1.0-beta.24`) was refused by the npm minimum-release-age policy, so `0.1.0-beta.18` is pinned exactly.
+
+### Livewire coupling in the core (rough counts over `packages/*/src`, before this round)
+
+| Package | Files referencing `Livewire\` | Livewire attributes (`#[On]`, `#[Locked]`, …) | `Livewire::` / `livewire()` calls | Classes extending `Livewire\Component` | `wire:` / `$wire` / `Livewire.` in `src` / `resources` |
+| --- | --- | --- | --- | --- | --- |
+| support | 6 | 1 | 2 | 0 | 179 / 166 |
+| schemas | 17 | 5 | 6 | 1 | 39 / 17 |
+| forms | 14 | 23 | 3 | 2 | 118 / 53 |
+| tables | 22 | 7 | 2 | 1 | 121 / 47 |
+| actions | 8 | 16 | 4 | 0 | 50 / 5 |
+| notifications | 7 | 12 | 4 | 2 | 1 / 19 |
+| widgets | 5 | 2 | 1 | 1 | 2 / 16 |
+| panels | 45 | 46 | 15 | 6 | 8 / 43 |
+| infolists | 3 | 1 | 0 | 0 | 6 / 6 |
+
+Also: 55 files `use Livewire\Component`, mostly as a type; 21 `Livewire\Component & Has…` intersection types and 11 bare `Component $livewire` parameter types (the `schemas` ones are fixed; the `actions`, `forms` and `panels` ones raise a `TypeError` with `PlainHost` and are fixed as each milestone reaches them); every service provider registers Livewire components, hooks or testing mixins. The Blade views are the bulk of the `wire:` usage and are not touched by the Inertia path, which renders React instead. Physically moving this code into `filament/livewire` is a later round; this round guards it so it is inert without Livewire.
+
+### Deviations from the plan, and why
+
+- **Composer packages.** `filament/inertia` exists (`packages/inertia/composer.json`, wired into the root autoload and `require-dev`). `filament/livewire` is not extracted yet: the Livewire code still sits in the core packages, guarded by `HostResolver`, and the core packages still require `livewire/livewire` in their own `composer.json`. Extraction is mechanical once the Inertia path reaches parity, and doing it now would make the fork unrebasable on upstream.
+- **Front-end source and bundle in `packages/inertia`**, not `packages/panels/resources/inertia` (coordinator decision).
+- **esbuild, not Vite.** The repository builds every bundle with esbuild in `bin/build.js`; the React bundle is one more entry (`jsx: automatic`, ESM). Vite only matters for the later user-owned entry.
+- **`$frontendComponent`, not `$component`.** `Filament\Schemas\Components\Livewire` already has a `$component` property, so the PHP-side name of a schema component's front-end component is `$frontendComponent` / `frontendComponent()` / `getDefaultFrontendComponent()`. A component with only a Blade view serialises as type `missing`, with its class and view in the props.
+- **Serialised shape.** `['type' => …, 'key' => …, 'statePath' => …, 'props' => […], 'schemas' => ['default' => …, 'below_content' => …]]` instead of `component` / `children`: child schemas are named slots (`after_header`, `footer`, `below_content` for helper text…), as on the PHP side. Grid and colour classes are computed on the server with the same attribute-bag helpers as Blade, so the markup matches.
+- **One route per page, endpoint chosen by header.** Instead of sibling routes (`{page}/actions`, `{page}/schema`), the page route accepts `GET`, `HEAD` and `POST`, and a `POST` picks its endpoint with `X-Filament-Endpoint` (`submit` today). Sibling paths could collide with resource routes and record keys, and one route guarantees the endpoint runs exactly the page's middleware and authorisation.
+- **Submissions render instead of redirecting back.** A successful submit returns the page as the method left it (unless it redirects), and validation errors are rendered into the `errors` prop without a redirect. Redirecting back would mount the page again and lose the submitted state, which Livewire keeps.
+- **Notifications** are a shared Inertia prop (`filament.notifications`) filled from the existing `NotificationMailbox`, rather than flash data, so notifications sent by `Notification::send()` work unchanged in both drivers.
+- **SSR** is not set up; the root view renders client-side only.
+- **`@vitejs/plugin-react`** was not needed and is not installed.
+
+### Environment notes
+
+- `api.github.com` and `codeload.github.com` return 403 through this environment's proxy, so Composer installed from git sources (`--prefer-source`); `phpstan/phpstan` has no source in the lock and was cloned at the locked commit into Composer's cache.
+- Pest Browser needs Playwright's Chromium 1255 (`playwright` 1.65 in `node_modules`), but the machine has 1243; browser tests ran with `PLAYWRIGHT_BROWSERS_PATH` pointing at a directory that links 1255 to 1243. `playwright install` was not run.
+- Commands: `vendor/bin/pest tests/src/Inertia` (mixed install, part of the default run), `composer test:inertia-only` (Inertia-only process, also a step in `tests.yml`), `node --test tests/js/inertia-core.test.js` (part of `npm run test:js`), `node bin/build.js`. `inertia` is in the monorepo split matrix.
+- `HasSchemas` now declares `getId()`, `dispatch()` and `redirect()`, which schemas already called on their host; every implementer (Livewire components and both host bases) has them.

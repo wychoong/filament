@@ -23,6 +23,8 @@ use Filament\Support\Contracts\LoadingIndicator;
 use Filament\Support\Enums\GridDirection;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentColor;
+use Filament\Support\Frontend\IconRegistry;
+use Filament\Support\Hosts\HostResolver;
 use Filament\Support\Icons\IconManager;
 use Filament\Support\Livewire\MethodAccess;
 use Filament\Support\Livewire\Partials\DataStoreOverride;
@@ -73,6 +75,8 @@ class SupportServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
+        $this->app->scoped(IconRegistry::class);
+
         $this->app->scoped(
             AssetManager::class,
             fn () => new AssetManager,
@@ -156,7 +160,9 @@ class SupportServiceProvider extends PackageServiceProvider
             },
         );
 
-        $this->app->singleton(DataStore::class, DataStoreOverride::class);
+        if (HostResolver::usesLivewireBase()) {
+            $this->app->singleton(DataStore::class, DataStoreOverride::class);
+        }
         $this->app->bind(LoadingIndicator::class, DefaultLoadingIndicator::class);
 
         $this->callAfterResolving(BladeIconsFactory::class, function (BladeIconsFactory $factory): void {
@@ -169,9 +175,11 @@ class SupportServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        app('livewire')->componentHook(new PartialsComponentHook);
+        if (HostResolver::usesLivewireBase()) {
+            app('livewire')->componentHook(new PartialsComponentHook);
 
-        before('call', app(MethodAccess::class));
+            before('call', app(MethodAccess::class));
+        }
 
         FilamentAsset::register([
             Js::make('support', __DIR__ . '/../dist/index.js'),

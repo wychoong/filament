@@ -14,13 +14,14 @@ use Filament\Support\Concerns\CanCallHooks;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\Width;
 use Filament\Support\Exceptions\Halt;
+use Filament\Support\Frontend\Frontend;
+use Filament\Support\Hosts\Host;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\On;
-use Livewire\Component;
 
-abstract class BasePage extends Component implements HasActions, HasRenderHookScopes, HasSchemas
+abstract class BasePage extends Host implements HasActions, HasRenderHookScopes, HasSchemas
 {
     use CanCallHooks;
     use InteractsWithActions;
@@ -234,5 +235,54 @@ abstract class BasePage extends Component implements HasActions, HasRenderHookSc
     public function getRenderHookScopes(): array
     {
         return [static::class];
+    }
+
+    /**
+     * The page as the plain array a JavaScript front end renders. The page content is its `content`
+     * schema, so the same components describe the page in every front end.
+     *
+     * @return array<string, mixed>
+     */
+    #[Unexposed]
+    public function toFrontendArray(): array
+    {
+        $content = $this->getSchema('content');
+        $maxContentWidth = $this->getMaxContentWidth();
+
+        return [
+            'title' => strip_tags((string) (($title = $this->getTitle()) instanceof Htmlable ? $title->toHtml() : $title)),
+            'heading' => Frontend::text($this->getHeading()),
+            'subheading' => Frontend::text($this->getSubheading()),
+            'maxContentWidth' => ($maxContentWidth instanceof Width) ? $maxContentWidth->value : $maxContentWidth,
+            'content' => $content?->toFrontendArray(),
+            'state' => $this->getFrontendState(),
+        ];
+    }
+
+    /**
+     * The state of the page's schemas, keyed by the public property that holds it.
+     *
+     * @return array<string, mixed>
+     */
+    #[Unexposed]
+    public function getFrontendState(): array
+    {
+        $state = [];
+
+        foreach ($this->getCachedSchemas() as $schema) {
+            $statePath = $schema?->getStatePath();
+
+            if (blank($statePath) || str_contains($statePath, '.') || array_key_exists($statePath, $state)) {
+                continue;
+            }
+
+            if (! property_exists($this, $statePath)) {
+                continue;
+            }
+
+            $state[$statePath] = Frontend::value($this->{$statePath});
+        }
+
+        return $state;
     }
 }

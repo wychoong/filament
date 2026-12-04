@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Support\Arr;
-use Livewire\Component as LivewireComponent;
 
 trait EntanglesStateWithSingularRelationship
 {
@@ -80,7 +79,7 @@ trait EntanglesStateWithSingularRelationship
             }
         });
 
-        $this->saveRelationshipsBeforeChildrenUsing(static function (Component | CanEntangleWithSingularRelationships $component, LivewireComponent & HasSchemas $livewire): void {
+        $this->saveRelationshipsBeforeChildrenUsing(static function (Component | CanEntangleWithSingularRelationships $component, HasSchemas $livewire): void {
             // All layout components using this relationship should be saved together in this function.
             $componentsWithThisRelationship = [];
 

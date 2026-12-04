@@ -8,7 +8,6 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Support\Enums\Operation;
 use Illuminate\Support\Arr;
-use Livewire\Component as LivewireComponent;
 
 trait CanBeHidden
 {
@@ -48,7 +47,7 @@ trait CanBeHidden
      */
     public function hiddenOn(string | Operation | array $operations): static
     {
-        $this->hidden(static function (LivewireComponent & HasSchemas $livewire, string $operation) use ($operations): bool {
+        $this->hidden(static function (HasSchemas $livewire, string $operation) use ($operations): bool {
             foreach (Arr::wrap($operations) as $hiddenOperation) {
                 if ($hiddenOperation instanceof Operation) {
                     $hiddenOperation = $hiddenOperation->value;
@@ -136,7 +135,7 @@ trait CanBeHidden
      */
     public function visibleOn(string | Operation | array $operations): static
     {
-        $this->visible(static function (LivewireComponent & HasSchemas $livewire, string $operation) use ($operations): bool {
+        $this->visible(static function (HasSchemas $livewire, string $operation) use ($operations): bool {
             foreach (Arr::wrap($operations) as $visibleOperation) {
                 if ($visibleOperation instanceof Operation) {
                     $visibleOperation = $visibleOperation->value;
