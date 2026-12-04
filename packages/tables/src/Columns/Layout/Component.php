@@ -138,6 +138,7 @@ class Component extends ViewComponent
     {
         return match ($parameterName) {
             'livewire' => [$this->getLivewire()],
+            'page' => [$this->getLivewire()],
             'record' => [$this->getRecord()],
             'rowLoop' => [$this->getRowLoop()],
             'table' => [$this->getTable()],

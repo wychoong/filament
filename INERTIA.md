@@ -69,11 +69,11 @@ Routes are registered once per panel page, parameterised. Defining an action, fi
 | Interaction | Request |
 | --- | --- |
 | Open a page | `GET` page URL → `Inertia::render()` with layout props (navigation, user, theme) and page props (heading, header actions, schemas, table) |
-| Submit a form | Inertia `POST` to the page URL (`X-Filament-Endpoint: submit`, the default) with `_method_name` (must be the submit handler of a `Form` component in the page's content schema) and `_state` (only properties that are schema state paths are filled). The response is the page as the method left it, or the redirect it asked for; validation errors are in Inertia's `errors` prop keyed by state path, without a redirect, so the form keeps what was typed |
+| Submit a form | Inertia `POST` to the page URL (`X-Filament-Endpoint: submit`, the default) with `_method_name` (must be the submit handler of a `Form` component in the page's content schema, or the page method of a visible, enabled action there, such as `action('createAnother')`) and `_state` (only properties that are schema state paths are filled). The response is the page as the method left it, or the redirect it asked for; validation errors are in Inertia's `errors` prop keyed by state path, without a redirect, so the form keeps what was typed |
 | Table search, sort, filters, pagination, tab | `GET` page URL with a query string, partial reload of the `table` prop |
 | Open an action modal | `POST` to the page URL with `X-Filament-Endpoint: action`; action identified in the body by name and context (table record key, schema component key, parent action, arguments); returns the modal's serialised schema as JSON (`useHttp`) |
 | Run an action | Same endpoint with form data; returns an Inertia redirect back with flash data (notification), or validation errors |
-| Server refresh of a schema | `POST` to the page URL with `X-Filament-Endpoint: schema` and the current form state (`useHttp`); returns the re-serialised schema and state patches |
+| Server refresh of a schema | Inertia `POST` to the page URL with `X-Filament-Endpoint: schema`, `_updated` (the live field's state path, which must belong to a schema), `_old` (its value before the change) and `_state`; `afterStateUpdated()` hooks run with `$old`, and the response is the page re-rendered with the state the hooks left. Edits made while the request is in flight are applied again on top of it |
 | File uploads (later round) | Standard multipart in the form submission, stored with Laravel's `UploadedFile`; no temporary-upload step |
 | Notifications | Inertia flash data |
 | Lazy / polling widgets (later round) | Deferred props, `usePoll` |
@@ -94,7 +94,9 @@ In Livewire Filament the server holds state, so PHP closures are the default and
    TextInput::make('vat')->visible(RawJs::make('$get("type") === "company" && $get("country") !== "US"'));
    ```
    `When` is a small typed expression builder (`is`, `isNot`, `in`, `filled`, `blank`, `gt`/`lt`, `and`, `or`, `not`) serialised to JSON and portable across React, Vue and Svelte. `RawJs` is the escape hatch: a developer-authored string evaluated with `$get`, `$set` and `$state`, as today. The existing `visibleJs()` / `hiddenJs()` / `afterStateUpdatedJs()` methods keep working and map to `RawJs`.
-3. **Server refresh.** A closure that injects `Get` or `$state` (for example dependent `options()` from the database) needs the server. `->live()` keeps its name: when a live field changes, the client posts the form state to the schema endpoint and applies the returned schema and state patches. `afterStateUpdated(fn (Set $set) => …)` runs in that request.
+3. **Server refresh.** A closure that injects `Get` or `$state` (for example dependent `options()` from the database) needs the server. `->live()` keeps its name (with `onBlur` and `debounce`): when a live field changes, the client posts the form state to the schema endpoint and renders the page it returns. `afterStateUpdated(fn (Set $set, $old) => …)` runs in that request.
+
+   A component with a `When` condition is always sent to the browser, whatever the condition says on the server, so the browser can show it without a request; the server still evaluates the condition when validating and dehydrating, so a hidden field is neither validated nor saved.
 
 ### Front end
 
@@ -182,6 +184,15 @@ Recommendation: keep the **conditional base**. It met every requirement here (by
 
 **UI SDK: usable, licence compatible.** `@ui-sdk/core` and `@ui-sdk/react` are Apache-2.0, which can be distributed in an MIT-licensed package provided the licence and notice are kept: the bundle starts with a banner naming them and the licence (UI SDK's files carry no licence comment of their own), and the full Apache-2.0 text should ship with the package before a release. They are unstyled, need React 19 (the repository already has it), have no providers or portals, and accept `className`, so Filament's `fi-*` classes and markup apply. The Toggle field uses UI SDK's `Switch` (role, keyboard, hidden native input) with Filament's classes and inner markup, verified in the browser. Caveats: the packages are beta, and the latest version (`0.1.0-beta.24`) was refused by the npm minimum-release-age policy, so `0.1.0-beta.18` is pinned exactly.
 
+### Milestone 1 (schemas, forms, reactivity)
+
+- **`When`** (`Filament\Schemas\Expressions\When`, `FieldCondition`) is accepted by `visible()`, `hidden()` and `disabled()`, as is `RawJs` by `visible()` and `hidden()` (it maps to `visibleJs()` / `hiddenJs()`). The server evaluates `When` with `$get()` semantics; the browser evaluates the same JSON (`core/expressions.ts`), with matching loose equality (enums by value, numbers and numeric strings equal, blank values equal). `disabled(When)` is sent as `disabledWhen` and applied in `SchemaComponent`.
+- **Resource pages.** `CreateRecord` and `EditRecord` work unchanged in a `react()` panel (`tests/src/Fixtures/Inertia/Resources/Posts`): create with validation errors, create and redirect (303) to the edit page with the "Created" notification, "Create & create another", edit and save, 404 for a missing record. It needed `Action::toFrontendArray()` (button, link, icon button and badge views, with classes from the same colour maps as Blade), an `Actions` schema component in React, key bindings (`mod+s`), and `InteractsWithParentRecord` no longer asking Livewire whether the route is a Livewire route when the page is driven outside Livewire.
+- **Action clicks without the action endpoint.** A URL opens, `submit()` submits the form, `action('method')` posts that method to the submit endpoint (allowed only for a visible, enabled action in the page's content schema), and `alpineClickHandler()` / `actionJs()` strings run as developer-authored JavaScript (the "Cancel" button's `history.back()`). Closure actions and modals are milestone 2.
+- **`$old` and `afterStateUpdated()` outside Livewire.** `HasState` used `Livewire::isLivewireRequest()` and Livewire's `store()`; they now ask the host's `HostContext` first (`isUpdateRequest()`, a request store), and fall back to Livewire only for a Livewire host. `PageController` marks submits and schema refreshes as update requests.
+- **`$page`** is injected into closures wherever `$livewire` is (schemas, components, actions, action groups, tables, columns, filters, summarisers, groups). `$livewire` keeps working.
+- **Inertia-only process** now also covers a schema refresh and a create, follow-redirect and save of a resource, with no `Livewire\` class loaded.
+
 ### Livewire coupling in the core (rough counts over `packages/*/src`, before this round)
 
 | Package | Files referencing `Livewire\` | Livewire attributes (`#[On]`, `#[Locked]`, …) | `Livewire::` / `livewire()` calls | Classes extending `Livewire\Component` | `wire:` / `$wire` / `Livewire.` in `src` / `resources` |
@@ -208,6 +219,8 @@ Also: 55 files `use Livewire\Component`, mostly as a type; 21 `Livewire\Componen
 - **One route per page, endpoint chosen by header.** Instead of sibling routes (`{page}/actions`, `{page}/schema`), the page route accepts `GET`, `HEAD` and `POST`, and a `POST` picks its endpoint with `X-Filament-Endpoint` (`submit` today). Sibling paths could collide with resource routes and record keys, and one route guarantees the endpoint runs exactly the page's middleware and authorisation.
 - **Submissions render instead of redirecting back.** A successful submit returns the page as the method left it (unless it redirects), and validation errors are rendered into the `errors` prop without a redirect. Redirecting back would mount the page again and lose the submitted state, which Livewire keeps.
 - **Notifications** are a shared Inertia prop (`filament.notifications`) filled from the existing `NotificationMailbox`, rather than flash data, so notifications sent by `Notification::send()` work unchanged in both drivers.
+- **Schema refresh is an Inertia visit, not `useHttp` with state patches.** The response is the whole page re-rendered (schema and state), applied by Inertia with `preserveState`; edits typed while the request is in flight are replayed on top. This reuses the submit path and its tests; state patches can replace it if payload size matters.
+- **Form footer actions are rendered** as part of milestone 1, because create and edit pages cannot be submitted without their footer actions; the `fi-sc-actions` sticky behaviour is not implemented yet.
 - **SSR** is not set up; the root view renders client-side only.
 - **`@vitejs/plugin-react`** was not needed and is not installed.
 

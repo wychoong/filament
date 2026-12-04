@@ -20,6 +20,7 @@ use Filament\Support\Enums\IconSize;
 use Filament\Support\Exceptions\Cancel;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Facades\FilamentColor;
+use Filament\Support\Frontend\Contracts\SerializesToFrontend as SerializesToFrontendContract;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\DropdownComponent\ItemComponent;
 use Filament\Support\View\Components\DropdownComponent\ItemComponent\IconComponent;
@@ -47,7 +48,7 @@ use function Filament\Support\generate_href_html;
 use function Filament\Support\generate_icon_html;
 use function Filament\Support\generate_loading_indicator_html;
 
-class Action extends ViewComponent implements Arrayable
+class Action extends ViewComponent implements Arrayable, SerializesToFrontendContract
 {
     use CanGenerateBadgeHtml;
     use CanGenerateButtonHtml;
@@ -98,6 +99,7 @@ class Action extends ViewComponent implements Arrayable
     use Concerns\HasWizard;
     use Concerns\InteractsWithRecord;
     use Concerns\InteractsWithSelectedRecords;
+    use Concerns\SerializesToFrontend;
     use HasBadge;
     use HasBadgeTooltip;
     use HasColor;
@@ -570,6 +572,7 @@ class Action extends ViewComponent implements Arrayable
             'arguments' => [$this->getArguments()],
             'data' => [$this->getData()],
             'livewire' => [$this->getLivewire()],
+            'page' => [$this->getLivewire()],
             'model' => [$this->getModel()],
             'mountedActions' => [$this->getLivewire()->getMountedActions()],
             'parentAction' => [$this->mountedParentAction ?? $this->getParentAction()],

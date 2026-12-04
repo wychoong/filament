@@ -115,6 +115,7 @@ class Component extends ViewComponent
             'context', 'operation' => [$this->getContainer()->getOperation()],
             'get' => [$this->makeGetUtility()],
             'livewire' => [$this->getLivewire()],
+            'page' => [$this->getLivewire()],
             'model' => [$this->getModel()],
             'parentRepeaterItemIndex' => [$this->getParentRepeaterItemIndex()],
             'rawState' => [$this->getRawState()],

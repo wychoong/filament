@@ -4,6 +4,7 @@ use Filament\Inertia\Hosts\PlainHost;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Support\Hosts\Host;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
+use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\InertiaOnly\InertiaOnlyTestCase;
 use Inertia\Testing\AssertableInertia;
@@ -53,5 +54,53 @@ it('submits a form without loading a `Livewire\` class', function (): void {
             ->etc());
 
     expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});
+
+it('refreshes a schema after a live field changes without loading a `Livewire\` class', function (): void {
+    $this->post('/react/reactivity', [
+        '_updated' => 'data.title',
+        '_old' => 'Old title',
+        '_state' => ['data' => ['type' => 'person', 'title' => 'New title']],
+    ], [PageController::ENDPOINT_HEADER => 'schema'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.state.data.slug', 'new-title')
+            ->where('page.state.data.previous_title', 'Old title')
+            ->etc());
+
+    expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});
+
+it('creates and edits a record of a resource without loading a `Livewire\` class', function (): void {
+    $this->get('/react/posts/create')->assertOk();
+
+    $this->post('/react/posts/create', [
+        '_method_name' => 'create',
+        '_state' => ['data' => ['title' => 'Hello', 'rating' => 3]],
+    ], [PageController::ENDPOINT_HEADER => 'submit'])
+        ->assertStatus(303);
+
+    $post = Post::query()->sole();
+
+    $this->get("/react/posts/{$post->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.state.data.title', 'Hello')
+            ->where('filament.notifications.0.title.html', 'Created')
+            ->etc());
+
+    $this->post("/react/posts/{$post->getKey()}/edit", [
+        '_method_name' => 'save',
+        '_state' => ['data' => ['title' => 'Renamed', 'rating' => 3]],
+    ], [PageController::ENDPOINT_HEADER => 'submit'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filament.notifications.0.title.html', 'Saved')
+            ->etc());
+
+    expect($post->refresh()->title)->toBe('Renamed')
+        ->and($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });

@@ -29,8 +29,8 @@ trait InteractsWithParentRecord
     #[Unexposed]
     public function bootInteractsWithParentRecord(): void
     {
-        // Use the matched route, not the `X-Livewire` header, so page loads always resolve the parent record.
-        if (app(HandleRequests::class)->isLivewireRoute()) {
+        // Use the matched route, not the `X-Livewire` header, so page loads always resolve the parent record. A page driven by another front end is mounted on every request.
+        if ((! $this->isDrivenOutsideLivewire()) && app(HandleRequests::class)->isLivewireRoute()) {
             return;
         }
 

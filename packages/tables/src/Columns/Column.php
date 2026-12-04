@@ -144,6 +144,7 @@ class Column extends ViewComponent
     {
         return match ($parameterName) {
             'livewire' => [$this->getLivewire()],
+            'page' => [$this->getLivewire()],
             'record' => [$this->getRecord()],
             'rowLoop' => [$this->getRowLoop()],
             'state' => [$this->getState()],

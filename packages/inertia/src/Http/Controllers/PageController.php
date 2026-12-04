@@ -2,6 +2,7 @@
 
 namespace Filament\Inertia\Http\Controllers;
 
+use Filament\Actions\Action;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Serializers\PageSerializer;
 use Filament\Notifications\NotificationMailbox;
@@ -10,6 +11,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Hosts\HostContext;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -48,6 +50,7 @@ class PageController
 
         return match ($request->header(static::ENDPOINT_HEADER, 'submit')) {
             'submit' => $this->submit($page, $request),
+            'schema' => $this->refreshSchema($page, $request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
     }
@@ -60,8 +63,9 @@ class PageController
     }
 
     /**
-     * Fills the form from the request and calls the form's submit handler, which must be declared by a
-     * `Form` component in the page's content schema. Any other method name is refused.
+     * Fills the form from the request and calls a page method, which must be the submit handler of a
+     * `Form` component in the page's content schema, or the method of a visible, enabled action there
+     * (`Action::make('createAnother')->action('createAnother')`). Any other method name is refused.
      *
      * Unless the page redirects, the response is the page as the method left it, rendered for the same
      * URL, so the form keeps its state as it does in a Livewire request. Validation errors are sent in
@@ -71,17 +75,9 @@ class PageController
     {
         $method = (string) $request->input('_method_name');
 
-        $form = $this->findSubmittableForm($page, $method);
+        abort_unless($this->isCallableMethod($page, $method), 403, 'The method cannot be called.');
 
-        abort_if($form === null, 403, 'The form cannot be submitted.');
-
-        foreach ($request->input('_state', []) as $property => $state) {
-            if (! $this->isFillableStateProperty($page, $property)) {
-                continue;
-            }
-
-            $page->{$property} = $state;
-        }
+        $this->fillState($page, $request);
 
         try {
             $page->{$method}();
@@ -97,25 +93,81 @@ class PageController
         return $this->getResponseFromHost($page) ?? $this->render($page);
     }
 
-    protected function findSubmittableForm(object $page, string $method): ?Form
+    /**
+     * Runs the `afterStateUpdated()` hooks of a live field after the browser changed it, then renders the
+     * page, so closures that depend on other fields' state are evaluated again. The old value is sent by
+     * the browser, so hooks receive `$old` as they do in a Livewire request.
+     */
+    protected function refreshSchema(object $page, Request $request): Response | InertiaResponse
     {
-        if (blank($method) || (! method_exists($page, 'getSchema'))) {
-            return null;
+        $statePath = (string) $request->input('_updated');
+
+        abort_unless(
+            filled($statePath) && $this->isFillableStateProperty($page, Str::before($statePath, '.')),
+            403,
+            'The state path cannot be updated.',
+        );
+
+        $this->fillState($page, $request);
+
+        $state = data_get($page, $statePath);
+
+        data_set($page, $statePath, $request->input('_old'));
+
+        if (method_exists($page, 'updatingInteractsWithSchemas')) {
+            $page->updatingInteractsWithSchemas($statePath);
+        }
+
+        data_set($page, $statePath, $state);
+
+        if (method_exists($page, 'updatedInteractsWithSchemas')) {
+            $page->updatedInteractsWithSchemas($statePath);
+        }
+
+        return $this->getResponseFromHost($page) ?? $this->render($page);
+    }
+
+    protected function fillState(object $page, Request $request): void
+    {
+        $page->getHostContext()?->markAsUpdateRequest();
+
+        foreach ($request->input('_state', []) as $property => $state) {
+            if (! $this->isFillableStateProperty($page, (string) $property)) {
+                continue;
+            }
+
+            $page->{$property} = $state;
+        }
+    }
+
+    protected function isCallableMethod(object $page, string $method): bool
+    {
+        if (blank($method) || (! method_exists($page, 'getSchema')) || (! method_exists($page, $method))) {
+            return false;
         }
 
         $content = $page->getSchema('content');
 
         if (! $content instanceof Schema) {
-            return null;
+            return false;
         }
 
         foreach ($content->getFlatComponents(withHidden: false) as $component) {
             if (($component instanceof Form) && ($component->getLivewireSubmitHandler() === $method)) {
-                return $component;
+                return true;
+            }
+
+            if (
+                ($component instanceof Action) &&
+                ($component->getFrontendMethod() === $method) &&
+                $component->isVisible() &&
+                (! $component->isDisabled())
+            ) {
+                return true;
             }
         }
 
-        return null;
+        return false;
     }
 
     /**

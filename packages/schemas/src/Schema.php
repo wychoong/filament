@@ -86,6 +86,7 @@ class Schema extends ViewComponent implements HasEmbeddedView
         return match ($parameterName) {
             'container' => [$this],
             'livewire' => [$this->getLivewire()],
+            'page' => [$this->getLivewire()],
             'model' => [$this->getModel()],
             'record' => [$this->getRecord()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),
@@ -208,7 +209,7 @@ class Schema extends ViewComponent implements HasEmbeddedView
                 'alignment' => ($alignment instanceof Alignment) ? $alignment->value : $alignment,
                 'isDisabled' => $this->isDisabled(),
                 'components' => collect($this->getComponents(withHidden: true))
-                    ->filter(fn (Component | Action | ActionGroup $component): bool => $component->isVisible() || (($component instanceof Component) && $component->hasFrontendVisibilityCondition()))
+                    ->filter(fn (Component | Action | ActionGroup $component): bool => ($component instanceof Component) ? (! $component->isHiddenIgnoringClientConditions()) : $component->isVisible())
                     ->map(fn (Component | Action | ActionGroup $component): array => $component->toFrontendArray())
                     ->values()
                     ->all(),

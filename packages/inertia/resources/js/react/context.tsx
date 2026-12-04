@@ -20,7 +20,8 @@ export type PageContextValue = {
     url: string
     isSubmitting: boolean
     submit: (handler: string) => void
-    refreshSchema: (statePath: string) => void
+    refreshSchema: (statePath: string, oldValue: unknown) => void
+    setState: (statePath: string, value: unknown) => void
     [key: string]: any
 }
 
@@ -44,7 +45,7 @@ export function usePage(): PageContextValue {
 export function useFieldState<T = unknown>(
     statePath: string | null,
 ): [T, (value: T) => void] {
-    const { store, refreshSchema } = usePage()
+    const { store, setState } = usePage()
 
     const value = useSyncExternalStore(store.subscribe, () =>
         statePath ? store.get(statePath) : undefined,
@@ -53,10 +54,10 @@ export function useFieldState<T = unknown>(
     const setValue = useCallback(
         (nextValue: T) => {
             if (statePath) {
-                store.set(statePath, nextValue)
+                setState(statePath, nextValue)
             }
         },
-        [store, statePath],
+        [setState, statePath],
     )
 
     return [value, setValue]

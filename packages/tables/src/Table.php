@@ -116,6 +116,7 @@ class Table extends ViewComponent implements HasEmbeddedView
     {
         return match ($parameterName) {
             'livewire' => [$this->getLivewire()],
+            'page' => [$this->getLivewire()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),
         };
     }

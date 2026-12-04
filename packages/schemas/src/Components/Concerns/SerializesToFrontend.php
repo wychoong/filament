@@ -97,17 +97,6 @@ trait SerializesToFrontend
             ->all();
     }
 
-    /**
-     * A condition the browser evaluates against the form state, or `null` when the component is
-     * always visible once sent. See `Filament\Schemas\Expressions\When`.
-     *
-     * @return array<string, mixed> | null
-     */
-    protected function getFrontendVisibility(): ?array
-    {
-        return null;
-    }
-
     #[Unexposed]
     public function hasFrontendVisibilityCondition(): bool
     {

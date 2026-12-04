@@ -212,6 +212,7 @@ class Summarizer extends ViewComponent implements HasEmbeddedView
     {
         return match ($parameterName) {
             'livewire' => [$this->getLivewire()],
+            'page' => [$this->getLivewire()],
             'table' => [$this->getTable()],
             'query' => [$this->getQuery()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),

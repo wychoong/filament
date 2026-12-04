@@ -1,5 +1,6 @@
 import { createInertiaApp } from '@inertiajs/react'
 import { createRoot } from 'react-dom/client'
+import { actionComponents } from './components/actions/action.tsx'
 import { layoutComponents } from './components/layout/schemas.tsx'
 import { fieldComponents } from './components/fields/inputs.tsx'
 import FilamentPage from './pages/page.tsx'
@@ -17,6 +18,7 @@ export {
 registerComponents({
     ...layoutComponents,
     ...fieldComponents,
+    ...actionComponents,
 })
 
 const pages: Record<string, unknown> = {

@@ -815,6 +815,8 @@ class Field extends Component implements Contracts\HasValidationRules
             'isMarkedAsRequired' => $this->isMarkedAsRequired(),
             'isRequired' => $this->isRequired(),
             'isDisabled' => $this->isDisabled(),
+            'disabledWhen' => $this->getFrontendDisabledCondition(),
+            'isContainerDisabled' => $this->getContainer()->isDisabled(),
             'hasInlineLabel' => $this->hasInlineLabel(),
             'shouldRenderRequiredMarkDescription' => $this->shouldRenderRequiredMarkDescription(),
             'requiredMarkLabel' => __('filament::components/required-mark.label'),

@@ -13,6 +13,7 @@ use Filament\Support\Concerns\HasVerticalAlignment;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\VerticalAlignment;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 
@@ -175,6 +176,29 @@ class Actions extends Component implements HasEmbeddedView
     public function isSticky(): bool
     {
         return (bool) $this->evaluate($this->isSticky);
+    }
+
+    public function getDefaultFrontendComponent(): ?string
+    {
+        return 'schemas.actions';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $alignment = $this->getAlignment();
+        $verticalAlignment = $this->getVerticalAlignment();
+
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()),
+            'alignment' => ($alignment instanceof Alignment) ? $alignment->value : $alignment,
+            'verticalAlignment' => ($verticalAlignment instanceof VerticalAlignment) ? $verticalAlignment->value : $verticalAlignment,
+            'isFullWidth' => $this->isFullWidth(),
+            'isSticky' => $this->isSticky(),
+        ];
     }
 
     public function toEmbeddedHtml(): string

@@ -11,6 +11,8 @@ use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Hosts\HostContext;
+use Filament\Support\Hosts\HostResolver;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -214,13 +216,19 @@ trait HasState
         foreach ($this->afterStateUpdated as $callbackIndex => $callback) {
             $runId = $callbackIndex . ':' . md5(json_encode($this->getState()));
 
-            if (store($this)->has('executedAfterStateUpdatedCallbacks', iKey: $runId)) {
+            $hostContext = $this->getHostContextOfLivewire();
+
+            if ($hostContext?->hasInRequestStore('executedAfterStateUpdatedCallbacks', $runId) ?? store($this)->has('executedAfterStateUpdatedCallbacks', iKey: $runId)) {
                 continue;
             }
 
             $this->callAfterStateUpdatedHook($callback);
 
-            store($this)->push('executedAfterStateUpdatedCallbacks', value: $runId, iKey: $runId);
+            if ($hostContext) {
+                $hostContext->pushToRequestStore('executedAfterStateUpdatedCallbacks', $runId, $runId);
+            } else {
+                store($this)->push('executedAfterStateUpdatedCallbacks', value: $runId, iKey: $runId);
+            }
         }
 
         $this->clearCachedChildSchemas();
@@ -718,7 +726,7 @@ trait HasState
 
     public function getOldState(): mixed
     {
-        if (! Livewire::isLivewireRequest()) {
+        if (! $this->isHostUpdateRequest()) {
             return null;
         }
 
@@ -737,7 +745,7 @@ trait HasState
 
     public function getOldRawState(): mixed
     {
-        if (! Livewire::isLivewireRequest()) {
+        if (! $this->isHostUpdateRequest()) {
             return null;
         }
 
@@ -748,6 +756,28 @@ trait HasState
         }
 
         return $state;
+    }
+
+    /**
+     * Whether the request updates a page that is already on screen, so the state before it is known.
+     */
+    protected function isHostUpdateRequest(): bool
+    {
+        if ($hostContext = $this->getHostContextOfLivewire()) {
+            return $hostContext->isUpdateRequest();
+        }
+
+        return HostResolver::usesLivewireBase() && Livewire::isLivewireRequest();
+    }
+
+    /**
+     * The request state of a host driven by a front end other than Livewire. `null` in a Livewire request.
+     */
+    protected function getHostContextOfLivewire(): ?HostContext
+    {
+        $livewire = $this->getLivewire();
+
+        return method_exists($livewire, 'getHostContext') ? $livewire->getHostContext() : null;
     }
 
     public function getStatePath(bool $isAbsolute = true): ?string

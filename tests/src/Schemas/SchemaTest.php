@@ -636,3 +636,11 @@ describe('inline', function (): void {
         expect($schema->isInline())->toBeTrue();
     });
 });
+
+it('injects the host page into closures as `$page`, and as `$livewire`', function (): void {
+    $component = TextInput::make('name')
+        ->container(Schema::make($livewire = Livewire::make()))
+        ->label(fn ($page, $livewire): string => ($page === $livewire) ? $page::class : 'Different hosts');
+
+    expect($component->getLabel())->toBe($livewire::class);
+});

@@ -1,5 +1,5 @@
 import { router, usePage as useInertiaPage } from '@inertiajs/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
     createFormStore,
     type NotificationNode,
@@ -36,9 +36,35 @@ export default function FilamentPage({ page }: { page: PageNode }) {
     const store = useMemo(() => createFormStore(page.state), [page.url])
     const [isSubmitting, setIsSubmitting] = useState(false)
 
+    // Edits made while a request is in flight are applied again on top of the state it returns.
+    const pendingRequests = useRef(0)
+    const editsDuringRequest = useRef(new Map<string, unknown>())
+
     useEffect(() => {
         store.replace(page.state)
+
+        for (const [statePath, value] of editsDuringRequest.current) {
+            store.set(statePath, value)
+        }
+
+        editsDuringRequest.current.clear()
     }, [page.state])
+
+    const post = (endpoint: string, data: Record<string, unknown>) => {
+        router.post(page.url, { ...data, _state: store.getState() } as never, {
+            headers: { [ENDPOINT_HEADER]: endpoint },
+            preserveScroll: true,
+            preserveState: true,
+            onStart: () => {
+                pendingRequests.current++
+                setIsSubmitting(endpoint === 'submit')
+            },
+            onFinish: () => {
+                pendingRequests.current--
+                setIsSubmitting(false)
+            },
+        })
+    }
 
     const context: PageContextValue = {
         store,
@@ -46,21 +72,15 @@ export default function FilamentPage({ page }: { page: PageNode }) {
         icons: { ...shared?.icons, ...page.icons },
         url: page.url,
         isSubmitting,
-        submit: (handler: string) => {
-            router.post(
-                page.url,
-                { _method_name: handler, _state: store.getState() } as never,
-                {
-                    headers: { [ENDPOINT_HEADER]: 'submit' },
-                    preserveScroll: true,
-                    preserveState: true,
-                    onStart: () => setIsSubmitting(true),
-                    onFinish: () => setIsSubmitting(false),
-                },
-            )
-        },
-        refreshSchema: () => {
-            // Live fields are wired to the schema endpoint in milestone 1.
+        submit: (handler: string) => post('submit', { _method_name: handler }),
+        refreshSchema: (statePath: string, oldValue: unknown) =>
+            post('schema', { _updated: statePath, _old: oldValue ?? null }),
+        setState: (statePath: string, value: unknown) => {
+            store.set(statePath, value)
+
+            if (pendingRequests.current > 0) {
+                editsDuringRequest.current.set(statePath, value)
+            }
         },
     }
 

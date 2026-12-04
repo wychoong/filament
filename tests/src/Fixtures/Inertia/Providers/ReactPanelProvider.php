@@ -8,7 +8,9 @@ use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
+use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -25,7 +27,11 @@ class ReactPanelProvider extends PanelProvider
             ->id('react')
             ->path('react')
             ->react()
+            ->resources([
+                PostResource::class,
+            ])
             ->pages([
+                ReactivityPage::class,
                 SpikePage::class,
             ])
             ->middleware([

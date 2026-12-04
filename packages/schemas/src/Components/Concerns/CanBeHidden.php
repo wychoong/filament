@@ -6,7 +6,9 @@ use Closure;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Expressions\When;
 use Filament\Support\Enums\Operation;
+use Filament\Support\RawJs;
 use Illuminate\Support\Arr;
 
 trait CanBeHidden
@@ -18,6 +20,12 @@ trait CanBeHidden
     protected string | Closure | null $visibleJs = null;
 
     protected string | Closure | null $hiddenJs = null;
+
+    protected ?When $visibleWhen = null;
+
+    protected ?When $hiddenWhen = null;
+
+    protected static bool $isIgnoringClientVisibilityConditions = false;
 
     protected static bool $isCachingVisibility = false;
 
@@ -31,8 +39,22 @@ trait CanBeHidden
      */
     protected static array $visibilityCacheObjects = [];
 
-    public function hidden(bool | Closure $condition = true): static
+    /**
+     * A `When` condition is evaluated by the server and, in a JavaScript front end, by the browser as the
+     * user types. `RawJs` is only evaluated by the browser, as `hiddenJs()` is.
+     */
+    public function hidden(bool | Closure | When | RawJs $condition = true): static
     {
+        if ($condition instanceof When) {
+            $this->hiddenWhen = $condition;
+
+            return $this;
+        }
+
+        if ($condition instanceof RawJs) {
+            return $this->hiddenJs((string) $condition);
+        }
+
         if ($this->isHidden instanceof Closure) {
             unset(static::$visibilityCache[spl_object_id($this) . '.hidden.' . spl_object_id($this->isHidden)]);
         }
@@ -119,8 +141,22 @@ trait CanBeHidden
         return $this;
     }
 
-    public function visible(bool | Closure $condition = true): static
+    /**
+     * A `When` condition is evaluated by the server and, in a JavaScript front end, by the browser as the
+     * user types. `RawJs` is only evaluated by the browser, as `visibleJs()` is.
+     */
+    public function visible(bool | Closure | When | RawJs $condition = true): static
     {
+        if ($condition instanceof When) {
+            $this->visibleWhen = $condition;
+
+            return $this;
+        }
+
+        if ($condition instanceof RawJs) {
+            return $this->visibleJs((string) $condition);
+        }
+
         if ($this->isVisible instanceof Closure) {
             unset(static::$visibilityCache[spl_object_id($this) . '.visible.' . spl_object_id($this->isVisible)]);
         }
@@ -154,6 +190,10 @@ trait CanBeHidden
 
     public function isHidden(): bool
     {
+        if ((! static::$isIgnoringClientVisibilityConditions) && $this->isHiddenByWhenCondition()) {
+            return true;
+        }
+
         if (static::isVisibilityCacheEnabled()) {
             $componentKey = spl_object_id($this);
             static::$visibilityCacheObjects[$componentKey] = $this;
@@ -203,6 +243,65 @@ trait CanBeHidden
     public function isVisible(): bool
     {
         return ! $this->isHidden();
+    }
+
+    protected function isHiddenByWhenCondition(): bool
+    {
+        if ($this->hiddenWhen?->isSatisfiedFor($this)) {
+            return true;
+        }
+
+        return $this->visibleWhen && (! $this->visibleWhen->isSatisfiedFor($this));
+    }
+
+    /**
+     * Whether the component is hidden by a condition that the browser cannot evaluate. A component that is
+     * only hidden by a `When` condition is still sent to a JavaScript front end, which shows it once the
+     * condition changes.
+     */
+    public function isHiddenIgnoringClientConditions(): bool
+    {
+        $wasIgnoringClientVisibilityConditions = static::$isIgnoringClientVisibilityConditions;
+        static::$isIgnoringClientVisibilityConditions = true;
+
+        try {
+            return $this->isHidden();
+        } finally {
+            static::$isIgnoringClientVisibilityConditions = $wasIgnoringClientVisibilityConditions;
+        }
+    }
+
+    /**
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendVisibility(): ?array
+    {
+        $conditions = [];
+
+        if ($this->visibleWhen) {
+            $conditions[] = $this->visibleWhen->toFrontendArray($this);
+        }
+
+        if ($this->hiddenWhen) {
+            $conditions[] = ['type' => 'not', 'condition' => $this->hiddenWhen->toFrontendArray($this)];
+        }
+
+        $containerStatePath = $this->getContainer()->getStatePath();
+        $statePath = filled($this->getStatePath(isAbsolute: false)) ? $this->getStatePath() : null;
+
+        if (filled($visibleJs = $this->getVisibleJs())) {
+            $conditions[] = ['type' => 'js', 'expression' => $visibleJs, 'containerStatePath' => $containerStatePath, 'statePath' => $statePath];
+        }
+
+        if (filled($hiddenJs = $this->getHiddenJs())) {
+            $conditions[] = ['type' => 'not', 'condition' => ['type' => 'js', 'expression' => $hiddenJs, 'containerStatePath' => $containerStatePath, 'statePath' => $statePath]];
+        }
+
+        return match (count($conditions)) {
+            0 => null,
+            1 => $conditions[0],
+            default => ['type' => 'and', 'conditions' => $conditions],
+        };
     }
 
     public function visibleJs(string | Closure | null $condition): static

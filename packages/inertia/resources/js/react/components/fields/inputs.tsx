@@ -11,9 +11,23 @@ import {
     useAccessibilityAttributes,
 } from './field-wrapper.tsx'
 
+/**
+ * Sends a live field's change to the server (`->live()` in PHP), debounced, or on blur with
+ * `->live(onBlur: true)`. The value before the first change is sent too, as `$old` for hooks.
+ */
+/**
+ * Milliseconds from a debounce given in PHP as a number of milliseconds, or as `500ms` or `1s`.
+ */
+function parseDuration(duration: unknown): number {
+    const value = Number.parseFloat(String(duration ?? 0)) || 0
+
+    return /\ds$/.test(String(duration)) ? value * 1000 : value
+}
+
 function useLiveUpdates(node: FilamentComponentProps['node']) {
     const { refreshSchema } = usePage()
     const timeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+    const oldValue = useRef<{ value: unknown } | null>(null)
 
     useEffect(
         () => () => {
@@ -24,13 +38,26 @@ function useLiveUpdates(node: FilamentComponentProps['node']) {
         [],
     )
 
+    const send = () => {
+        if (!oldValue.current || !node.statePath) {
+            return
+        }
+
+        const { value } = oldValue.current
+        oldValue.current = null
+
+        refreshSchema(node.statePath, value)
+    }
+
     return {
-        onChange: () => {
-            if (
-                !node.props.isLive ||
-                node.props.isLiveOnBlur ||
-                !node.statePath
-            ) {
+        onChange: (previousValue: unknown) => {
+            if (!node.props.isLive || !node.statePath) {
+                return
+            }
+
+            oldValue.current ??= { value: previousValue }
+
+            if (node.props.isLiveOnBlur) {
                 return
             }
 
@@ -38,20 +65,12 @@ function useLiveUpdates(node: FilamentComponentProps['node']) {
                 clearTimeout(timeout.current)
             }
 
-            const debounce =
-                Number.parseInt(String(node.props.liveDebounce ?? 0), 10) || 0
-            timeout.current = setTimeout(
-                () => refreshSchema(node.statePath as string),
-                debounce,
-            )
+            const debounce = parseDuration(node.props.liveDebounce)
+            timeout.current = setTimeout(send, debounce)
         },
         onBlur: () => {
-            if (
-                node.props.isLive &&
-                node.props.isLiveOnBlur &&
-                node.statePath
-            ) {
-                refreshSchema(node.statePath)
+            if (node.props.isLive && node.props.isLiveOnBlur) {
+                send()
             }
         },
     }
@@ -95,7 +114,7 @@ export function TextInput({ node }: FilamentComponentProps) {
                     value={toInputValue(value)}
                     onChange={(event) => {
                         setValue(event.target.value)
-                        live.onChange()
+                        live.onChange(value)
                     }}
                     onBlur={live.onBlur}
                     autoCapitalize={props.autocapitalize ?? undefined}
@@ -169,7 +188,7 @@ export function Textarea({ node }: FilamentComponentProps) {
                     value={toInputValue(value)}
                     onChange={(event) => {
                         setValue(event.target.value)
-                        live.onChange()
+                        live.onChange(value)
                     }}
                     onBlur={live.onBlur}
                     autoFocus={props.isAutofocused}
@@ -210,7 +229,7 @@ export function Checkbox({ node }: FilamentComponentProps) {
             checked={Boolean(value)}
             onChange={(event) => {
                 setValue(event.target.checked)
-                live.onChange()
+                live.onChange(value)
                 live.onBlur()
             }}
             autoFocus={props.isAutofocused}
@@ -253,7 +272,7 @@ export function Toggle({ node }: FilamentComponentProps) {
             )}
             onCheckedChange={(checked: boolean) => {
                 setValue(checked)
-                live.onChange()
+                live.onChange(value)
                 live.onBlur()
             }}
         >
@@ -356,7 +375,7 @@ export function Select({ node }: FilamentComponentProps) {
                             )
                         }
 
-                        live.onChange()
+                        live.onChange(value)
                         live.onBlur()
                     }}
                     autoFocus={props.isAutofocused}
@@ -405,7 +424,7 @@ export function DateTimePicker({ node }: FilamentComponentProps) {
                                 ? null
                                 : event.target.value,
                         )
-                        live.onChange()
+                        live.onChange(value)
                     }}
                     onBlur={live.onBlur}
                     autoFocus={props.isAutofocused}

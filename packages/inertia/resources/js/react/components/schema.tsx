@@ -1,3 +1,5 @@
+import { useMemo } from 'react'
+import type { Expression } from '../../core/expressions.ts'
 import type { ComponentNode, SchemaNode } from '../../core/types.ts'
 import { useCondition } from '../context.tsx'
 import { resolveComponent } from '../registry.tsx'
@@ -44,14 +46,36 @@ export function Schema({
     )
 }
 
+const NEVER: Expression = { type: 'constant', value: false }
+
 export function SchemaComponent({
-    node,
+    node: serverNode,
     isInline,
 }: {
     node: ComponentNode
     isInline: boolean
 }) {
-    const isVisible = useCondition(node.visibility)
+    const isVisible = useCondition(serverNode.visibility)
+    const disabledWhen = serverNode.props?.disabledWhen as
+        Expression | null | undefined
+    const isDisabledByCondition = useCondition(disabledWhen ?? NEVER)
+
+    // A `When` disabled condition is evaluated in the browser, so the field is disabled without a request.
+    const node = useMemo(
+        () =>
+            disabledWhen
+                ? {
+                      ...serverNode,
+                      props: {
+                          ...serverNode.props,
+                          isDisabled:
+                              Boolean(serverNode.props?.isContainerDisabled) ||
+                              isDisabledByCondition,
+                      },
+                  }
+                : serverNode,
+        [serverNode, disabledWhen, isDisabledByCondition],
+    )
     const Component = resolveComponent(node.type) ?? Missing
 
     if (node.type === 'action' || node.type === 'action-group') {

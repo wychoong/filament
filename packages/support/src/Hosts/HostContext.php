@@ -25,6 +25,15 @@ class HostContext
 
     protected bool $isRenderSkipped = false;
 
+    protected bool $isUpdateRequest = false;
+
+    /**
+     * Values kept for the rest of the request, as Livewire's `store()` keeps them for a component.
+     *
+     * @var array<string, array<string, mixed>>
+     */
+    protected array $requestStore = [];
+
     public function __construct(
         protected string $id,
     ) {
@@ -86,5 +95,29 @@ class HostContext
     public function isRenderSkipped(): bool
     {
         return $this->isRenderSkipped;
+    }
+
+    /**
+     * Marks the request as one that updates a page that is already on screen, as a Livewire update
+     * request does, so `$old` state is available to hooks.
+     */
+    public function markAsUpdateRequest(): void
+    {
+        $this->isUpdateRequest = true;
+    }
+
+    public function isUpdateRequest(): bool
+    {
+        return $this->isUpdateRequest;
+    }
+
+    public function hasInRequestStore(string $key, string $index): bool
+    {
+        return array_key_exists($index, $this->requestStore[$key] ?? []);
+    }
+
+    public function pushToRequestStore(string $key, string $index, mixed $value): void
+    {
+        $this->requestStore[$key][$index] = $value;
     }
 }

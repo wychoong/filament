@@ -5,6 +5,7 @@ namespace Filament\Schemas\Components\Concerns;
 use Closure;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Contracts\HasSchemas;
+use Filament\Schemas\Expressions\When;
 use Filament\Support\Enums\Operation;
 use Illuminate\Support\Arr;
 
@@ -12,8 +13,21 @@ trait CanBeDisabled
 {
     protected bool | Closure $isDisabled = false;
 
-    public function disabled(bool | Closure $condition = true): static
+    protected ?When $disabledWhen = null;
+
+    /**
+     * A `When` condition is evaluated by the server and, in a JavaScript front end, by the browser as the
+     * user types.
+     */
+    public function disabled(bool | Closure | When $condition = true): static
     {
+        if ($condition instanceof When) {
+            $this->disabledWhen = $condition;
+            $condition = static fn (Component $component): bool => $condition->isSatisfiedFor($component);
+        } else {
+            $this->disabledWhen = null;
+        }
+
         // Security: Disabling a field prevents it from being saved, but
         // skilled users can manipulate Livewire's JavaScript to bypass
         // the disabled state on the client. Always enforce authorization
@@ -51,6 +65,14 @@ trait CanBeDisabled
     public function isDisabled(): bool
     {
         return $this->evaluate($this->isDisabled) || $this->getContainer()->isDisabled();
+    }
+
+    /**
+     * @return array<string, mixed> | null
+     */
+    public function getFrontendDisabledCondition(): ?array
+    {
+        return $this->disabledWhen?->toFrontendArray($this);
     }
 
     public function isEnabled(): bool
