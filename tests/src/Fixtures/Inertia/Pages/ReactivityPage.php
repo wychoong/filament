@@ -59,7 +59,8 @@ class ReactivityPage extends Page
                         $set('slug', Str::slug($state ?? ''));
                         $set('previous_title', $old);
                     }),
-                TextInput::make('slug'),
+                TextInput::make('slug')
+                    ->helperText(fn (?object $inertia, ?object $livewire): string => (($inertia === $this) ? 'inertia' : 'no inertia') . ' / ' . (($livewire === $this) ? 'livewire' : 'no livewire')),
                 TextInput::make('previous_title'),
                 Select::make('country')
                     ->options([

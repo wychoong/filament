@@ -10,6 +10,7 @@ use Filament\Support\Enums\Alignment;
 use Filament\Tests\Fixtures\Livewire\Livewire;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\TestCase;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Support\HtmlString;
 
 uses(TestCase::class);
@@ -637,10 +638,14 @@ describe('inline', function (): void {
     });
 });
 
-it('injects the host page into closures as `$page`, and as `$livewire`', function (): void {
+it('cannot resolve `$inertia` in closures while Livewire drives the host', function (): void {
     $component = TextInput::make('name')
         ->container(Schema::make($livewire = Livewire::make()))
-        ->label(fn ($page, $livewire): string => ($page === $livewire) ? $page::class : 'Different hosts');
+        ->label(fn (?object $inertia, $livewire): string => (($inertia === null) && ($livewire instanceof Livewire)) ? 'Livewire host' : 'Unexpected');
 
-    expect($component->getLabel())->toBe($livewire::class);
+    expect($component->getLabel())->toBe('Livewire host');
+
+    $component->label(fn (object $inertia): string => $inertia::class);
+
+    expect(fn () => $component->getLabel())->toThrow(BindingResolutionException::class);
 });

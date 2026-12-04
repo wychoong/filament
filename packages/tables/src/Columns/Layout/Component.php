@@ -7,6 +7,7 @@ use Filament\Support\Components\ViewComponent;
 use Filament\Support\Concerns\CanGrow;
 use Filament\Support\Concerns\CanSpanColumns;
 use Filament\Support\Concerns\HasExtraAttributes;
+use Filament\Support\Hosts\HostResolver;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\Concerns\BelongsToLayout;
@@ -138,7 +139,7 @@ class Component extends ViewComponent
     {
         return match ($parameterName) {
             'livewire' => [$this->getLivewire()],
-            'page' => [$this->getLivewire()],
+            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
             'record' => [$this->getRecord()],
             'rowLoop' => [$this->getRowLoop()],
             'table' => [$this->getTable()],

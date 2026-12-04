@@ -44,7 +44,7 @@ Every renderable object (schema, schema component, field, action, table, column,
 - Icons are resolved on the server to SVG and sent as a de-duplicated map per response, so every Blade Icons set keeps working.
 - Props are named after the PHP getters (`getLabel()` → `label`), so the front-end contract is predictable for custom components.
 
-### The host object: `$page` replaces `$livewire`
+### The host object: `$inertia` next to `$livewire`
 
 Schemas, tables and actions need a host (`HasSchemas`, `HasTable`, `HasActions`). In the Inertia path the host is still the user's page class, instantiated per request by an Inertia controller, outside the Livewire lifecycle: route parameters are assigned, `mount()` runs, form state is filled from the request body when there is one.
 
@@ -56,7 +56,7 @@ Schemas, tables and actions need a host (`HasSchemas`, `HasTable`, `HasActions`)
 
 Both bases use `Filament\Support\Hosts\Concerns\InteractsWithHostContext`, the neutral host contract the Inertia driver relies on: a `HostContext` per request holds the id, redirect, dispatched events, error bag and skip-render flag, and the Livewire method names Filament's traits call (`redirect()`, `dispatch()`, `validate()`, `addError()`, `getErrorBag()`, `skipRender()`, `getId()`, `__get()`…) map to it. On `LivewireHost` they only do so while a host context is set, so a Livewire request is untouched. The Livewire traits Filament uses (`WithPagination`, `WithFileUploads`) are aliased the same way under `Filament\Support\Hosts\Concerns`. `Filament\Inertia\Hosts\HostLifecycle` runs the same `boot`, `initialize`, `mount`, `booted` hooks, on the class and its traits, in Livewire's order. User classes (`class EditUser extends EditRecord`) are byte-identical in every install state.
 
-- Closures may inject `$page`. `$livewire` keeps working as a deprecated alias this round.
+- Closures may inject `$inertia`, mirroring `$livewire`: it is the host page while the Inertia driver drives it. `$livewire` keeps resolving to the same host object in both drivers this round (deprecated when the Inertia driver is driving), so closures shared by a Livewire panel and a `->react()` panel keep working during a transition.
 - Public properties are not persisted between requests. Anything Livewire would have locked is re-derived from the URL and re-authorised.
 - Livewire-only calls on a page (`dispatch()`, `js()`, `skipRender()`, `#[On]`, `wire:` attributes) have no Inertia equivalent. Each must either be mapped (redirects, notifications) or fail with a clear exception; never silently ignored.
 
@@ -190,7 +190,7 @@ Recommendation: keep the **conditional base**. It met every requirement here (by
 - **Resource pages.** `CreateRecord` and `EditRecord` work unchanged in a `react()` panel (`tests/src/Fixtures/Inertia/Resources/Posts`): create with validation errors, create and redirect (303) to the edit page with the "Created" notification, "Create & create another", edit and save, 404 for a missing record. It needed `Action::toFrontendArray()` (button, link, icon button and badge views, with classes from the same colour maps as Blade), an `Actions` schema component in React, key bindings (`mod+s`), and `InteractsWithParentRecord` no longer asking Livewire whether the route is a Livewire route when the page is driven outside Livewire.
 - **Action clicks without the action endpoint.** A URL opens, `submit()` submits the form, `action('method')` posts that method to the submit endpoint (allowed only for a visible, enabled action in the page's content schema), and `alpineClickHandler()` / `actionJs()` strings run as developer-authored JavaScript (the "Cancel" button's `history.back()`). Closure actions and modals are milestone 2.
 - **`$old` and `afterStateUpdated()` outside Livewire.** `HasState` used `Livewire::isLivewireRequest()` and Livewire's `store()`; they now ask the host's `HostContext` first (`isUpdateRequest()`, a request store), and fall back to Livewire only for a Livewire host. `PageController` marks submits and schema refreshes as update requests.
-- **`$page`** is injected into closures wherever `$livewire` is (schemas, components, actions, action groups, tables, columns, filters, summarisers, groups). `$livewire` keeps working.
+- **`$inertia`** is injected into closures wherever `$livewire` is (schemas, components, actions, action groups, tables, columns, table layout components, filters, summarisers, groups), resolved by `HostResolver::resolveInertiaClosureDependency()`. While Livewire drives the host the name is left unresolved, so Filament's existing rule for an unresolvable closure dependency applies: the parameter's default value if it has one, `null` if it is optional or nullable, otherwise a `BindingResolutionException` ("… but [$inertia] was unresolvable"). `$livewire` keeps working in both drivers. (Milestone 1 named this injection `$page`; it was renamed and `$page` removed, since nothing was released.)
 - **Inertia-only process** now also covers a schema refresh and a create, follow-redirect and save of a resource, with no `Livewire\` class loaded.
 
 ### Livewire coupling in the core (rough counts over `packages/*/src`, before this round)

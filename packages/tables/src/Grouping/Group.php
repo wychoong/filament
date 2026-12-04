@@ -8,6 +8,7 @@ use Carbon\CarbonInterface;
 use Closure;
 use Filament\Support\Components\Component;
 use Filament\Support\Contracts\HasLabel as LabelInterface;
+use Filament\Support\Hosts\HostResolver;
 use Filament\Support\Services\RelationshipOrderer;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
@@ -511,7 +512,7 @@ class Group extends Component
     {
         return match ($parameterName) {
             'livewire' => [$this->getLivewire()],
-            'page' => [$this->getLivewire()],
+            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
             'table' => [$this->getTable()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),
         };

@@ -3,6 +3,7 @@
 namespace Filament\Tables\Filters;
 
 use Filament\Support\Components\Component;
+use Filament\Support\Hosts\HostResolver;
 use LogicException;
 
 class BaseFilter extends Component
@@ -59,7 +60,7 @@ class BaseFilter extends Component
     {
         return match ($parameterName) {
             'livewire' => [$this->getLivewire()],
-            'page' => [$this->getLivewire()],
+            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
             'table' => [$this->getTable()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),
         };

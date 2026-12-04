@@ -37,6 +37,7 @@ use Filament\Support\Concerns\CanOrderColumns;
 use Filament\Support\Concerns\CanSpanColumns;
 use Filament\Support\Concerns\HasExtraAttributes;
 use Filament\Support\Enums\Width;
+use Filament\Support\Hosts\HostResolver;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -115,7 +116,7 @@ class Component extends ViewComponent
             'context', 'operation' => [$this->getContainer()->getOperation()],
             'get' => [$this->makeGetUtility()],
             'livewire' => [$this->getLivewire()],
-            'page' => [$this->getLivewire()],
+            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
             'model' => [$this->getModel()],
             'parentRepeaterItemIndex' => [$this->getParentRepeaterItemIndex()],
             'rawState' => [$this->getRawState()],

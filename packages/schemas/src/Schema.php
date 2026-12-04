@@ -15,6 +15,7 @@ use Filament\Support\Concerns\HasExtraAttributes;
 use Filament\Support\Concerns\HasLoadingPlaceholder;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconSize;
+use Filament\Support\Hosts\HostResolver;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -86,7 +87,7 @@ class Schema extends ViewComponent implements HasEmbeddedView
         return match ($parameterName) {
             'container' => [$this],
             'livewire' => [$this->getLivewire()],
-            'page' => [$this->getLivewire()],
+            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
             'model' => [$this->getModel()],
             'record' => [$this->getRecord()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),

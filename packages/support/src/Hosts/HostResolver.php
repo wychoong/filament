@@ -85,4 +85,22 @@ class HostResolver
             throw new LogicException('Filament needs a front-end driver. Install `filament/livewire`, `filament/inertia`, or both.');
         }
     }
+
+    /**
+     * The value of the `$inertia` closure dependency, wrapped in an array as closure dependency resolvers expect.
+     *
+     * `$inertia` is the host page while the Inertia driver drives it. While Livewire drives the host, nothing is
+     * returned, so the name is unresolvable and Filament's usual rule applies: the parameter's default value,
+     * `null` for an optional or nullable parameter, otherwise a `BindingResolutionException`.
+     *
+     * @return array{0?: object}
+     */
+    public static function resolveInertiaClosureDependency(mixed $host): array
+    {
+        if ((! is_object($host)) || (! method_exists($host, 'isDrivenOutsideLivewire')) || (! $host->isDrivenOutsideLivewire())) {
+            return [];
+        }
+
+        return [$host];
+    }
 }
