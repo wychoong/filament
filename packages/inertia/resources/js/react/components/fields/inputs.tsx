@@ -24,7 +24,7 @@ function parseDuration(duration: unknown): number {
     return /\ds$/.test(String(duration)) ? value * 1000 : value
 }
 
-function useLiveUpdates(node: FilamentComponentProps['node']) {
+export function useLiveUpdates(node: FilamentComponentProps['node']) {
     const { refreshSchema } = usePage()
     const timeout = useRef<ReturnType<typeof setTimeout> | null>(null)
     const oldValue = useRef<{ value: unknown } | null>(null)

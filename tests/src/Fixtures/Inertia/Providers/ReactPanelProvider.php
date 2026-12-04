@@ -10,6 +10,7 @@ use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Tests\Fixtures\Inertia\Pages\ActionsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\CustomViewsPage;
+use Filament\Tests\Fixtures\Inertia\Pages\JsRendererPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
@@ -36,6 +37,7 @@ class ReactPanelProvider extends PanelProvider
             ->pages([
                 ActionsPage::class,
                 CustomViewsPage::class,
+                JsRendererPage::class,
                 ReactivityPage::class,
                 SpikePage::class,
             ])

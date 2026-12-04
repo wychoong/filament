@@ -242,3 +242,33 @@ it('signs in and out and sends the layout without loading a `Livewire\` class', 
     expect($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });
+
+it('renders and refreshes JS fields and components and submits them without loading a `Livewire\` class', function (): void {
+    $this->get('/react/js-renderer')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.content.components.0.schemas.default.components.0.schemas.default.components.1.props.rendererConfiguration', ['colour' => 'red'])
+            ->etc());
+
+    $this->post('/react/js-renderer', [
+        '_updated' => 'data.colour',
+        '_old' => 'red',
+        '_state' => ['data' => ['colour' => 'blue']],
+    ], [PageController::ENDPOINT_HEADER => 'schema'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.content.components.0.schemas.default.components.0.schemas.default.components.1.props.rendererConfiguration', ['colour' => 'blue'])
+            ->etc());
+
+    $this->post('/react/js-renderer', [
+        '_method_name' => 'save',
+        '_state' => ['data' => ['colour' => 'blue']],
+    ], [PageController::ENDPOINT_HEADER => 'submit'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filament.notifications.0.title.html', 'Saved blue')
+            ->etc());
+
+    expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});

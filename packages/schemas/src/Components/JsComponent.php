@@ -3,6 +3,8 @@
 namespace Filament\Schemas\Components;
 
 use Closure;
+use Filament\Support\Frontend\Frontend;
+use Filament\Support\Icons\Heroicon;
 use Filament\Support\RawJs;
 
 class JsComponent extends Component
@@ -46,5 +48,40 @@ class JsComponent extends Component
     public function getRenderer(): string | RawJs | null
     {
         return $this->evaluate($this->renderer);
+    }
+
+    /**
+     * The renderer and its configuration, for the front end's JS renderer contract. A renderer given as
+     * `RawJs` is developer-authored code, sent as `code`; a module URL is sent as `url`.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $renderer = $this->getRenderer();
+
+        return [
+            'id' => $this->getId(),
+            'renderer' => match (true) {
+                $renderer instanceof RawJs => ['code' => $renderer->toHtml()],
+                filled($renderer) => ['url' => $renderer],
+                default => null,
+            },
+            'rendererConfiguration' => Frontend::value($this->getRendererConfiguration()),
+            'extraAttributes' => ['class' => $this->getExtraAttributeBag()->get('class')],
+            'loadingLabel' => __('filament::loading.label'),
+            'errorLabel' => __('filament::loading.error'),
+            'errorIcon' => Frontend::icon(Heroicon::ExclamationCircle),
+        ];
+    }
+
+    /**
+     * A JS component renders its own content, so its child schemas are not sent.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    protected function getFrontendChildSchemas(): array
+    {
+        return [];
     }
 }
