@@ -7,9 +7,12 @@ use Livewire\Component;
 
 trait BelongsToLivewire
 {
-    protected Component $livewire;
+    protected Component | HasActions $livewire;
 
-    public function livewire(Component $livewire): static
+    /**
+     * The host may be a Livewire component, or a page driven by another front-end driver, which implements `HasActions`.
+     */
+    public function livewire(Component | HasActions $livewire): static
     {
         $this->livewire = $livewire;
 

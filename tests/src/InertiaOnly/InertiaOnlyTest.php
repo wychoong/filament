@@ -100,7 +100,66 @@ it('creates and edits a record of a resource without loading a `Livewire\` class
             ->where('filament.notifications.0.title.html', 'Saved')
             ->etc());
 
-    expect($post->refresh()->title)->toBe('Renamed')
-        ->and($this->getLoadedLivewireClasses())->toBe([])
+    expect($post->refresh()->title)->toBe('Renamed');
+
+    $this->post("/react/posts/{$post->getKey()}/edit", [
+        '_state' => [],
+        '_operation' => 'call',
+        '_mountedActions' => [['name' => 'delete']],
+    ], [PageController::ENDPOINT_HEADER => 'action'])
+        ->assertRedirect('/react/posts');
+
+    $this->assertSoftDeleted($post);
+
+    expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});
+
+it('opens a modal, validates its form and runs actions without loading a `Livewire\` class', function (): void {
+    $this->get('/react/actions')->assertOk();
+
+    $this->post('/react/actions', [
+        '_state' => [],
+        '_operation' => 'mount',
+        '_action' => ['name' => 'rename'],
+    ], [PageController::ENDPOINT_HEADER => 'action'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('actions.modals.0.name', 'rename')
+            ->where('actions.mountedActions.0.data.name', 'Draft')
+            ->etc());
+
+    $this->post('/react/actions', [
+        '_state' => [],
+        '_operation' => 'call',
+        '_mountedActions' => [['name' => 'rename', 'data' => ['name' => '']]],
+    ], [PageController::ENDPOINT_HEADER => 'action'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('errors', fn ($errors): bool => collect($errors)->keys()->all() === ['mountedActions.0.data.name'])
+            ->etc());
+
+    $this->post('/react/actions', [
+        '_state' => [],
+        '_operation' => 'call',
+        '_mountedActions' => [['name' => 'rename', 'data' => ['name' => 'Final']]],
+    ], [PageController::ENDPOINT_HEADER => 'action'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filament.notifications.0.title.html', 'Renamed to Final')
+            ->where('actions.modals', [])
+            ->etc());
+
+    $this->post('/react/actions', [
+        '_state' => [],
+        '_operation' => 'mount',
+        '_action' => ['name' => 'greet'],
+    ], [PageController::ENDPOINT_HEADER => 'action'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('filament.notifications.0.title.html', 'Hello from ActionsPage')
+            ->etc());
+
+    expect($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });

@@ -34,6 +34,16 @@ test('`setPath()` returns new objects along the path and keeps the rest', () => 
     })
 })
 
+test('`setPath()` turns an empty PHP array into an object for a named key, and keeps lists', () => {
+    const state = { mountedActions: [{ name: 'edit', data: [] }] }
+    const nextState = setPath(state, 'mountedActions.0.data.title', 'Hello')
+
+    assert.ok(Array.isArray(nextState.mountedActions))
+    assert.deepEqual(nextState.mountedActions[0].data, { title: 'Hello' })
+    assert.equal(JSON.stringify(nextState.mountedActions[0].data), '{"title":"Hello"}')
+    assert.deepEqual(setPath({ tags: ['a'] }, 'tags.1', 'b'), { tags: ['a', 'b'] })
+})
+
 test('`resolveRelativePath()` resolves paths against the container state path', () => {
     assert.equal(resolveRelativePath('name', 'data'), 'data.name')
     assert.equal(resolveRelativePath('../type', 'data.address'), 'data.type')

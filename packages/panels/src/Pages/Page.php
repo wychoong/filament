@@ -18,6 +18,9 @@ use Filament\Schemas\Components\Livewire;
 use Filament\Schemas\Components\RenderHook;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Frontend\Frontend;
+use Filament\Support\Icons\Heroicon;
+use Filament\Support\View\SupportIconAlias;
 use Filament\View\PanelsRenderHook;
 use Filament\Widgets\Widget;
 use Filament\Widgets\WidgetConfiguration;
@@ -734,5 +737,38 @@ abstract class Page extends BasePage
         } finally {
             Filament::setCurrentPageConfigurationKey($previousKey);
         }
+    }
+
+    /**
+     * The page for a JavaScript front end, with the header's actions and breadcrumbs.
+     *
+     * @return array<string, mixed>
+     */
+    #[Unexposed]
+    public function toFrontendArray(): array
+    {
+        $headerActionsAlignment = $this->getHeaderActionsAlignment();
+        $breadcrumbs = [];
+
+        foreach (filament()->hasBreadcrumbs() ? $this->getBreadcrumbs() : [] as $url => $label) {
+            $breadcrumbs[] = [
+                'url' => is_string($url) ? $url : null,
+                'label' => Frontend::text($label),
+            ];
+        }
+
+        return [
+            ...parent::toFrontendArray(),
+            'headerActions' => collect($this->getCachedHeaderActions())
+                ->filter(fn (Action | ActionGroup $action): bool => ($action instanceof Action) && $action->isVisible())
+                ->map(fn (Action $action): array => $action->toFrontendArray())
+                ->values()
+                ->all(),
+            'headerActionsAlignment' => $headerActionsAlignment?->value,
+            'breadcrumbs' => $breadcrumbs,
+            'breadcrumbsLabel' => __('filament::components/breadcrumbs.label'),
+            'breadcrumbsSeparatorIcon' => Frontend::icon(Heroicon::ChevronRight, SupportIconAlias::BREADCRUMBS_SEPARATOR),
+            'breadcrumbsSeparatorRtlIcon' => Frontend::icon(Heroicon::ChevronLeft, SupportIconAlias::BREADCRUMBS_SEPARATOR_RTL),
+        ];
     }
 }

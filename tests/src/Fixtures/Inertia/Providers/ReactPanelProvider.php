@@ -8,6 +8,7 @@ use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
+use Filament\Tests\Fixtures\Inertia\Pages\ActionsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\CustomViewsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
@@ -32,6 +33,7 @@ class ReactPanelProvider extends PanelProvider
                 PostResource::class,
             ])
             ->pages([
+                ActionsPage::class,
                 CustomViewsPage::class,
                 ReactivityPage::class,
                 SpikePage::class,

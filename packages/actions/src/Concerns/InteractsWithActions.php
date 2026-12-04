@@ -647,7 +647,7 @@ trait InteractsWithActions /** @phpstan-ignore trait.unused */
 
             $this->discardUnsavedRecordChanges($action->getRecord(), hasSucceeded: true);
 
-            if (store($this)->has('redirect')) {
+            if ($this->hasRedirectedFromAction()) {
                 $this->unmountAction();
 
                 return $result;
@@ -760,8 +760,35 @@ trait InteractsWithActions /** @phpstan-ignore trait.unused */
         app(PartialsComponentHook::class)->forceRender($this);
     }
 
+    /**
+     * Whether the host asked for a redirect during this request. A host driven by a front-end driver other
+     * than Livewire records redirects in its host context.
+     */
+    protected function hasRedirectedFromAction(): bool
+    {
+        // Livewire components that are not Filament hosts use this trait too.
+        if (method_exists($this, 'getHostContext') && ($hostContext = $this->getHostContext())) { /** @phpstan-ignore function.alreadyNarrowedType */
+            return $hostContext->hasRedirect();
+        }
+
+        return store($this)->has('redirect');
+    }
+
+    /**
+     * Whether a front-end driver other than Livewire drives the host. Such a driver renders the whole page
+     * after an action, so Livewire's partial rendering is skipped.
+     */
+    protected function isActionHostDrivenOutsideLivewire(): bool
+    {
+        return method_exists($this, 'isDrivenOutsideLivewire') && $this->isDrivenOutsideLivewire(); /** @phpstan-ignore function.alreadyNarrowedType */
+    }
+
     protected function partiallyRenderActionParentSchema(Action $action): void
     {
+        if ($this->isActionHostDrivenOutsideLivewire()) {
+            return;
+        }
+
         $actionSchema = $action->getSchemaContainer() ?? $action->getSchemaComponent()?->getContainer();
         $schemaToPartiallyRender = null;
 
@@ -1450,7 +1477,9 @@ trait InteractsWithActions /** @phpstan-ignore trait.unused */
             $this->unmountAction(cancelParentActions: true);
 
             // A schema partial of the closed modal may already be queued.
-            app(PartialsComponentHook::class)->forceRender($this);
+            if (! $this->isActionHostDrivenOutsideLivewire()) {
+                app(PartialsComponentHook::class)->forceRender($this);
+            }
 
             return;
         }
@@ -1508,6 +1537,31 @@ trait InteractsWithActions /** @phpstan-ignore trait.unused */
             newActionNestingIndex: array_key_last($this->mountedActions),
             shouldOverlayParentActions: $this->getMountedAction()?->shouldOverlayParentActions() ?? false,
         );
+    }
+
+    /**
+     * The modals of the mounted actions, bottom first, for a JavaScript front end. Each has its action's
+     * modal structure and, when the action has one, its schema, whose state path is
+     * `mountedActions.{index}.data`.
+     *
+     * @return array<array<string, mixed>>
+     */
+    #[Unexposed]
+    public function getMountedActionModalsForFrontend(): array
+    {
+        $modals = [];
+
+        foreach ($this->getMountedActions() as $action) {
+            if (! $this->mountedActionShouldOpenModal(mountedAction: $action)) {
+                continue;
+            }
+
+            $modals[] = $action->toFrontendModalArray(
+                $this->mountedActionHasSchema(mountedAction: $action) ? $this->getMountedActionSchema(mountedAction: $action) : null,
+            );
+        }
+
+        return $modals;
     }
 
     #[Unexposed]

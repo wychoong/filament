@@ -31,6 +31,15 @@ export type ActionNode = {
     submit: string | null
     formId: string | null
     method: string | null
+    mount: {
+        name: string
+        arguments: Record<string, unknown>
+        context: Record<string, unknown>
+    } | null
+    callsMountedAction: boolean
+    arguments: Record<string, unknown> | null
+    closesModal: boolean
+    opensModal: boolean
     jsClickHandler: string | null
     keyBindings: string[]
     tooltip: Text
@@ -97,13 +106,20 @@ function useKeyBindings(
  */
 export function Action({ node: serialisedNode }: FilamentComponentProps) {
     const node = serialisedNode as unknown as ActionNode
-    const { submit, isSubmitting } = usePage()
+    const {
+        submit,
+        isSubmitting,
+        mountAction,
+        callMountedAction,
+        unmountAction,
+    } = usePage()
     const element = useRef<HTMLElement | null>(null)
 
     useKeyBindings(node.isDisabled ? [] : node.keyBindings, element)
 
     const isSubmitButton = Boolean(node.submit)
-    const isProcessing = isSubmitButton && isSubmitting
+    const isProcessing =
+        (isSubmitButton || node.callsMountedAction) && isSubmitting
     const tag = node.url ? 'a' : 'button'
 
     const onClick = (event: MouseEvent) => {
@@ -117,6 +133,24 @@ export function Action({ node: serialisedNode }: FilamentComponentProps) {
             // The handler is authored by the application developer in PHP, never by end users.
             // eslint-disable-next-line no-new-func
             new Function(node.jsClickHandler)()
+
+            return
+        }
+
+        if (node.closesModal) {
+            unmountAction()
+
+            return
+        }
+
+        if (node.callsMountedAction) {
+            callMountedAction(node.arguments)
+
+            return
+        }
+
+        if (node.mount) {
+            mountAction(node.mount, node.opensModal)
 
             return
         }

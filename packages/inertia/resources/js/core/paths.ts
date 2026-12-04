@@ -31,9 +31,7 @@ export function getPath(
  */
 export function setPath<T>(state: T, path: string, value: unknown): T {
     const segments = path.split('.')
-    const root: Record<string, unknown> = Array.isArray(state)
-        ? ([...(state as unknown[])] as unknown as Record<string, unknown>)
-        : { ...((state ?? {}) as Record<string, unknown>) }
+    const root = copyContainer(state, segments[0])
 
     let target = root
 
@@ -44,16 +42,31 @@ export function setPath<T>(state: T, path: string, value: unknown): T {
             return
         }
 
-        const next = target[segment]
-
-        target[segment] = Array.isArray(next)
-            ? [...next]
-            : { ...((next ?? {}) as Record<string, unknown>) }
+        target[segment] = copyContainer(target[segment], segments[index + 1])
 
         target = target[segment] as Record<string, unknown>
     })
 
     return root as T
+}
+
+/**
+ * Copies an object or array on a path. PHP sends an empty associative array as `[]`, so an array is
+ * turned into an object when the next segment is not a list index, or the key would be lost in JSON.
+ */
+function copyContainer(
+    container: unknown,
+    nextSegment: string,
+): Record<string, unknown> {
+    if (Array.isArray(container)) {
+        if (/^\d+$/.test(nextSegment)) {
+            return [...container] as unknown as Record<string, unknown>
+        }
+
+        return { ...container } as Record<string, unknown>
+    }
+
+    return { ...((container ?? {}) as Record<string, unknown>) }
 }
 
 /**

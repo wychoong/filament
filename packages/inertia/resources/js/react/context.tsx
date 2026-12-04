@@ -22,6 +22,16 @@ export type PageContextValue = {
     submit: (handler: string) => void
     refreshSchema: (statePath: string, oldValue: unknown) => void
     setState: (statePath: string, value: unknown) => void
+    mountAction: (
+        mount: {
+            name: string
+            arguments?: Record<string, unknown>
+            context?: Record<string, unknown>
+        },
+        opensModal: boolean,
+    ) => void
+    callMountedAction: (args?: Record<string, unknown> | null) => void
+    unmountAction: (nestingIndex?: number) => void
     [key: string]: any
 }
 

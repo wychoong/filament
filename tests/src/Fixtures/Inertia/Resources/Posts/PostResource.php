@@ -13,6 +13,7 @@ use Filament\Schemas\Expressions\When;
 use Filament\Schemas\Schema;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages\CreatePost;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages\EditPost;
+use Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages\ListPosts;
 use Filament\Tests\Fixtures\Models\Post;
 
 class PostResource extends Resource
@@ -53,6 +54,7 @@ class PostResource extends Resource
     public static function getPages(): array
     {
         return [
+            'index' => ListPosts::route('/'),
             'create' => CreatePost::route('/create'),
             'edit' => EditPost::route('/{record}/edit'),
         ];

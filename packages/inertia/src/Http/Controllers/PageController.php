@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Inertia\Support\Header;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -51,6 +52,7 @@ class PageController
         return match ($request->header(static::ENDPOINT_HEADER, 'submit')) {
             'submit' => $this->submit($page, $request),
             'schema' => $this->refreshSchema($page, $request),
+            'action' => $this->handleAction($page, $request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
     }
@@ -59,7 +61,105 @@ class PageController
     {
         return Inertia::render($page->getView(), [
             'page' => fn (): array => app(PageSerializer::class)->serialize($page),
+            'actions' => fn (): array => app(PageSerializer::class)->serializeMountedActions($page),
         ]);
+    }
+
+    /**
+     * Mounts an action (`_operation: mount`, with `_action` holding its name, arguments and context) or
+     * runs the action on top of the mounted stack (`_operation: call`, with optional `_arguments`).
+     *
+     * The browser keeps the stack of open modals and sends it back as `_mountedActions`, as a Livewire
+     * component's `$mountedActions` property is sent. Filament resolves every entry again from the freshly
+     * built page, with the same checks as in a Livewire request: the action must exist, be visible,
+     * enabled and authorised, and a table record must be one the table's query returns. An entry that
+     * fails them is dropped, so a hidden or disabled action can be neither opened nor run.
+     *
+     * The response is the page with the modals that are open afterwards (the `actions` prop), the
+     * redirect the action asked for, or validation errors keyed by state path
+     * (`mountedActions.0.data.title`). When the browser expected a modal to open and asked only for the
+     * `actions` prop, but the action ran instead, the whole page is sent.
+     */
+    protected function handleAction(object $page, Request $request): Response | InertiaResponse
+    {
+        abort_unless(method_exists($page, 'mountAction'), 400, 'The page has no actions.');
+
+        $this->fillState($page, $request);
+        $this->fillMountedActions($page, $request);
+
+        $mountedActionsCount = count($page->mountedActions ?? []);
+
+        try {
+            match ($request->input('_operation')) {
+                'mount' => $page->mountAction(
+                    (string) $request->input('_action.name'),
+                    $this->getArrayInput($request, '_action.arguments'),
+                    $this->getArrayInput($request, '_action.context'),
+                ),
+                'call' => $mountedActionsCount
+                    ? $page->callMountedAction($this->getArrayInput($request, '_arguments'))
+                    : null,
+                default => abort(400, 'Unknown action operation.'),
+            };
+        } catch (ValidationException $exception) {
+            Inertia::share('errors', (object) array_map(
+                fn (array $messages): string => $messages[0],
+                $exception->errors(),
+            ));
+
+            return $this->render($page);
+        }
+
+        if ($response = $this->getResponseFromHost($page)) {
+            return $response;
+        }
+
+        $hasOpenedModal = ($request->input('_operation') === 'mount') && (count($page->mountedActions ?? []) > $mountedActionsCount);
+
+        if (! $hasOpenedModal) {
+            // The action ran or was refused, which can change the page, so the whole page is sent.
+            $request->headers->remove(Header::PARTIAL_COMPONENT);
+            $request->headers->remove(Header::PARTIAL_ONLY);
+            $request->headers->remove(Header::PARTIAL_EXCEPT);
+        }
+
+        return $this->render($page);
+    }
+
+    /**
+     * Restores the stack of mounted actions sent by the browser. Only the shape is checked here: each entry
+     * is resolved and authorised again by the page, as in a Livewire request.
+     */
+    protected function fillMountedActions(object $page, Request $request): void
+    {
+        $mountedActions = [];
+
+        foreach (array_values($this->getArrayInput($request, '_mountedActions')) as $mountedAction) {
+            if ((! is_array($mountedAction)) || (! is_string($mountedAction['name'] ?? null))) {
+                abort(400, 'The mounted actions are invalid.');
+            }
+
+            $mountedActions[] = [
+                'name' => $mountedAction['name'],
+                'arguments' => is_array($mountedAction['arguments'] ?? null) ? $mountedAction['arguments'] : [],
+                'context' => is_array($mountedAction['context'] ?? null) ? $mountedAction['context'] : [],
+                'data' => is_array($mountedAction['data'] ?? null) ? $mountedAction['data'] : [],
+            ];
+        }
+
+        $page->mountedActions = $mountedActions;
+        $page->updatedInteractsWithActions('mountedActions');
+        $page->unmountUnavailableActions();
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    protected function getArrayInput(Request $request, string $key): array
+    {
+        $value = $request->input($key, []);
+
+        return is_array($value) ? $value : [];
     }
 
     /**
