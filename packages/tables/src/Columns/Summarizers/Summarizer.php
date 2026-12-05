@@ -6,6 +6,7 @@ use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Components\ViewComponent;
 use Filament\Support\Concerns\HasExtraAttributes;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Hosts\HostClosureDependency;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
@@ -219,6 +220,40 @@ class Summarizer extends ViewComponent implements HasEmbeddedView
             'query' => [$this->getQuery()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),
         };
+    }
+
+    /**
+     * The summary as data for a JavaScript front end, with the classes of `toEmbeddedHtml()`: its label (visually
+     * hidden when `hiddenLabel()`) and its formatted value. A summarizer with its own view is sent as that view's
+     * name, which shows the "not available" placeholder until a front-end component is registered.
+     *
+     * @return array<string, mixed>
+     */
+    public function toFrontendArray(): array
+    {
+        if ($this->hasView()) {
+            return ['type' => $this->getView()];
+        }
+
+        return [
+            'type' => 'text',
+            ...$this->getFrontendBaseProps('fi-ta-text-summary'),
+            'value' => Frontend::text($this->formatState($this->getState())),
+        ];
+    }
+
+    /**
+     * @return array{attributes: array<string, mixed>, label: ?string, labelClass: string}
+     */
+    protected function getFrontendBaseProps(string $class): array
+    {
+        $label = $this->getLabel();
+
+        return [
+            'attributes' => Frontend::attributes($this->getExtraAttributeBag()->class([$class])),
+            'label' => filled($label) ? (string) $label : null,
+            'labelClass' => "{$class}-label" . ($this->isLabelHidden() ? ' fi-sr-only' : ''),
+        ];
     }
 
     public function toEmbeddedHtml(): string

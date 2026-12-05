@@ -20,6 +20,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Frontend\Frontend;
 use Filament\Support\Hosts\HostContext;
+use Filament\Tables\Columns\Contracts\Editable;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -90,6 +91,8 @@ class PageController
             'action' => $this->runAction($page, $request),
             'component' => $this->callComponentMethod($page, $request),
             'upload' => $this->upload($page, $request),
+            'column' => $this->updateColumnState($page, $request),
+            'column-manager' => $this->applyColumnManager($page, $request),
             'database-notifications' => $this->databaseNotifications($request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
@@ -161,6 +164,130 @@ class PageController
             'result' => Frontend::value($result),
             'events' => array_map(fn ($event): array => $event->toArray(), $context?->getDispatchedEvents() ?? []),
         ]);
+    }
+
+    /**
+     * Applies the column manager of a table (which columns are shown): JSON `{_columns, _table?}` to apply the state
+     * the browser edited, or `{_reset: true, _table?}` to restore the defaults. The state is reduced to its known
+     * shape (each item's type, name, toggle and, for a group, its columns) and handed to the host's
+     * `applyTableColumnManager()`, which reconciles it with the table's own columns (unknown names are dropped, a
+     * column that is not toggleable stays shown) and keeps it in the session, as a Livewire table does. The browser
+     * then reloads the table.
+     */
+    protected function applyColumnManager(object $page, Request $request): JsonResponse
+    {
+        $host = $this->resolveTableHost($page, $this->getArrayInput($request, '_table'));
+
+        abort_unless(method_exists($host, 'applyTableColumnManager') && $host->getTable()->hasColumnManager(), 404, 'The table has no column manager.');
+
+        if ($request->boolean('_reset')) {
+            $host->resetTableColumnManager();
+
+            return response()->json(['state' => $host->tableColumns]);
+        }
+
+        $sanitize = function (mixed $item, bool $allowsGroups) use (&$sanitize): ?array {
+            if ((! is_array($item)) || (! is_string($item['name'] ?? null)) || (! in_array($item['type'] ?? null, $allowsGroups ? ['column', 'group'] : ['column'], true))) {
+                return null;
+            }
+
+            $sanitized = [
+                'type' => $item['type'],
+                'name' => $item['name'],
+                'label' => '',
+                'isHidden' => false,
+                'isToggled' => (bool) ($item['isToggled'] ?? true),
+                'isToggleable' => true,
+                'isToggledHiddenByDefault' => is_bool($item['isToggledHiddenByDefault'] ?? null) ? $item['isToggledHiddenByDefault'] : null,
+            ];
+
+            if ($item['type'] === 'group') {
+                $sanitized['columns'] = array_values(array_filter(array_map(
+                    fn (mixed $column): ?array => $sanitize($column, false),
+                    is_array($item['columns'] ?? null) ? $item['columns'] : [],
+                )));
+            }
+
+            return $sanitized;
+        };
+
+        $state = array_values(array_filter(array_map(
+            fn (mixed $item): ?array => $sanitize($item, true),
+            $this->getArrayInput($request, '_columns'),
+        )));
+
+        abort_if(blank($state), 400, 'The column manager state is invalid.');
+
+        $host->applyTableColumnManager($state);
+
+        return response()->json(['state' => $host->tableColumns]);
+    }
+
+    /**
+     * The host of a table named in a request that is not an action: the page, or the relation manager or table
+     * widget of the page named in `{relationManager: key}` / `{widget: key}`, built again for the page.
+     *
+     * @param  array<mixed>  $table
+     */
+    protected function resolveTableHost(object $page, array $table): object
+    {
+        $host = match (true) {
+            is_string($table['widget'] ?? null) => app(Widgets::class)->resolve($page, $table['widget']),
+            is_string($table['relationManager'] ?? null) => app(RelationManagers::class)->resolve($page, $table['relationManager']),
+            default => $page,
+        };
+
+        abort_unless(($host !== null) && method_exists($host, 'getTable') && method_exists($host, 'getTableRecords'), 404, 'The table was not found.');
+
+        return $host;
+    }
+
+    /**
+     * Saves the state of an editable column's cell (`TextInputColumn`, `SelectColumn`, `ToggleColumn`,
+     * `CheckboxColumn`): JSON `{_column, _record, _value, _table?}`, where `_table` may name the relation manager
+     * or table widget whose table it is (`{relationManager: key}` or `{widget: key}`), as actions name them.
+     *
+     * The host is rebuilt for the request (the page, or the relation manager or widget built again for it), the
+     * column is looked up by name among the table's columns and must be editable, the record is resolved through
+     * the table's own query and filters (a key outside it is not found), and the column must be visible and
+     * enabled for that record (which includes its `authorize()`). The value is then validated with the column's
+     * rules and saved by the same `updateTableColumnState()` a Livewire table calls. The answer is `{error: null}`,
+     * after which the browser reloads the table, or `422` with the column's error for the cell.
+     */
+    protected function updateColumnState(object $page, Request $request): JsonResponse
+    {
+        $columnName = $request->input('_column');
+        $recordKey = $request->input('_record');
+
+        abort_unless(
+            is_string($columnName) && filled($columnName) && (is_string($recordKey) || is_int($recordKey)) && filled($recordKey),
+            400,
+            'The column cannot be updated.',
+        );
+
+        $host = $this->resolveTableHost($page, $this->getArrayInput($request, '_table'));
+
+        abort_unless(method_exists($host, 'updateTableColumnState'), 404, 'The table was not found.');
+
+        $column = $host->getTable()->getColumn($columnName);
+
+        abort_unless($column instanceof Editable, 404, 'The column was not found.');
+
+        $record = $host->getTableRecord((string) $recordKey);
+
+        abort_unless($record !== null, 404, 'The record was not found.');
+
+        $column->record($record);
+
+        abort_if($column->isHidden() || $column->isDisabled(), 403, 'The column cannot be updated.');
+
+        $response = $host->updateTableColumnState($columnName, (string) $recordKey, $request->input('_value'));
+
+        if (is_array($response) && array_key_exists('error', $response)) {
+            return response()->json(['error' => $response['error']], 422);
+        }
+
+        return response()->json(['error' => null]);
     }
 
     /**

@@ -7,6 +7,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\GridDirection;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Width;
 use Filament\Support\Frontend\Frontend;
@@ -16,12 +17,19 @@ use Filament\Support\View\Components\ButtonComponent;
 use Filament\Support\View\Components\LinkComponent;
 use Filament\Support\View\SupportIconAlias;
 use Filament\Tables\Columns\Column;
+use Filament\Tables\Columns\ColumnGroup;
+use Filament\Tables\Columns\Summarizers\Summarizer;
+use Filament\Tables\Enums\ColumnManagerResetActionPosition;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\View\TablesIconAlias;
 use Illuminate\Contracts\Pagination\CursorPaginator;
 use Illuminate\Contracts\Pagination\Paginator;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Pagination\UrlWindow;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
 use stdClass;
@@ -67,7 +75,11 @@ trait SerializesToFrontend
                 fn (Column $column): array => $this->getFrontendColumnHeader($column, $sortColumn, $sortDirection),
                 $columns,
             )),
+            'columnGroups' => $this->getFrontendColumnGroups(),
             'records' => $this->getFrontendRecords($records, $columns, $isSelectionEnabled),
+            'summaryRows' => $this->getFrontendTrailingSummaryRows($records, $columns),
+            'grouping' => $this->getFrontendGrouping(),
+            'columnManager' => $this->getFrontendColumnManager(),
             'hasRecordActions' => $this->hasRenderRecordActions(),
             'recordActionsAlignment' => match ($this->getRenderRecordActionsAlignment()) {
                 Alignment::Center => 'fi-align-center',
@@ -169,6 +181,10 @@ trait SerializesToFrontend
     {
         $frontendRecords = [];
         $isStriped = false;
+        $group = $this->getGrouping();
+        $previousRecord = null;
+        $previousRecordGroupKey = null;
+        $previousRecordGroupTitle = null;
 
         // The same `$rowLoop` object as the Blade table's `@foreach` loop gives columns.
         view()->addLoop($records);
@@ -177,8 +193,35 @@ trait SerializesToFrontend
             foreach ($records as $record) {
                 view()->incrementLoopIndices();
                 $rowLoop = view()->getLastLoop();
-                $frontendRecords[] = $this->getFrontendRecord($record, $rowLoop, $columns, $isSelectionEnabled, $isStriped);
+                $recordGroupKey = $group?->getStringKey($record);
+                $recordGroupTitle = $group?->getTitle($record, $recordGroupKey);
+                $groupHeader = null;
+                $groupSummaryBefore = null;
+
+                // A new group starts, as in `generateRecordsHtml()`: the previous group's summary, then this group's header.
+                if ($group && ((string) $recordGroupTitle !== (string) $previousRecordGroupTitle)) {
+                    if (filled($previousRecordGroupTitle)) {
+                        $groupSummaryBefore = $this->getFrontendGroupSummaryRow($group, $previousRecord, $previousRecordGroupKey, $previousRecordGroupTitle, $columns);
+                    }
+
+                    $groupHeader = $this->getFrontendGroupHeader($group, $record, $recordGroupKey, $recordGroupTitle);
+                    $isStriped = false;
+                }
+
+                $frontendRecord = $this->getFrontendRecord($record, $rowLoop, $columns, $isSelectionEnabled, $isStriped);
+
+                if ($group) {
+                    $frontendRecord['groupKey'] = $recordGroupKey;
+                    $frontendRecord['groupTitle'] = filled($recordGroupTitle) ? (string) $recordGroupTitle : null;
+                    $frontendRecord['groupHeader'] = $groupHeader;
+                    $frontendRecord['groupSummaryBefore'] = $groupSummaryBefore;
+                }
+
+                $frontendRecords[] = $frontendRecord;
                 $isStriped = ! $isStriped;
+                $previousRecord = $record;
+                $previousRecordGroupKey = $recordGroupKey;
+                $previousRecordGroupTitle = $recordGroupTitle;
             }
         } finally {
             view()->popLoop();
@@ -226,6 +269,334 @@ trait SerializesToFrontend
                 ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
                 ->values()
                 ->all(),
+        ];
+    }
+
+    /**
+     * The grouped header row above the column headers when the table has column groups, as
+     * `generateColumnGroupsHtml()` renders it: an empty cell for each column outside a group, and a cell spanning
+     * the visible columns of each group.
+     *
+     * @return array<array{label: string | array<string, string> | null, colspan: int, class: ?string, style: ?string}> | null
+     */
+    protected function getFrontendColumnGroups(): ?array
+    {
+        if (! $this->hasColumnGroups()) {
+            return null;
+        }
+
+        $cells = [];
+
+        foreach ($this->getColumnsLayout() as $component) {
+            if ($component instanceof Column) {
+                if ($component->isVisible() && (! $component->isToggledHidden())) {
+                    $cells[] = ['label' => null, 'colspan' => 1, 'class' => null, 'style' => null];
+                }
+
+                continue;
+            }
+
+            if (! $component instanceof ColumnGroup) {
+                continue;
+            }
+
+            $count = count($component->getVisibleColumns());
+
+            if (! $count) {
+                continue;
+            }
+
+            $alignment = $component->getAlignment();
+
+            $cells[] = [
+                'label' => Frontend::text($component->getLabel()),
+                'colspan' => $count,
+                ...Frontend::attributes($component->getExtraHeaderAttributeBag()->class([
+                    'fi-ta-header-group-cell',
+                    'fi-wrapped' => $component->canHeaderWrap(),
+                    ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+                    (filled($hiddenFrom = $component->getHiddenFrom()) ? "{$hiddenFrom}:fi-hidden" : ''),
+                    (filled($visibleFrom = $component->getVisibleFrom()) ? "{$visibleFrom}:fi-visible" : ''),
+                ])),
+            ];
+        }
+
+        return $cells;
+    }
+
+    /**
+     * The grouping settings (the group and direction selects of `generateGroupingSettingsHtml()`), the current
+     * grouping, and the query string parameter the browser sets to change it (`group=status:desc`, or `none`).
+     *
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendGrouping(): ?array
+    {
+        $groups = $this->getGroups();
+        $group = $this->getGrouping();
+
+        if (blank($groups) && (! $group)) {
+            return null;
+        }
+
+        $livewire = $this->getLivewire();
+
+        return [
+            'isSettingsVisible' => $this->areRenderGroupingSettingsVisible(),
+            'isInDropdownOnDesktop' => $this->areGroupingSettingsInDropdownOnDesktop(),
+            'isDirectionHidden' => $this->isGroupingDirectionSettingHidden(),
+            'areCollapsedByDefault' => $this->areGroupsCollapsedByDefault(),
+            'isGroupsOnly' => $this->isRenderGroupsOnly(),
+            'isCollapsible' => $group?->isCollapsible() ?? false,
+            'group' => $group?->getId(),
+            'direction' => method_exists($livewire, 'getTableGroupingDirection') ? ($livewire->getTableGroupingDirection() ?? 'asc') : 'asc',
+            'options' => array_values(array_map(
+                fn (Group $group): array => ['value' => $group->getId(), 'label' => (string) $group->getLabel()],
+                $groups,
+            )),
+            'triggerAction' => $this->getGroupRecordsTriggerAction()->toFrontendArray(),
+            'labels' => [
+                'group' => __('filament-tables::table.grouping.fields.group.label'),
+                'direction' => __('filament-tables::table.grouping.fields.direction.label'),
+                'asc' => __('filament-tables::table.grouping.fields.direction.options.asc'),
+                'desc' => __('filament-tables::table.grouping.fields.direction.options.desc'),
+            ],
+            'collapseIcon' => Frontend::icon(Heroicon::ChevronUp, TablesIconAlias::GROUPING_COLLAPSE_BUTTON, IconSize::Small),
+        ];
+    }
+
+    /**
+     * A group's header row (`generateTableGroupHeaderHtml()`), or `null` when only groups are shown.
+     *
+     * @param  Model | array<string, mixed>  $record
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendGroupHeader(Group $group, Model | array $record, ?string $key, string | Htmlable | null $title): ?array
+    {
+        if ($this->isRenderGroupsOnly()) {
+            return null;
+        }
+
+        $label = $group->isTitlePrefixedWithLabel() ? $group->getLabel() : null;
+        $description = $group->getDescription($record, $title);
+
+        return [
+            'key' => $key,
+            'title' => filled($title) ? (string) $title : null,
+            'label' => filled($label) ? (string) $label : null,
+            'description' => filled($description) ? (string) $description : null,
+            'isCollapsible' => $group->isCollapsible(),
+            'headingTag' => $this->getHeadingTag($this->getHeading() ? 1 : 0),
+        ];
+    }
+
+    /**
+     * The summary row of a group (after its last record), when the table has summaries.
+     *
+     * @param  Model | array<string, mixed> | null  $record
+     * @param  array<string, Column>  $columns
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendGroupSummaryRow(Group $group, Model | array | null $record, ?string $key, string | Htmlable | null $title, array $columns): ?array
+    {
+        if ($this->isReordering() || (! $this->hasRenderSummary()) || ($record === null)) {
+            return null;
+        }
+
+        $livewire = $this->getLivewire();
+        $isGroupsOnly = $this->isRenderGroupsOnly();
+
+        return $this->getFrontendSummaryRow(
+            columns: $columns,
+            heading: $isGroupsOnly ? (string) $title : __('filament-tables::table.summary.subheadings.group', ['group' => $title, 'label' => $this->getPluralModelLabel()]),
+            query: $group->scopeQuery($livewire->getAllTableSummaryQuery(), $record),
+            selectedState: $this->getRenderGroupedSummarySelectedState()[$key] ?? [],
+            groupColumn: $group->getColumn(),
+            isGroupsOnly: $isGroupsOnly,
+        );
+    }
+
+    /**
+     * The rows after the records: the last group's summary, then the table's summary (for the page and for all
+     * records when paginated), as `generateRecordsHtml()` and `generateSummaryHtml()` add them.
+     *
+     * @param  Collection<int | string, Model | array<string, mixed>> | Paginator | CursorPaginator  $records
+     * @param  array<string, Column>  $columns
+     * @return array<array<string, mixed>>
+     */
+    protected function getFrontendTrailingSummaryRows(Collection | Paginator | CursorPaginator $records, array $columns): array
+    {
+        if ((! count($records)) || $this->isReordering() || (! $this->hasRenderSummary())) {
+            return [];
+        }
+
+        $livewire = $this->getLivewire();
+        $group = $this->getGrouping();
+        $isGroupsOnly = $this->isRenderGroupsOnly();
+        $rows = [];
+
+        if ($group) {
+            $lastRecord = collect($records instanceof Paginator || $records instanceof CursorPaginator ? $records->items() : $records)->last();
+
+            if ($livewire->shouldRenderTrailingGroupedTableSummary($lastRecord)) {
+                $key = $group->getStringKey($lastRecord);
+                $rows[] = $this->getFrontendGroupSummaryRow($group, $lastRecord, $key, $group->getTitle($lastRecord, $key), $columns);
+            }
+        }
+
+        $pluralModelLabel = $this->getPluralModelLabel();
+        $groupColumn = $group?->getColumn();
+        $hasPageSummary = $this->hasPageSummary() && (! $isGroupsOnly) && ($records instanceof Paginator) && $records->hasPages();
+
+        if ($hasPageSummary) {
+            $pageQuery = $livewire->getPageTableSummaryQuery();
+
+            $rows[] = $this->getFrontendSummaryRow(
+                columns: $columns,
+                heading: __('filament-tables::table.summary.subheadings.page', ['label' => $pluralModelLabel]),
+                query: $pageQuery,
+                selectedState: $livewire->getTableSummarySelectedState($pageQuery)[0] ?? [],
+            );
+        }
+
+        if ($this->hasAllTableSummary()) {
+            $allQuery = $livewire->getAllTableSummaryQuery();
+
+            $rows[] = $this->getFrontendSummaryRow(
+                columns: $columns,
+                heading: __($hasPageSummary ? 'filament-tables::table.summary.subheadings.all' : 'filament-tables::table.summary.heading', ['label' => $pluralModelLabel]),
+                query: $allQuery,
+                selectedState: $livewire->getTableSummarySelectedState($allQuery)[0] ?? [],
+                groupColumn: $groupColumn,
+                isGroupsOnly: $isGroupsOnly,
+                isStriped: ! $hasPageSummary,
+            );
+        }
+
+        return array_values(array_filter($rows));
+    }
+
+    /**
+     * A summary row as `generateSummaryRowHtml()` lays it out: the heading in the first column's cell, spanning the
+     * following columns without summaries (or in its own cell when only groups are shown), then a cell per column
+     * with its summarizers as data (`Summarizer::toFrontendArray()`).
+     *
+     * @param  array<string, Column>  $columns
+     * @param  array<string, mixed>  $selectedState
+     * @return array<string, mixed>
+     */
+    protected function getFrontendSummaryRow(array $columns, string | Htmlable $heading, ?Builder $query, array $selectedState, ?string $groupColumn = null, bool $isGroupsOnly = false, bool $isStriped = false): array
+    {
+        if ($isGroupsOnly && $groupColumn) {
+            $columns = array_filter($columns, static fn (Column $column): bool => $column->getName() !== $groupColumn);
+        }
+
+        $columns = array_values($columns);
+        $summarizers = array_map(fn (Column $column): array => $column->getVisibleSummarizers($query), $columns);
+        $headingColumnSpan = 1;
+
+        if (! $isGroupsOnly) {
+            foreach ($columns as $index => $column) {
+                if ($index === 0) {
+                    if (filled($column->getHiddenFrom()) || filled($column->getVisibleFrom())) {
+                        break;
+                    }
+
+                    continue;
+                }
+
+                if (count($summarizers[$index]) || filled($column->getHiddenFrom()) || filled($column->getVisibleFrom())) {
+                    break;
+                }
+
+                $headingColumnSpan++;
+            }
+        }
+
+        $cells = [];
+
+        if ($isGroupsOnly) {
+            $cells[] = ['tag' => 'th', 'class' => 'fi-ta-cell fi-ta-summary-row-heading-cell fi-align-start', 'colspan' => 1, 'heading' => (string) $heading, 'summarizers' => []];
+        }
+
+        foreach ($columns as $index => $column) {
+            $iteration = $index + 1;
+
+            if (! (($index === 0) || $isGroupsOnly || ($iteration > $headingColumnSpan))) {
+                continue;
+            }
+
+            $alignment = $column->getAlignment() ?? Alignment::Start;
+
+            if (! $alignment instanceof Alignment) {
+                $alignment = filled($alignment) ? (Alignment::tryFrom($alignment) ?? $alignment) : null;
+            }
+
+            $isHeadingCell = ($index === 0) && (! $isGroupsOnly);
+            $hiddenFrom = $column->getHiddenFrom();
+            $visibleFrom = $column->getVisibleFrom();
+
+            $cells[] = [
+                'tag' => $isHeadingCell ? 'th' : 'td',
+                'class' => Arr::toCssClasses([
+                    'fi-ta-cell',
+                    ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+                    'fi-ta-summary-row-heading-cell' => $isHeadingCell,
+                    'fi-ta-summary-row-heading-cell-responsive' => $isHeadingCell && (filled($hiddenFrom) || filled($visibleFrom)),
+                    filled($hiddenFrom) ? "{$hiddenFrom}:fi-hidden" : '',
+                    filled($visibleFrom) ? "{$visibleFrom}:fi-visible" : '',
+                ]),
+                'colspan' => ($isHeadingCell && ($headingColumnSpan > 1)) ? $headingColumnSpan : 1,
+                'heading' => $isHeadingCell ? (string) $heading : null,
+                'summarizers' => $isHeadingCell ? [] : array_values(array_map(
+                    fn (Summarizer $summarizer): array => $summarizer->query($query)->selectedState($selectedState)->toFrontendArray(),
+                    $summarizers[$index],
+                )),
+            ];
+        }
+
+        return [
+            'class' => Arr::toCssClasses(['fi-ta-row fi-ta-summary-row', 'fi-striped' => $isStriped]),
+            'cells' => $cells,
+        ];
+    }
+
+    /**
+     * The column manager (the dropdown of `generateColumnManagerTriggerHtml()`): its trigger and apply actions,
+     * labels, grid and width, and the current state of the host's columns (`tableColumns`), which the browser edits
+     * and sends to the page's `column-manager` endpoint.
+     *
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendColumnManager(): ?array
+    {
+        if ((! $this->hasColumnManager()) || $this->hasColumnsLayout()) {
+            return null;
+        }
+
+        $livewire = $this->getLivewire();
+        $width = $this->getColumnManagerWidth();
+        $applyAction = $this->getColumnManagerApplyAction();
+        $grid = (new FilamentComponentAttributeBag)->grid($this->getColumnManagerColumns(), GridDirection::Column)->class(['fi-ta-col-manager-items']);
+
+        return [
+            'state' => $livewire->tableColumns ?? [],
+            'hasToggleableColumns' => $this->hasToggleableColumns(),
+            'heading' => __('filament-tables::table.column_manager.heading'),
+            'headingTag' => $this->getHeadingTag($this->getHeading() ? 1 : 0),
+            'resetLabel' => __('filament-tables::table.column_manager.actions.reset.label'),
+            'resetClass' => (new FilamentComponentAttributeBag)->color(LinkComponent::class, 'danger')->class(['fi-link', 'fi-size-md'])->get('class'),
+            'isResetInFooter' => $this->getColumnManagerResetActionPosition() === ColumnManagerResetActionPosition::Footer,
+            'resetButtonClass' => (new FilamentComponentAttributeBag)->class(['fi-btn', 'fi-size-md'])->color(ButtonComponent::make(false), 'danger')->get('class'),
+            'triggerAction' => $this->getColumnManagerTriggerAction()->toFrontendArray(),
+            'applyAction' => $applyAction->isVisible() ? $applyAction->toFrontendArray() : null,
+            'grid' => Frontend::attributes($grid),
+            'widthClass' => match (true) {
+                $width instanceof Width => "fi-width-{$width->value}",
+                is_string($width) => $width,
+                default => 'fi-width-xs',
+            },
+            'maxHeight' => $this->getColumnManagerMaxHeight(),
         ];
     }
 

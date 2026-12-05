@@ -7,23 +7,23 @@ use Filament\Inertia\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\CheckboxColumn;
 use Filament\Tables\Columns\ColorColumn;
+use Filament\Tables\Columns\ColumnGroup;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
-use Filament\Tables\Columns\SelectColumn;
+use Filament\Tables\Columns\Summarizers\Range;
+use Filament\Tables\Columns\Summarizers\Sum;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\TextInputColumn;
-use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Columns\ViewColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Filament\Tests\Fixtures\Models\Post;
 
 /**
- * A table with column types the React front end renders (`TextColumn`, `IconColumn`) next to the ones it
- * does not render yet, whose cells show the "not available" placeholder.
+ * A table with the display column types (text, icon, image, colour), a column group, toggleable columns,
+ * summaries and a grouping, next to a view column, whose cells show the "not available" placeholder.
  */
 class ColumnsPage extends Page implements HasTable
 {
@@ -47,6 +47,11 @@ class ColumnsPage extends Page implements HasTable
     {
         return $table
             ->query(Post::query())
+            ->groups([
+                Group::make('title2')
+                    ->label('Kind')
+                    ->collapsible(),
+            ])
             ->columns([
                 TextColumn::make('title')
                     ->description(fn (Post $record): string => "Rated {$record->rating}")
@@ -56,24 +61,38 @@ class ColumnsPage extends Page implements HasTable
                 TextColumn::make('content')
                     ->words(2)
                     ->placeholder('No content')
+                    ->toggleable()
                     ->url(fn (Post $record): string => "https://example.com/posts/{$record->getKey()}", shouldOpenInNewTab: true),
-                TextColumn::make('rating')
-                    ->numeric()
-                    ->action($this->getFeatureAction()),
-                TextColumn::make('tags')
-                    ->badge(),
+                ColumnGroup::make('Details', [
+                    TextColumn::make('rating')
+                        ->numeric()
+                        ->action($this->getFeatureAction())
+                        ->summarize([
+                            Sum::make()->label('Total'),
+                            Range::make()->label('Range'),
+                        ]),
+                    TextColumn::make('tags')
+                        ->badge()
+                        ->toggleable(isToggledHiddenByDefault: true),
+                ]),
                 IconColumn::make('is_published')
                     ->boolean(),
-                ToggleColumn::make('is_published_toggle')
-                    ->state(fn (Post $record): bool => (bool) $record->is_published),
-                TextInputColumn::make('rating_input')
-                    ->state(fn (Post $record): ?int => $record->rating),
-                SelectColumn::make('string_backed_enum')
-                    ->options(['one' => 'One', 'two' => 'Two']),
-                CheckboxColumn::make('is_published_checkbox')
-                    ->state(fn (Post $record): bool => (bool) $record->is_published),
-                ImageColumn::make('image'),
-                ColorColumn::make('color'),
+                ImageColumn::make('images')
+                    ->state(fn (Post $record): array => [
+                        "https://example.com/{$record->getKey()}/one.png",
+                        "https://example.com/{$record->getKey()}/two.png",
+                        "https://example.com/{$record->getKey()}/three.png",
+                    ])
+                    ->circular()
+                    ->stacked()
+                    ->limit(2)
+                    ->limitedRemainingText(),
+                ImageColumn::make('image')
+                    ->defaultImageUrl('https://example.com/default.png'),
+                ColorColumn::make('color')
+                    ->state(fn (Post $record): string => ($record->rating > 5) ? '#ff0000' : 'red; background: url(x)')
+                    ->copyable()
+                    ->copyMessage('Copied the colour'),
                 ViewColumn::make('custom')
                     ->view('fixtures.custom-column'),
             ]);

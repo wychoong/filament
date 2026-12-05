@@ -10,6 +10,7 @@ use Filament\Forms\Components\Concerns\HasStep;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\RawJs;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\InputComponent\WrapperComponent\IconComponent;
@@ -213,6 +214,55 @@ class TextInputColumn extends Column implements Editable, HasEmbeddedView
     public function isSuffixInline(): bool
     {
         return (bool) $this->evaluate($this->isSuffixInline);
+    }
+
+    /**
+     * The cell as data, with the classes and affixes of `toEmbeddedHtml()`.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = $this->getState();
+        $mask = $this->getMask();
+
+        $alignment = $this->getAlignment() ?? Alignment::Start;
+
+        if (! $alignment instanceof Alignment) {
+            $alignment = filled($alignment) ? (Alignment::tryFrom($alignment) ?? $alignment) : null;
+        }
+
+        $prefixIcon = $this->getPrefixIcon();
+        $prefixLabel = $this->getPrefixLabel();
+        $suffixIcon = $this->getSuffixIcon();
+        $suffixLabel = $this->getSuffixLabel();
+
+        return [
+            ...$this->getEditableFrontendCellProps($state),
+            'attributes' => Frontend::attributes($this->getExtraAttributeBag()
+                ->class([
+                    'fi-ta-text-input',
+                    'fi-inline' => $this->isInline(),
+                ])),
+            'inputAttributes' => Frontend::attributes($this->getExtraInputAttributeBag()
+                ->class([
+                    'fi-input',
+                    ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+                ])),
+            'type' => filled($mask) ? 'text' : $this->getType(),
+            'mask' => ($mask instanceof RawJs) ? ['code' => (string) $mask] : $mask,
+            'inputMode' => $this->getInputMode(),
+            'step' => Frontend::value($this->getStep()),
+            'placeholder' => $this->getPlaceholder(),
+            'prefixIcon' => Frontend::icon($prefixIcon),
+            'prefixIconAttributes' => Frontend::attributes((new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getPrefixIconColor())),
+            'prefixLabel' => filled($prefixLabel) ? (string) $prefixLabel : null,
+            'isPrefixInline' => $this->isPrefixInline(),
+            'suffixIcon' => Frontend::icon($suffixIcon),
+            'suffixIconAttributes' => Frontend::attributes((new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getSuffixIconColor())),
+            'suffixLabel' => filled($suffixLabel) ? (string) $suffixLabel : null,
+            'isSuffixInline' => $this->isSuffixInline(),
+        ];
     }
 
     public function toEmbeddedHtml(): string

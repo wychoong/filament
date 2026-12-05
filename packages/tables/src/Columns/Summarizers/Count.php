@@ -3,6 +3,7 @@
 namespace Filament\Tables\Columns\Summarizers;
 
 use Filament\Support\Enums\IconSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\View\Components\Columns\Summarizers\CountComponent\IconComponent;
@@ -114,6 +115,40 @@ class Count extends Summarizer
     public function hasIcons(): bool
     {
         return $this->hasIcons;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function toFrontendArray(): array
+    {
+        if ((! $this->hasIcons()) || $this->hasView()) {
+            return parent::toFrontendArray();
+        }
+
+        $items = [];
+
+        foreach (($this->getState() ?: []) as $color => $icons) {
+            $color = json_decode($color);
+
+            foreach ($icons as $icon => $count) {
+                if (blank($icon = unserialize($icon))) {
+                    continue;
+                }
+
+                $items[] = [
+                    'count' => $count,
+                    'icon' => Frontend::icon($icon, size: IconSize::Large),
+                    'attributes' => Frontend::attributes((new FilamentComponentAttributeBag)->color(IconComponent::class, $color)),
+                ];
+            }
+        }
+
+        return [
+            'type' => 'icon-count',
+            ...$this->getFrontendBaseProps('fi-ta-icon-count-summary'),
+            'items' => $items,
+        ];
     }
 
     public function toEmbeddedHtml(): string

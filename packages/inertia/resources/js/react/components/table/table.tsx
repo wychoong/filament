@@ -1,6 +1,7 @@
 import { Link, router, usePage as useInertiaPage } from '@inertiajs/react'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import {
+    Fragment,
     useEffect,
     useMemo,
     useRef,
@@ -31,6 +32,20 @@ import { Schema } from '../schema.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import type { CellNode, ColumnComponentProps, ColumnNode } from './columns.tsx'
 import { StatChart, Widget } from '../widgets/widgets.tsx'
+import { TableContext, type TableContextValue } from './table-context.tsx'
+import {
+    ColumnGroupsRow,
+    ColumnManager,
+    GroupHeaderRow,
+    GroupingSettings,
+    SummaryRow,
+    useCollapsedGroups,
+    type ColumnGroupCell,
+    type ColumnManagerNode,
+    type GroupHeaderNode,
+    type GroupingNode,
+    type SummaryRowNode,
+} from './table-structure.tsx'
 
 /** The props a table visit asks for, as an Inertia partial reload. */
 export const TABLE_PROPS = ['table', 'filament', 'errors']
@@ -44,6 +59,10 @@ type RecordNode = {
     checkboxLabel: string
     cells: CellNode[]
     actions: ComponentNode[]
+    groupKey?: string | null
+    groupTitle?: string | null
+    groupHeader?: GroupHeaderNode | null
+    groupSummaryBefore?: SummaryRowNode | null
 }
 
 type PaginationNode = {
@@ -71,6 +90,8 @@ type PaginationNode = {
 
 export type TableNode = {
     type: 'table'
+    /** The relation manager or widget the table belongs to, named in cell requests (`{relationManager: key}`). */
+    host?: Record<string, string>
     heading: Text
     description: Text
     accessibleLabel: string
@@ -80,9 +101,14 @@ export type TableNode = {
         filters: string | null
         perPage: string | null
         page: string
+        group?: string | null
     }
     columns: ColumnNode[]
+    columnGroups?: ColumnGroupCell[] | null
     records: RecordNode[]
+    summaryRows?: SummaryRowNode[]
+    grouping?: GroupingNode | null
+    columnManager?: ColumnManagerNode | null
     hasRecordActions: boolean
     recordActionsAlignment: string | null
     recordActionsColumnLabel: Text
@@ -314,10 +340,20 @@ export function Table({
         )
 
     const isSelectionEnabled = table.selection.isEnabled
+    const grouping = table.grouping ?? null
+    const columnManager = table.columnManager ?? null
     const hasHeaderToolbar =
         (isSelectionEnabled && table.bulkActions.length > 0) ||
         table.search.isSearchable ||
-        table.filters !== null
+        table.filters !== null ||
+        Boolean(grouping?.isSettingsVisible) ||
+        columnManager !== null
+    const collapsedGroups = useCollapsedGroups(
+        grouping,
+        table.records.map((record) => record.groupTitle ?? null),
+    )
+    const rowColumnsCount =
+        table.columns.length + (table.hasRecordActions ? 1 : 0)
     const headerActions = table.headerActions ?? []
     const hasHeading =
         isFilled(table.heading) ||
@@ -325,312 +361,450 @@ export function Table({
         headerActions.length > 0
     const hasRecords = table.records.length > 0
 
+    const tableContext: TableContextValue = {
+        host: table.host ?? {},
+        reload: (onFinish) => {
+            if (isEmbedded) {
+                reloadPage(window.location.href, onFinish)
+
+                return
+            }
+
+            router.reload({ only: TABLE_PROPS, onFinish })
+        },
+    }
+
     return (
-        <div className="fi-ta">
-            <div
-                className={classNames('fi-ta-ctn', {
-                    'fi-ta-ctn-with-header': hasHeading || hasHeaderToolbar,
-                    'fi-ta-ctn-with-footer': table.pagination !== null,
-                })}
-            >
-                <div className="fi-ta-main">
-                    {hasHeading && (
-                        <div className="fi-ta-header">
-                            <div>
-                                {isFilled(table.heading) && (
-                                    <h3
-                                        className="fi-ta-header-heading"
-                                        {...textProps(table.heading)}
-                                    />
-                                )}
-                                {isFilled(table.description) && (
-                                    <p
-                                        className="fi-ta-header-description"
-                                        {...textProps(table.description)}
-                                    />
-                                )}
-                            </div>
-
-                            {headerActions.length > 0 && (
-                                <div className="fi-ta-actions fi-align-start fi-wrapped">
-                                    {headerActions.map((action, index) => (
-                                        <Action
-                                            key={action.key ?? index}
-                                            node={action}
+        <TableContext.Provider value={tableContext}>
+            <div className="fi-ta">
+                <div
+                    className={classNames('fi-ta-ctn', {
+                        'fi-ta-ctn-with-header': hasHeading || hasHeaderToolbar,
+                        'fi-ta-ctn-with-footer': table.pagination !== null,
+                    })}
+                >
+                    <div className="fi-ta-main">
+                        {hasHeading && (
+                            <div className="fi-ta-header">
+                                <div>
+                                    {isFilled(table.heading) && (
+                                        <h3
+                                            className="fi-ta-header-heading"
+                                            {...textProps(table.heading)}
                                         />
-                                    ))}
+                                    )}
+                                    {isFilled(table.description) && (
+                                        <p
+                                            className="fi-ta-header-description"
+                                            {...textProps(table.description)}
+                                        />
+                                    )}
                                 </div>
-                            )}
-                        </div>
-                    )}
 
-                    {hasHeaderToolbar && (
-                        <div className="fi-ta-header-ctn">
-                            <div className="fi-ta-header-toolbar">
-                                <div className="fi-ta-actions fi-align-start fi-wrapped">
-                                    {selected.length > 0 &&
-                                        table.bulkActions.map((action) => (
+                                {headerActions.length > 0 && (
+                                    <div className="fi-ta-actions fi-align-start fi-wrapped">
+                                        {headerActions.map((action, index) => (
                                             <Action
-                                                key={action.key ?? action.type}
+                                                key={action.key ?? index}
                                                 node={action}
                                             />
                                         ))}
-                                </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
-                                <div>
-                                    {table.search.isSearchable && (
-                                        <SearchField
-                                            search={table.search}
-                                            onSearch={(value) =>
-                                                visit({
-                                                    [table.queryString.search ??
-                                                    'search']: value || null,
-                                                })
-                                            }
-                                        />
-                                    )}
+                        {hasHeaderToolbar && (
+                            <div className="fi-ta-header-ctn">
+                                <div className="fi-ta-header-toolbar">
+                                    <div className="fi-ta-actions fi-align-start fi-wrapped">
+                                        {selected.length > 0 &&
+                                            table.bulkActions.map((action) => (
+                                                <Action
+                                                    key={
+                                                        action.key ??
+                                                        action.type
+                                                    }
+                                                    node={action}
+                                                />
+                                            ))}
 
-                                    {table.filters && (
-                                        <FiltersScope
-                                            filters={table.filters}
-                                            isScoped={isEmbedded}
-                                        >
-                                            <FiltersDropdown
-                                                filters={table.filters}
-                                                onApply={(state) =>
+                                        {grouping?.isSettingsVisible && (
+                                            <GroupingSettings
+                                                grouping={grouping}
+                                                onChange={(value) =>
                                                     visit({
                                                         [table.queryString
-                                                            .filters ??
-                                                        'filters']: state,
+                                                            .group ?? 'group']:
+                                                            value,
                                                     })
                                                 }
                                             />
-                                        </FiltersScope>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    )}
+                                        )}
+                                    </div>
 
-                    {selected.length > 0 && (
-                        <div
-                            role="status"
-                            aria-live="polite"
-                            aria-atomic="true"
-                            className="fi-ta-selection-indicator"
-                        >
-                            <div>
-                                <span>
-                                    {pluralize(
-                                        table.selection.selectedCountLabel,
-                                        selected.length,
-                                        {
-                                            count: new Intl.NumberFormat(
-                                                table.selection.locale,
-                                            ).format(selected.length),
-                                        },
-                                    )}
-                                </span>
-                            </div>
-                            <div>
-                                <div className="fi-ta-selection-indicator-actions-ctn">
-                                    <button
-                                        type="button"
-                                        className={
-                                            table.selection.deselectAllClass
-                                        }
-                                        onClick={() =>
-                                            setSelectedTableRecords([])
-                                        }
-                                    >
-                                        <span className="fi-link-label">
-                                            {table.selection.deselectAllLabel}
-                                        </span>
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    )}
-
-                    <div className="fi-ta-content-ctn fi-fixed-positioning-context">
-                        {hasRecords ? (
-                            <table
-                                aria-label={table.accessibleLabel}
-                                className="fi-ta-table"
-                            >
-                                <thead>
-                                    <tr>
-                                        {isSelectionEnabled && (
-                                            <th
-                                                scope="col"
-                                                className="fi-ta-cell fi-ta-selection-cell"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    autoComplete="off"
-                                                    aria-label={
-                                                        table.selection
-                                                            .pageCheckboxLabel
-                                                    }
-                                                    className="fi-ta-page-checkbox fi-checkbox-input"
-                                                    checked={isPageSelected}
-                                                    onChange={togglePage}
-                                                />
-                                            </th>
+                                    <div>
+                                        {table.search.isSearchable && (
+                                            <SearchField
+                                                search={table.search}
+                                                onSearch={(value) =>
+                                                    visit({
+                                                        [table.queryString
+                                                            .search ??
+                                                        'search']:
+                                                            value || null,
+                                                    })
+                                                }
+                                            />
                                         )}
 
-                                        {table.columns.map((column) => (
-                                            <ColumnHeader
-                                                key={column.name}
-                                                column={column}
-                                                icons={table.iconKeys}
-                                                onSort={(sort) =>
-                                                    visit({
-                                                        [table.queryString
-                                                            .sort ?? 'sort']:
-                                                            sort,
-                                                    })
+                                        {table.filters && (
+                                            <FiltersScope
+                                                filters={table.filters}
+                                                isScoped={isEmbedded}
+                                            >
+                                                <FiltersDropdown
+                                                    filters={table.filters}
+                                                    onApply={(state) =>
+                                                        visit({
+                                                            [table.queryString
+                                                                .filters ??
+                                                            'filters']: state,
+                                                        })
+                                                    }
+                                                />
+                                            </FiltersScope>
+                                        )}
+
+                                        {columnManager && (
+                                            <ColumnManager
+                                                manager={columnManager}
+                                                host={table.host ?? {}}
+                                                onApplied={() =>
+                                                    tableContext.reload(
+                                                        () => {},
+                                                    )
                                                 }
                                             />
-                                        ))}
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
-                                        {table.hasRecordActions &&
-                                            (isFilled(
-                                                table.recordActionsColumnLabel,
-                                            ) ? (
+                        {selected.length > 0 && (
+                            <div
+                                role="status"
+                                aria-live="polite"
+                                aria-atomic="true"
+                                className="fi-ta-selection-indicator"
+                            >
+                                <div>
+                                    <span>
+                                        {pluralize(
+                                            table.selection.selectedCountLabel,
+                                            selected.length,
+                                            {
+                                                count: new Intl.NumberFormat(
+                                                    table.selection.locale,
+                                                ).format(selected.length),
+                                            },
+                                        )}
+                                    </span>
+                                </div>
+                                <div>
+                                    <div className="fi-ta-selection-indicator-actions-ctn">
+                                        <button
+                                            type="button"
+                                            className={
+                                                table.selection.deselectAllClass
+                                            }
+                                            onClick={() =>
+                                                setSelectedTableRecords([])
+                                            }
+                                        >
+                                            <span className="fi-link-label">
+                                                {
+                                                    table.selection
+                                                        .deselectAllLabel
+                                                }
+                                            </span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        <div className="fi-ta-content-ctn fi-fixed-positioning-context">
+                            {hasRecords ? (
+                                <table
+                                    aria-label={table.accessibleLabel}
+                                    className="fi-ta-table"
+                                >
+                                    <thead>
+                                        {table.columnGroups && (
+                                            <ColumnGroupsRow
+                                                cells={table.columnGroups}
+                                                hasSelection={
+                                                    isSelectionEnabled
+                                                }
+                                                hasRecordActions={
+                                                    table.hasRecordActions
+                                                }
+                                            />
+                                        )}
+                                        <tr>
+                                            {isSelectionEnabled && (
                                                 <th
                                                     scope="col"
-                                                    className="fi-ta-header-cell"
-                                                    {...textProps(
-                                                        table.recordActionsColumnLabel,
-                                                    )}
-                                                />
-                                            ) : (
-                                                <th
-                                                    scope="col"
-                                                    aria-label={
-                                                        table.recordActionsColumnAccessibleLabel
+                                                    className="fi-ta-cell fi-ta-selection-cell"
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        autoComplete="off"
+                                                        aria-label={
+                                                            table.selection
+                                                                .pageCheckboxLabel
+                                                        }
+                                                        className="fi-ta-page-checkbox fi-checkbox-input"
+                                                        checked={isPageSelected}
+                                                        onChange={togglePage}
+                                                    />
+                                                </th>
+                                            )}
+
+                                            {table.columns.map((column) => (
+                                                <ColumnHeader
+                                                    key={column.name}
+                                                    column={column}
+                                                    icons={table.iconKeys}
+                                                    onSort={(sort) =>
+                                                        visit({
+                                                            [table.queryString
+                                                                .sort ??
+                                                            'sort']: sort,
+                                                        })
                                                     }
-                                                    className="fi-ta-actions-header-cell fi-ta-empty-header-cell"
                                                 />
                                             ))}
-                                    </tr>
-                                </thead>
 
-                                <tbody className="fi-ta-records">
-                                    {table.records.map((record) => (
-                                        <tr
-                                            key={record.key}
-                                            className={classNames(
-                                                record.class,
-                                                {
-                                                    'fi-selected':
-                                                        selected.includes(
-                                                            record.key,
-                                                        ),
-                                                },
-                                            )}
-                                        >
-                                            {isSelectionEnabled && (
-                                                <td className="fi-ta-cell fi-ta-selection-cell">
-                                                    {record.isSelectable && (
-                                                        <input
-                                                            type="checkbox"
-                                                            autoComplete="off"
-                                                            aria-label={
-                                                                record.checkboxLabel
-                                                            }
-                                                            value={record.key}
-                                                            className="fi-ta-record-checkbox fi-checkbox-input"
-                                                            checked={selected.includes(
-                                                                record.key,
-                                                            )}
-                                                            onChange={() =>
-                                                                toggleRecord(
-                                                                    record.key,
-                                                                )
-                                                            }
-                                                        />
-                                                    )}
-                                                </td>
-                                            )}
+                                            {table.hasRecordActions &&
+                                                (isFilled(
+                                                    table.recordActionsColumnLabel,
+                                                ) ? (
+                                                    <th
+                                                        scope="col"
+                                                        className="fi-ta-header-cell"
+                                                        {...textProps(
+                                                            table.recordActionsColumnLabel,
+                                                        )}
+                                                    />
+                                                ) : (
+                                                    <th
+                                                        scope="col"
+                                                        aria-label={
+                                                            table.recordActionsColumnAccessibleLabel
+                                                        }
+                                                        className="fi-ta-actions-header-cell fi-ta-empty-header-cell"
+                                                    />
+                                                ))}
+                                        </tr>
+                                    </thead>
 
-                                            {record.cells.map((cell, index) => (
-                                                <td
-                                                    key={cell.name}
-                                                    className={
-                                                        cell.class ?? undefined
-                                                    }
-                                                    style={parseStyle(
-                                                        cell.style,
-                                                    )}
-                                                >
-                                                    <Cell
-                                                        cell={cell}
-                                                        column={
-                                                            table.columns[index]
+                                    <tbody className="fi-ta-records">
+                                        {table.records.map((record) => (
+                                            <Fragment key={record.key}>
+                                                {record.groupSummaryBefore && (
+                                                    <SummaryRow
+                                                        row={
+                                                            record.groupSummaryBefore
+                                                        }
+                                                        hasSelection={
+                                                            isSelectionEnabled
+                                                        }
+                                                        hasRecordActions={
+                                                            table.hasRecordActions
                                                         }
                                                     />
-                                                </td>
-                                            ))}
-
-                                            {table.hasRecordActions && (
-                                                <td className="fi-ta-cell">
-                                                    <div
+                                                )}
+                                                {record.groupHeader && (
+                                                    <GroupHeaderRow
+                                                        header={
+                                                            record.groupHeader
+                                                        }
+                                                        colSpan={
+                                                            rowColumnsCount
+                                                        }
+                                                        hasSelection={
+                                                            isSelectionEnabled
+                                                        }
+                                                        collapseIcon={
+                                                            grouping?.collapseIcon ??
+                                                            null
+                                                        }
+                                                        isCollapsed={collapsedGroups.isCollapsed(
+                                                            record.groupTitle ??
+                                                                null,
+                                                        )}
+                                                        onToggle={() =>
+                                                            collapsedGroups.toggle(
+                                                                record.groupTitle ??
+                                                                    null,
+                                                            )
+                                                        }
+                                                    />
+                                                )}
+                                                {!grouping?.isGroupsOnly && (
+                                                    <tr
                                                         className={classNames(
-                                                            'fi-ta-actions',
-                                                            table.recordActionsAlignment,
+                                                            record.class,
+                                                            {
+                                                                'fi-selected':
+                                                                    selected.includes(
+                                                                        record.key,
+                                                                    ),
+                                                                'fi-collapsed':
+                                                                    Boolean(
+                                                                        grouping?.isCollapsible,
+                                                                    ) &&
+                                                                    collapsedGroups.isCollapsed(
+                                                                        record.groupTitle ??
+                                                                            null,
+                                                                    ),
+                                                            },
                                                         )}
                                                     >
-                                                        {record.actions.map(
-                                                            (action) => (
-                                                                <Action
+                                                        {isSelectionEnabled && (
+                                                            <td className="fi-ta-cell fi-ta-selection-cell">
+                                                                {record.isSelectable && (
+                                                                    <input
+                                                                        type="checkbox"
+                                                                        autoComplete="off"
+                                                                        aria-label={
+                                                                            record.checkboxLabel
+                                                                        }
+                                                                        value={
+                                                                            record.key
+                                                                        }
+                                                                        className="fi-ta-record-checkbox fi-checkbox-input"
+                                                                        checked={selected.includes(
+                                                                            record.key,
+                                                                        )}
+                                                                        onChange={() =>
+                                                                            toggleRecord(
+                                                                                record.key,
+                                                                            )
+                                                                        }
+                                                                    />
+                                                                )}
+                                                            </td>
+                                                        )}
+
+                                                        {record.cells.map(
+                                                            (cell, index) => (
+                                                                <td
                                                                     key={
-                                                                        action.key ??
-                                                                        action.type
+                                                                        cell.name
                                                                     }
-                                                                    node={
-                                                                        action
+                                                                    className={
+                                                                        cell.class ??
+                                                                        undefined
                                                                     }
-                                                                />
+                                                                    style={parseStyle(
+                                                                        cell.style,
+                                                                    )}
+                                                                >
+                                                                    <Cell
+                                                                        cell={
+                                                                            cell
+                                                                        }
+                                                                        column={
+                                                                            table
+                                                                                .columns[
+                                                                                index
+                                                                            ]
+                                                                        }
+                                                                    />
+                                                                </td>
                                                             ),
                                                         )}
-                                                    </div>
-                                                </td>
-                                            )}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        ) : (
-                            <EmptyState emptyState={table.emptyState} />
+
+                                                        {table.hasRecordActions && (
+                                                            <td className="fi-ta-cell">
+                                                                <div
+                                                                    className={classNames(
+                                                                        'fi-ta-actions',
+                                                                        table.recordActionsAlignment,
+                                                                    )}
+                                                                >
+                                                                    {record.actions.map(
+                                                                        (
+                                                                            action,
+                                                                        ) => (
+                                                                            <Action
+                                                                                key={
+                                                                                    action.key ??
+                                                                                    action.type
+                                                                                }
+                                                                                node={
+                                                                                    action
+                                                                                }
+                                                                            />
+                                                                        ),
+                                                                    )}
+                                                                </div>
+                                                            </td>
+                                                        )}
+                                                    </tr>
+                                                )}
+                                            </Fragment>
+                                        ))}
+                                        {(table.summaryRows ?? []).map(
+                                            (row, index) => (
+                                                <SummaryRow
+                                                    key={`summary-${index}`}
+                                                    row={row}
+                                                    hasSelection={
+                                                        isSelectionEnabled
+                                                    }
+                                                    hasRecordActions={
+                                                        table.hasRecordActions
+                                                    }
+                                                />
+                                            ),
+                                        )}
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <EmptyState emptyState={table.emptyState} />
+                            )}
+                        </div>
+
+                        {table.pagination && (
+                            <Pagination
+                                pagination={table.pagination}
+                                icons={table.iconKeys}
+                                onPage={(page) =>
+                                    visit(
+                                        {
+                                            [table.queryString.page]:
+                                                page > 1 ? page : null,
+                                        },
+                                        false,
+                                    )
+                                }
+                                onPerPage={(perPage) =>
+                                    visit({
+                                        [table.queryString.perPage ??
+                                        'perPage']: perPage,
+                                    })
+                                }
+                            />
                         )}
                     </div>
-
-                    {table.pagination && (
-                        <Pagination
-                            pagination={table.pagination}
-                            icons={table.iconKeys}
-                            onPage={(page) =>
-                                visit(
-                                    {
-                                        [table.queryString.page]:
-                                            page > 1 ? page : null,
-                                    },
-                                    false,
-                                )
-                            }
-                            onPerPage={(perPage) =>
-                                visit({
-                                    [table.queryString.perPage ?? 'perPage']:
-                                        perPage,
-                                })
-                            }
-                        />
-                    )}
                 </div>
             </div>
-        </div>
+        </TableContext.Provider>
     )
 }
 

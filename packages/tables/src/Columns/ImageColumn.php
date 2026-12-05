@@ -7,6 +7,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\CanWrap;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\TextSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Support\Htmlable;
@@ -470,6 +471,126 @@ class ImageColumn extends Column implements HasEmbeddedView
             $this->shouldCheckFileExistence,
             $this->getStateEvaluationParameters($state, $relatedRecord, hasState: func_num_args() > 0),
         );
+    }
+
+    /**
+     * The cell as data, built with the same steps and attribute helpers as `toEmbeddedHtml()`, so the React
+     * component renders the same markup.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = $this->getState();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $alignment = $this->getAlignment();
+
+        $attributes = $this->getExtraAttributeBag()
+            ->class([
+                'fi-ta-image',
+                'fi-inline' => $this->isInline(),
+                ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+            ]);
+
+        $defaultImageUrl = null;
+
+        if (blank($state)) {
+            $defaultImageUrl = $this->getDefaultImageUrl($state, $this->getRelatedRecord());
+
+            if (filled($defaultImageUrl)) {
+                $state = [null];
+            }
+        }
+
+        if (blank($state)) {
+            return [
+                'isEmpty' => true,
+                'attributes' => Frontend::attributes($attributes),
+                'placeholder' => Frontend::text($this->getPlaceholder()),
+                'emptyTooltip' => Frontend::text($this->getEmptyTooltip()),
+            ];
+        }
+
+        $state = Arr::wrap($state);
+        $relatedRecords = $this->getRelatedRecordsForState($state);
+        $stateCount = count($state);
+
+        $limit = $this->getLimit() ?? $stateCount;
+
+        $stateOverLimitCount = ($limit && ($stateCount > $limit))
+            ? ($stateCount - $limit)
+            : 0;
+
+        if ($stateOverLimitCount) {
+            $state = array_slice($state, 0, $limit);
+            $relatedRecords = array_slice($relatedRecords, 0, $limit);
+        }
+
+        $isCircular = $this->isCircular();
+        $isSquare = $this->isSquare();
+        $isStacked = $this->isStacked();
+        $hasLimitedRemainingText = $stateOverLimitCount && $this->hasLimitedRemainingText();
+        $limitedRemainingTextSize = $this->getLimitedRemainingTextSize();
+        $height = $this->getImageHeight() ?? ($isStacked ? '2rem' : '2.5rem');
+        $width = $this->getImageWidth() ?? (($isCircular || $isSquare) ? $height : null);
+
+        $attributes = $attributes
+            ->class([
+                'fi-circular' => $isCircular,
+                'fi-wrapped' => $this->canWrap(),
+                'fi-stacked' => $isStacked,
+                ($isStacked && is_int($ring = $this->getRing())) ? "fi-ta-image-ring fi-ta-image-ring-{$ring}" : '',
+                ($isStacked && ($overlap = ($this->getOverlap() ?? 2))) ? "fi-ta-image-overlap-{$overlap}" : '',
+            ]);
+
+        $shouldOpenUrlInNewTab = $this->shouldOpenUrlInNewTab();
+        $items = [];
+
+        foreach (array_values($state) as $stateItemIndex => $stateItem) {
+            $relatedRecord = $relatedRecords[$stateItemIndex] ?? null;
+            $stateItemDefaultImageUrl = $defaultImageUrl ?? $this->getDefaultImageUrl($stateItem, $relatedRecord);
+            $url = $this->getUrl($stateItem, $relatedRecord);
+
+            $imgAttributes = $this->getExtraImgAttributeBag($stateItem, $relatedRecord)
+                ->style([
+                    ('height: ' . e($height)) => $height,
+                    ('width: ' . e($width)) => $width,
+                ]);
+
+            $items[] = [
+                'src' => filled($stateItem) ? ($this->getImageUrl($stateItem, $relatedRecord) ?? $stateItemDefaultImageUrl) : $stateItemDefaultImageUrl,
+                'alt' => (string) ($this->getAlt($stateItem, $relatedRecord) ?? ''),
+                'attributes' => Frontend::attributes($imgAttributes),
+                'tooltip' => Frontend::text($this->getTooltip($stateItem, $relatedRecord)),
+                'url' => $url,
+                'shouldOpenUrlInNewTab' => filled($url) && $shouldOpenUrlInNewTab,
+            ];
+        }
+
+        $remainingTextAttributes = (new FilamentComponentAttributeBag)
+            ->class([
+                'fi-ta-image-limited-remaining-text',
+                (($limitedRemainingTextSize instanceof TextSize) ? "fi-size-{$limitedRemainingTextSize->value}" : $limitedRemainingTextSize) => $limitedRemainingTextSize,
+            ])
+            ->style([
+                ('height: ' . e($height)) => $height,
+                ('width: ' . e($width)) => $width,
+            ]);
+
+        return [
+            'isEmpty' => false,
+            'attributes' => Frontend::attributes($attributes),
+            'items' => $items,
+            'remaining' => $hasLimitedRemainingText ? [
+                'text' => "+{$stateOverLimitCount}",
+                'attributes' => Frontend::attributes($remainingTextAttributes),
+                'tooltip' => Frontend::text($this->getLimitedRemainingTextTooltip()),
+            ] : null,
+        ];
     }
 
     public function toEmbeddedHtml(): string

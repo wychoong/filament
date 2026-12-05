@@ -8,6 +8,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\ToggleComponent;
 use Filament\Tables\Columns\Contracts\Editable;
@@ -36,6 +37,36 @@ class ToggleColumn extends Column implements Editable, HasEmbeddedView
         $this->disabledClick();
 
         $this->rules(['boolean']);
+    }
+
+    /**
+     * The cell as data: the switch's on and off classes and icons, as `toEmbeddedHtml()` binds them.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = (bool) $this->getState();
+
+        return [
+            ...$this->getEditableFrontendCellProps($state),
+            'attributes' => Frontend::attributes($this->getExtraAttributeBag()
+                ->class([
+                    'fi-ta-toggle',
+                    ((($alignment = $this->getAlignment()) instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : '')),
+                    'fi-inline' => $this->isInline(),
+                ])),
+            'onClass' => Arr::toCssClasses([
+                'fi-toggle-on',
+                ...get_component_color_classes(ToggleComponent::class, $this->getOnColor() ?? 'primary'),
+            ]),
+            'offClass' => Arr::toCssClasses([
+                'fi-toggle-off',
+                ...get_component_color_classes(ToggleComponent::class, $this->getOffColor() ?? 'gray'),
+            ]),
+            'onIcon' => Frontend::icon($this->getOnIcon(), size: IconSize::ExtraSmall),
+            'offIcon' => Frontend::icon($this->getOffIcon(), size: IconSize::ExtraSmall),
+        ];
     }
 
     public function toEmbeddedHtml(): string

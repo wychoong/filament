@@ -68,7 +68,7 @@ export type ColumnComponentProps = FilamentComponentProps & {
     isInteractive: boolean
 }
 
-type CopyableData = {
+export type CopyableData = {
     state: string
     message: string
     duration: number
@@ -96,7 +96,7 @@ type TextItem = {
     isOverListLimit?: boolean
 }
 
-type EmptyCellProps = {
+export type EmptyCellProps = {
     isEmpty: true
     attributes: HtmlAttributes
     placeholder: Text
@@ -139,7 +139,7 @@ type IconCellProps =
           items: IconItem[]
       }
 
-function attributeProps(attributes: HtmlAttributes | null | undefined) {
+export function attributeProps(attributes: HtmlAttributes | null | undefined) {
     return {
         className: attributes?.class ?? undefined,
         style: parseStyle(attributes?.style),
@@ -149,7 +149,7 @@ function attributeProps(attributes: HtmlAttributes | null | undefined) {
 /**
  * A link inside a cell. A URL of the same panel is visited through Inertia, as cell links are.
  */
-function ItemLink({
+export function ItemLink({
     url,
     shouldOpenUrlInNewTab,
     content,
@@ -180,7 +180,7 @@ type ContentProps = {
 /**
  * The empty state of a column's cell: its placeholder, with the column's empty tooltip.
  */
-function EmptyCell({ props }: { props: EmptyCellProps }) {
+export function EmptyCell({ props }: { props: EmptyCellProps }) {
     return (
         <Tooltip
             content={props.emptyTooltip}
@@ -272,21 +272,18 @@ function textItemContentProps(item: TextItem): ContentProps {
  * the message's duration. On its own (not inside the cell's link or button, and without links inside),
  * it is a button for the keyboard, labelled with the copy label, and announces the message.
  */
-function TextItemContentWrapper({
-    item,
-    isInteractive,
-    render,
-}: {
-    item: TextItem
-    isInteractive: boolean
-    /** The item's element; the content goes in it, or in the `<span>` inside it when there is one. */
-    render: ReactElement
-}) {
+/**
+ * The copy behaviour of `filamentCopyable`: a press copies the state and shows the copy message as a tooltip
+ * for the message's duration. Inside a link or button the message is shown as soon as the copy starts; on its
+ * own (`isStandalone`), after it, or the failure message if the copy fails, and Enter and Space press it.
+ */
+export function useCopyable(
+    copyable: CopyableData | null | undefined,
+    isStandalone: boolean,
+) {
     const [feedback, setFeedback] = useState<string | null>(null)
-    const [isTooltipOpen, setIsTooltipOpen] = useState(false)
     const feedbackTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
     const isCopying = useRef(false)
-    const copyable = item.copyable
 
     useEffect(
         () => () => {
@@ -296,16 +293,6 @@ function TextItemContentWrapper({
         },
         [],
     )
-
-    const content = textItemContentProps(item)
-
-    if (!item.content) {
-        return cloneElement(render, content)
-    }
-
-    const hasLinks =
-        Boolean(item.url) || Boolean(item.parts?.some((part) => part.url))
-    const isStandalone = Boolean(copyable) && !isInteractive && !hasLinks
 
     const showFeedback = (message: string) => {
         if (feedbackTimeout.current) {
@@ -320,8 +307,6 @@ function TextItemContentWrapper({
         )
     }
 
-    // As `filamentCopyable`: inside a link or button, the message is shown as soon as the copy starts;
-    // on its own, after it, or the failure message if the copy fails.
     const copy = async (event: MouseEvent<HTMLElement>) => {
         if (!copyable) {
             return
@@ -382,15 +367,54 @@ function TextItemContentWrapper({
         }
     }
 
+    return {
+        feedback,
+        triggerProps: copyable
+            ? {
+                  role: isStandalone ? 'button' : undefined,
+                  tabIndex: isStandalone ? 0 : undefined,
+                  'aria-label': isStandalone ? copyable.label : undefined,
+                  onClick: copy,
+                  onKeyDown,
+                  onKeyUp,
+              }
+            : {},
+    }
+}
+
+/**
+ * The `<span>` around an item's content when it is a badge, copyable or has a tooltip, with the copy
+ * behaviour of `filamentCopyable` (`useCopyable()`). On its own (not inside the cell's link or button, and
+ * without links inside), it is a button for the keyboard, labelled with the copy label, and announces the
+ * message.
+ */
+function TextItemContentWrapper({
+    item,
+    isInteractive,
+    render,
+}: {
+    item: TextItem
+    isInteractive: boolean
+    /** The item's element; the content goes in it, or in the `<span>` inside it when there is one. */
+    render: ReactElement
+}) {
+    const [isTooltipOpen, setIsTooltipOpen] = useState(false)
+    const copyable = item.copyable
+    const hasLinks =
+        Boolean(item.url) || Boolean(item.parts?.some((part) => part.url))
+    const isStandalone = Boolean(copyable) && !isInteractive && !hasLinks
+    const { feedback, triggerProps } = useCopyable(copyable, isStandalone)
+
+    const content = textItemContentProps(item)
+
+    if (!item.content) {
+        return cloneElement(render, content)
+    }
+
     const trigger = (
         <span
             {...attributeProps(item.content)}
-            role={isStandalone ? 'button' : undefined}
-            tabIndex={isStandalone ? 0 : undefined}
-            aria-label={isStandalone ? copyable?.label : undefined}
-            onClick={copyable ? copy : undefined}
-            onKeyDown={copyable ? onKeyDown : undefined}
-            onKeyUp={copyable ? onKeyUp : undefined}
+            {...triggerProps}
             dangerouslySetInnerHTML={content.dangerouslySetInnerHTML}
         />
     )
@@ -600,8 +624,158 @@ export function IconColumn({ node }: ColumnComponentProps) {
     )
 }
 
+type ImageCellProps =
+    | EmptyCellProps
+    | {
+          isEmpty: false
+          attributes: HtmlAttributes
+          items: Array<{
+              src: string | null
+              alt: string
+              attributes: HtmlAttributes
+              tooltip: Text
+              url: string | null
+              shouldOpenUrlInNewTab: boolean
+          }>
+          remaining: {
+              text: string
+              attributes: HtmlAttributes
+              tooltip: Text
+          } | null
+      }
+
+/**
+ * Renders an `ImageColumn` cell with the same markup as `ImageColumn::toEmbeddedHtml()`: each image (sized,
+ * circular, square or stacked by the classes and styles the server computed), linked when it has a URL, and
+ * the "+n" remaining text when the list is limited.
+ */
+export function ImageColumn({ node }: ColumnComponentProps) {
+    const props = node.props as ImageCellProps
+
+    if (props.isEmpty) {
+        return <EmptyCell props={props} />
+    }
+
+    return (
+        <div {...attributeProps(props.attributes)}>
+            {props.items.map((item, index) => {
+                const image = (
+                    <Tooltip
+                        content={item.tooltip}
+                        render={
+                            <img
+                                src={item.src ?? undefined}
+                                alt={item.alt}
+                                {...attributeProps(item.attributes)}
+                            />
+                        }
+                    />
+                )
+
+                return item.url ? (
+                    <ItemLink
+                        key={index}
+                        url={item.url}
+                        shouldOpenUrlInNewTab={item.shouldOpenUrlInNewTab}
+                        content={{ children: image }}
+                    />
+                ) : (
+                    <Fragment key={index}>{image}</Fragment>
+                )
+            })}
+
+            {props.remaining && (
+                <Tooltip
+                    content={props.remaining.tooltip}
+                    render={
+                        <div {...attributeProps(props.remaining.attributes)} />
+                    }
+                >
+                    {props.remaining.text}
+                </Tooltip>
+            )}
+        </div>
+    )
+}
+
+type ColorItem = {
+    attributes: HtmlAttributes
+    color: string | null
+    tooltip: Text
+    copyable: CopyableData | null
+}
+
+type ColorCellProps =
+    | EmptyCellProps
+    | {
+          isEmpty: false
+          attributes: HtmlAttributes
+          items: ColorItem[]
+      }
+
+/**
+ * A colour swatch, named as an image for assistive technology unless it is copyable, where the copy
+ * behaviour gives it button semantics on its own (`filamentCopyable`).
+ */
+function ColorSwatch({
+    item,
+    isInteractive,
+}: {
+    item: ColorItem
+    isInteractive: boolean
+}) {
+    const isStandalone = Boolean(item.copyable) && !isInteractive
+    const { feedback, triggerProps } = useCopyable(item.copyable, isStandalone)
+    const [isTooltipOpen, setIsTooltipOpen] = useState(false)
+    const isNamed = !item.copyable && Boolean(item.color)
+
+    return (
+        <Tooltip
+            content={feedback ?? item.tooltip}
+            isAlwaysMounted={Boolean(item.copyable)}
+            open={feedback !== null || isTooltipOpen}
+            onOpenChange={(open) =>
+                setIsTooltipOpen(open && isFilled(item.tooltip))
+            }
+            render={
+                <div
+                    {...attributeProps(item.attributes)}
+                    role={isNamed ? 'img' : undefined}
+                    aria-label={isNamed ? (item.color ?? undefined) : undefined}
+                    {...triggerProps}
+                />
+            }
+        />
+    )
+}
+
+/**
+ * Renders a `ColorColumn` cell with the same markup as `ColorColumn::toEmbeddedHtml()`.
+ */
+export function ColorColumn({ node, isInteractive }: ColumnComponentProps) {
+    const props = node.props as ColorCellProps
+
+    if (props.isEmpty) {
+        return <EmptyCell props={props} />
+    }
+
+    return (
+        <div {...attributeProps(props.attributes)}>
+            {props.items.map((item, index) => (
+                <ColorSwatch
+                    key={index}
+                    item={item}
+                    isInteractive={isInteractive}
+                />
+            ))}
+        </div>
+    )
+}
+
 export const columnComponents = {
     // Columns without a `$view` are keyed by the class whose embedded HTML renders them.
     'Filament\\Tables\\Columns\\IconColumn': IconColumn,
     'Filament\\Tables\\Columns\\TextColumn': TextColumn,
+    'Filament\\Tables\\Columns\\ImageColumn': ImageColumn,
+    'Filament\\Tables\\Columns\\ColorColumn': ColorColumn,
 }

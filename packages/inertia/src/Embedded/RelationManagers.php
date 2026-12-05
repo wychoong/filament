@@ -123,10 +123,14 @@ class RelationManagers
 
         return [
             'relationManager' => $key,
-            'table' => static::addContext(
-                app(PageSerializer::class)->serializeTable($host, static::getQueryStringPrefix($key)) ?? [],
-                $key,
-            ),
+            'table' => [
+                ...static::addContext(
+                    app(PageSerializer::class)->serializeTable($host, static::getQueryStringPrefix($key)) ?? [],
+                    $key,
+                ),
+                // Named in requests about the table that are not actions, such as saving an editable column.
+                'host' => ['relationManager' => $key],
+            ],
         ];
     }
 

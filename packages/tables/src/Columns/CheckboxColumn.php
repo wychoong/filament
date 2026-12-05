@@ -6,6 +6,7 @@ use Filament\Forms\Components\Concerns\HasExtraInputAttributes;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Tables\Columns\Contracts\Editable;
 use Filament\Tables\Table;
 use Illuminate\Contracts\Support\Htmlable;
@@ -27,6 +28,27 @@ class CheckboxColumn extends Column implements Editable, HasEmbeddedView
         $this->disabledClick();
 
         $this->rules(['boolean']);
+    }
+
+    /**
+     * The cell as data, with the classes of `toEmbeddedHtml()`.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = (bool) $this->getState();
+
+        return [
+            ...$this->getEditableFrontendCellProps($state),
+            'attributes' => Frontend::attributes($this->getExtraAttributeBag()
+                ->class([
+                    'fi-ta-checkbox',
+                    ((($alignment = $this->getAlignment()) instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : '')),
+                    'fi-inline' => $this->isInline(),
+                ])),
+            'inputAttributes' => Frontend::attributes($this->getExtraInputAttributeBag()->class(['fi-checkbox-input'])),
+        ];
     }
 
     public function toEmbeddedHtml(): string

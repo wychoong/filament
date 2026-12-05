@@ -192,11 +192,14 @@ class Widgets
             $host instanceof TableWidget => [
                 'widget' => $key,
                 'widgetClass' => 'fi-wi-table',
-                'table' => RelationManagers::addContext(
-                    app(PageSerializer::class)->serializeTable($host, RelationManagers::getQueryStringPrefix($key)) ?? [],
-                    $key,
-                    contextKey: 'widget',
-                ),
+                'table' => [
+                    ...RelationManagers::addContext(
+                        app(PageSerializer::class)->serializeTable($host, RelationManagers::getQueryStringPrefix($key)) ?? [],
+                        $key,
+                        contextKey: 'widget',
+                    ),
+                    'host' => ['widget' => $key],
+                ],
             ],
             $host instanceof StatsOverviewWidget => [
                 'widget' => $key,

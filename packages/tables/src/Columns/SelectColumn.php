@@ -12,6 +12,7 @@ use Filament\Forms\Components\Concerns\HasOptions;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Services\RelationshipJoiner;
 use Filament\Tables\Columns\Contracts\Editable;
 use Filament\Tables\Table;
@@ -970,6 +971,56 @@ class SelectColumn extends Column implements Editable, HasEmbeddedView
         }
 
         return null;
+    }
+
+    /**
+     * The cell as data. The options are sent with the cell (evaluated once, as `toEmbeddedHtml()` evaluates
+     * them) and rendered as a native select, with the placeholder option when it can be selected.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = $this->getState();
+        $options = $this->getOptions();
+        $frontendOptions = [];
+
+        foreach ($options as $value => $label) {
+            if (is_array($label)) {
+                $groupOptions = [];
+
+                foreach ($label as $groupValue => $groupLabel) {
+                    $groupOptions[] = [
+                        'value' => (string) $groupValue,
+                        'label' => strip_tags(($groupLabel instanceof Htmlable) ? $groupLabel->toHtml() : (string) $groupLabel),
+                        'isDisabled' => $this->isOptionDisabled($groupValue, $groupLabel),
+                    ];
+                }
+
+                $frontendOptions[] = ['label' => (string) $value, 'options' => $groupOptions];
+
+                continue;
+            }
+
+            $frontendOptions[] = [
+                'value' => (string) $value,
+                'label' => strip_tags(($label instanceof Htmlable) ? $label->toHtml() : (string) $label),
+                'isDisabled' => $this->isOptionDisabled($value, $label),
+            ];
+        }
+
+        return [
+            ...$this->getEditableFrontendCellProps(($state instanceof BackedEnum) ? $state->value : $state),
+            'attributes' => Frontend::attributes($this->getExtraAttributeBag()
+                ->class([
+                    'fi-ta-select',
+                    'fi-inline' => $this->isInline(),
+                ])),
+            'inputAttributes' => Frontend::attributes($this->getExtraInputAttributeBag()->class(['fi-select-input'])),
+            'options' => $frontendOptions,
+            'canSelectPlaceholder' => $this->canSelectPlaceholder(),
+            'placeholder' => $this->getPlaceholder(),
+        ];
     }
 
     public function toEmbeddedHtml(): string

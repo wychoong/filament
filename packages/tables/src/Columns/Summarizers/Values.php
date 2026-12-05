@@ -29,6 +29,23 @@ class Values extends Summarizer
         return (bool) $this->evaluate($this->isBulleted);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function toFrontendArray(): array
+    {
+        if ($this->hasView()) {
+            return parent::toFrontendArray();
+        }
+
+        return [
+            'type' => 'values',
+            ...$this->getFrontendBaseProps('fi-ta-values-summary'),
+            'items' => array_values(array_map(fn (mixed $stateItem): string => (string) $this->formatState($stateItem), $this->getState() ?: [])),
+            'isBulleted' => $this->isBulleted(),
+        ];
+    }
+
     public function toEmbeddedHtml(): string
     {
         $attributes = $this->getExtraAttributeBag()

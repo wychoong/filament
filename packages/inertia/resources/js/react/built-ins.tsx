@@ -6,6 +6,7 @@ import { moreLayoutComponents } from './components/layout/more.tsx'
 import { layoutComponents } from './components/layout/schemas.tsx'
 import { tabsComponents } from './components/layout/tabs.tsx'
 import { columnComponents } from './components/table/columns.tsx'
+import { editableColumnComponents } from './components/table/editable-columns.tsx'
 import { tableComponents } from './components/table/table.tsx'
 import FilamentPage, { SimpleFilamentPage } from './pages/page.tsx'
 import type { FilamentComponentProps } from './registry.tsx'
@@ -26,6 +27,7 @@ export const builtInComponents: Record<
     ...actionComponents,
     ...tableComponents,
     ...columnComponents,
+    ...editableColumnComponents,
     ...jsRendererComponents,
 }
 

@@ -2,14 +2,10 @@
 
 use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Exceptions\ViewNotAvailableException;
-use Filament\Tables\Columns\CheckboxColumn;
 use Filament\Tables\Columns\ColorColumn;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
-use Filament\Tables\Columns\SelectColumn;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\TextInputColumn;
-use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingIconColumn;
 use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingTextColumn;
 use Filament\Tests\Fixtures\Inertia\Columns\HtmlRenderingRecorder;
@@ -133,16 +129,16 @@ it('throws in tests for a column type the React front end does not register', fu
     $this->withoutExceptionHandling();
 
     expect(fn () => $this->get('/react/columns'))
-        ->toThrow(ViewNotAvailableException::class, '[' . ToggleColumn::class . ']');
+        ->toThrow(ViewNotAvailableException::class, '[fixtures.custom-column]');
 });
 
-it('sends the type of every column, and no cell data for column types without a React component', function (): void {
+it('sends the type of every column, and the cell data of text, icon, image and colour columns', function (): void {
     ComponentRegistry::checkViews(false);
 
     $post = Post::factory()->create([
         'title' => 'Columns',
         'content' => 'One two three four',
-        'rating' => 1234,
+        'rating' => 9,
         'tags' => ['news', 'tech'],
         'is_published' => true,
     ]);
@@ -154,32 +150,134 @@ it('sends the type of every column, and no cell data for column types without a 
                 TextColumn::class,
                 TextColumn::class,
                 TextColumn::class,
-                TextColumn::class,
                 IconColumn::class,
-                ToggleColumn::class,
-                TextInputColumn::class,
-                SelectColumn::class,
-                CheckboxColumn::class,
+                ImageColumn::class,
                 ImageColumn::class,
                 ColorColumn::class,
                 'fixtures.custom-column',
             ])
-            ->where('table.records.0.cells.0.props.descriptionBelow', 'Rated 1234')
+            ->where('table.records.0.cells.0.props.descriptionBelow', 'Rated 9')
             ->where('table.records.0.cells.1.props.items.0.text', 'One two...')
             ->where('table.records.0.cells.1.url', "https://example.com/posts/{$post->getKey()}")
             ->where('table.records.0.cells.1.shouldOpenUrlInNewTab', true)
             ->where('table.records.0.cells.1.hasColumnUrl', true)
-            ->where('table.records.0.cells.2.props.items.0.text', '1,234')
+            ->where('table.records.0.cells.2.props.items.0.text', '9')
             ->where('table.records.0.cells.2.props.attributes.class', fn (string $class): bool => str_contains($class, 'fi-numeric'))
             ->where('table.records.0.cells.2.url', null)
             ->where('table.records.0.cells.2.action', ['name' => 'feature', 'arguments' => [], 'context' => ['table' => true, 'recordKey' => (string) $post->getKey()]])
-            ->where('table.records.0.cells.3.props.layout', 'list')
-            ->where('table.records.0.cells.3.props.items', fn ($items): bool => collect($items)->pluck('text')->all() === ['news', 'tech'])
+            // A stacked, circular image column limited to two images, with the remaining count.
+            ->where('table.records.0.cells.4.props.attributes.class', fn (string $class): bool => str_contains($class, 'fi-ta-image') && str_contains($class, 'fi-circular') && str_contains($class, 'fi-stacked') && str_contains($class, 'fi-ta-image-overlap-2'))
+            ->where('table.records.0.cells.4.props.items', fn ($items): bool => collect($items)->pluck('src')->all() === [
+                "https://example.com/{$post->getKey()}/one.png",
+                "https://example.com/{$post->getKey()}/two.png",
+            ])
+            ->where('table.records.0.cells.4.props.items.0.attributes.style', 'height: 2rem; width: 2rem;')
+            ->where('table.records.0.cells.4.props.remaining.text', '+1')
+            ->where('table.records.0.cells.4.props.remaining.attributes.class', 'fi-ta-image-limited-remaining-text')
+            // An empty image column with a default image.
+            ->where('table.records.0.cells.5.props.isEmpty', false)
+            ->where('table.records.0.cells.5.props.items.0.src', 'https://example.com/default.png')
+            // A copyable colour swatch, with only the sanitised colour applied.
+            ->where('table.records.0.cells.6.props.items.0.color', '#ff0000')
+            ->where('table.records.0.cells.6.props.items.0.attributes.style', 'background-color: #ff0000;')
+            ->where('table.records.0.cells.6.props.items.0.attributes.class', 'fi-ta-color-item fi-copyable')
+            ->where('table.records.0.cells.6.props.items.0.copyable.state', '#ff0000')
+            ->where('table.records.0.cells.6.props.items.0.copyable.message', 'Copied the colour')
             ->etc());
 
-    foreach (array_slice($response->inertiaProps('table.records.0.cells'), 5) as $cell) {
-        expect($cell['props'])->toBe([]);
-    }
+    expect($response->inertiaProps('table.records.0.cells.7.props'))->toBe([]);
+});
+
+it('sends no colour for an unsafe colour value', function (): void {
+    ComponentRegistry::checkViews(false);
+
+    Post::factory()->create(['rating' => 1]);
+
+    $this->get('/react/columns')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('table.records.0.cells.6.props.items.0.color', null)
+            ->where('table.records.0.cells.6.props.items.0.attributes.style', null)
+            ->etc());
+});
+
+it('sends column groups, the column manager, summaries and record groups', function (): void {
+    ComponentRegistry::checkViews(false);
+
+    Post::factory()->create(['title' => 'One', 'rating' => 2, 'title2' => 'two']);
+    Post::factory()->create(['title' => 'Two', 'rating' => 5, 'title2' => 'two']);
+    Post::factory()->create(['title' => 'Three', 'rating' => 7, 'title2' => 'one']);
+
+    $this->get('/react/columns?group=title2:desc')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            // `tags` is toggled hidden by default, so the group spans one column.
+            ->where('table.columns', fn ($columns): bool => ! collect($columns)->pluck('name')->contains('tags'))
+            ->where('table.columnGroups', fn ($cells): bool => collect($cells)->pluck('colspan')->all() === [1, 1, 1, 1, 1, 1, 1, 1])
+            ->where('table.columnGroups.2.label', 'Details')
+            ->where('table.columnGroups.2.class', 'fi-ta-header-group-cell')
+            ->where('table.columnManager.state.2.type', 'group')
+            ->where('table.columnManager.state.2.columns.1.name', 'tags')
+            ->where('table.columnManager.state.2.columns.1.isToggled', false)
+            ->where('table.columnManager.hasToggleableColumns', true)
+            ->where('table.grouping.group', 'title2')
+            ->where('table.grouping.direction', 'desc')
+            ->where('table.grouping.isCollapsible', true)
+            ->where('table.grouping.isSettingsVisible', true)
+            ->where('table.grouping.isInDropdownOnDesktop', false)
+            ->where('table.grouping.options.0', ['value' => 'title2', 'label' => 'Kind'])
+            ->where('table.queryString.group', 'group')
+            ->where('table.records.0.groupHeader.label', 'Kind')
+            ->where('table.records.0.groupHeader.title', 'two')
+            ->where('table.records.0.groupHeader.isCollapsible', true)
+            ->where('table.records.1.groupHeader', null)
+            ->where('table.records.2.groupHeader.title', 'one')
+            ->where('table.records.2.groupSummaryBefore.cells.0.heading', fn (string $heading): bool => str_contains($heading, 'summary'))
+            ->where('table.records.2.groupSummaryBefore.cells.1.summarizers.0.value', '7')
+            ->where('table.summaryRows', fn ($rows): bool => count($rows) === 2)
+            ->where('table.summaryRows.1.cells.0.heading', 'Summary')
+            ->where('table.summaryRows.1.cells.0.colspan', 2)
+            ->where('table.summaryRows.1.cells.1.summarizers.0', [
+                'type' => 'text',
+                'attributes' => ['class' => 'fi-ta-text-summary', 'style' => null],
+                'label' => 'Total',
+                'labelClass' => 'fi-ta-text-summary-label',
+                'value' => '14',
+            ])
+            ->where('table.summaryRows.1.cells.1.summarizers.1.type', 'range')
+            ->where('table.summaryRows.1.cells.1.summarizers.1.from', '2')
+            ->where('table.summaryRows.1.cells.1.summarizers.1.to', '7')
+            ->etc());
+});
+
+it('shows a toggleable column after the column manager turns it on, and keeps it in the session', function (): void {
+    ComponentRegistry::checkViews(false);
+
+    Post::factory()->create(['tags' => ['news']]);
+
+    $state = $this->get('/react/columns')->inertiaProps('table.columnManager.state');
+    $state[2]['columns'][1]['isToggled'] = true;
+    // A column that is not toggleable cannot be hidden, whatever the browser sends.
+    $state[0]['isToggled'] = false;
+
+    $this->postJson('/react/columns', ['_columns' => $state], ['X-Filament-Endpoint' => 'column-manager'])
+        ->assertOk();
+
+    $this->get('/react/columns')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('table.columns', fn ($columns): bool => collect($columns)->pluck('name')->contains('tags') && collect($columns)->pluck('name')->contains('title'))
+            ->etc());
+
+    $this->postJson('/react/columns', ['_reset' => true], ['X-Filament-Endpoint' => 'column-manager'])
+        ->assertOk();
+
+    $this->get('/react/columns')
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('table.columns', fn ($columns): bool => ! collect($columns)->pluck('name')->contains('tags'))
+            ->etc());
+
+    $this->postJson('/react/columns', ['_columns' => 'nothing'], ['X-Filament-Endpoint' => 'column-manager'])
+        ->assertStatus(400);
 });
 
 it('mounts the action of a column from its cell', function (): void {
@@ -284,8 +382,8 @@ it('deletes a record through the confirmation modal of its record action', funct
 });
 
 it('cannot run a record action on a record the table query does not return', function (): void {
-    $shown = Post::factory()->create(['string_backed_enum' => 'one']);
-    $hidden = Post::factory()->create(['string_backed_enum' => 'two']);
+    $shown = Post::factory()->create(['title2' => 'one']);
+    $hidden = Post::factory()->create(['title2' => 'two']);
     $mount = ['name' => 'delete', 'context' => ['recordKey' => (string) $hidden->getKey(), 'table' => true]];
 
     ActionRequests::run('/react/posts?filters[string_backed_enum][value]=one', $mount)
@@ -296,8 +394,8 @@ it('cannot run a record action on a record the table query does not return', fun
 });
 
 it('opens a record action from Filament\'s table action query parameters, only for a record the table query returns', function (): void {
-    $shown = Post::factory()->create(['string_backed_enum' => 'one']);
-    $hidden = Post::factory()->create(['string_backed_enum' => 'two']);
+    $shown = Post::factory()->create(['title2' => 'one']);
+    $hidden = Post::factory()->create(['title2' => 'two']);
 
     $this->get("/react/posts?tableAction=delete&tableActionRecord={$shown->getKey()}")
         ->assertOk()
@@ -318,7 +416,7 @@ it('opens a record action from Filament\'s table action query parameters, only f
 });
 
 it('refuses to open a record action for a record the table query does not return, or with a tampered context', function (): void {
-    $hidden = Post::factory()->create(['string_backed_enum' => 'two']);
+    $hidden = Post::factory()->create(['title2' => 'two']);
 
     ActionRequests::open('/react/posts?filters[string_backed_enum][value]=one', ['name' => 'delete', 'context' => ['table' => true, 'recordKey' => (string) $hidden->getKey()]])
         ->assertOk()
@@ -442,5 +540,39 @@ it('renders badges, formatted dates, icon columns and copyable cells from data i
         ->click('.fi-ta-cell-published-at .fi-copyable')
         ->assertSeeIn('.fi-tooltip', 'Copied the date')
         ->assertPathIs('/react/posts')
+        ->assertNoJavaScriptErrors();
+});
+
+it('renders image and colour cells, column groups, summaries, groups and the column manager in the browser', function (): void {
+    Artisan::call('filament:assets');
+    ComponentRegistry::checkViews(false);
+
+    Post::factory()->create(['title' => 'Alpha', 'rating' => 2, 'title2' => 'two', 'tags' => ['news']]);
+    Post::factory()->create(['title' => 'Bravo', 'rating' => 7, 'title2' => 'one', 'tags' => ['tech']]);
+
+    $page = visit('/react/columns');
+
+    $page
+        ->assertPresent('.fi-ta-cell-images .fi-ta-image.fi-circular.fi-stacked img')
+        ->assertSeeIn('.fi-ta-row:nth-child(1) .fi-ta-cell-images .fi-ta-image-limited-remaining-text', '+1')
+        ->assertAttribute('.fi-ta-row:nth-child(1) .fi-ta-cell-image img', 'src', 'https://example.com/default.png')
+        ->assertPresent('.fi-ta-cell-color .fi-ta-color-item.fi-copyable')
+        ->assertSeeIn('.fi-ta-header-group-cell', 'Details')
+        ->assertSeeIn('.fi-ta-summary-row', 'Summary')
+        ->assertSeeIn('.fi-ta-summary-row', 'Total')
+        ->assertSeeIn('.fi-ta-summary-row', '9')
+        ->assertDontSee('tech')
+        ->click('.fi-ta-col-manager-dropdown .fi-dropdown-trigger button')
+        ->assertSee('Tags')
+        ->click('.fi-ta-col-manager-label:has-text("Tags") input')
+        ->click('.fi-ta-col-manager-dropdown .fi-dropdown-panel .fi-btn')
+        ->assertSee('tech')
+        ->screenshot(filename: 'inertia-table-columns')
+        ->select('.fi-ta-grouping-settings-fields select', 'title2')
+        ->assertSeeIn('.fi-ta-group-header', 'Kind: one')
+        ->assertScript('new URL(window.location.href).searchParams.get("group")', 'title2:asc')
+        ->click('.fi-ta-group-header:has-text("Kind: one")')
+        ->assertPresent('.fi-ta-group-header.fi-collapsed')
+        ->assertPresent('.fi-ta-row.fi-collapsed')
         ->assertNoJavaScriptErrors();
 });

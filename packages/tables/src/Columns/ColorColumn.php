@@ -6,6 +6,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\CanBeCopied;
 use Filament\Support\Concerns\CanWrap;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
@@ -17,6 +18,81 @@ class ColorColumn extends Column implements HasEmbeddedView
 {
     use CanBeCopied;
     use CanWrap;
+
+    /**
+     * The cell as data, built with the same steps and attribute helpers as `toEmbeddedHtml()`, so the React
+     * component renders the same markup: one swatch per colour, with only the sanitised colour applied.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = $this->getState();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $alignment = $this->getAlignment();
+
+        $attributes = $this->getExtraAttributeBag()
+            ->class([
+                'fi-ta-color',
+                'fi-inline' => $this->isInline(),
+                ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+            ]);
+
+        if (blank($state)) {
+            return [
+                'isEmpty' => true,
+                'attributes' => Frontend::attributes($attributes),
+                'placeholder' => Frontend::text($this->getPlaceholder()),
+                'emptyTooltip' => Frontend::text($this->getEmptyTooltip()),
+            ];
+        }
+
+        $state = Arr::wrap($state);
+        $relatedRecords = $this->getRelatedRecordsForState($state);
+
+        $attributes = $attributes
+            ->class([
+                'fi-wrapped' => $this->canWrap(),
+            ]);
+
+        $items = [];
+
+        foreach (array_values($state) as $stateItemIndex => $stateItem) {
+            $relatedRecord = $relatedRecords[$stateItemIndex] ?? null;
+            $isCopyable = $this->isCopyable($stateItem, $relatedRecord);
+            $sanitizedColor = Str::sanitizeCssColor($stateItem);
+
+            $items[] = [
+                'attributes' => Frontend::attributes((new FilamentComponentAttributeBag)
+                    ->class([
+                        'fi-ta-color-item',
+                        'fi-copyable' => $isCopyable,
+                    ])
+                    ->style([
+                        'background-color: ' . e($sanitizedColor) => filled($sanitizedColor),
+                    ])),
+                'color' => $sanitizedColor,
+                'tooltip' => Frontend::text($this->getTooltip($stateItem, $relatedRecord)),
+                'copyable' => $isCopyable ? [
+                    'state' => (string) Frontend::value($this->getCopyableState($stateItem, $relatedRecord) ?? $stateItem),
+                    'message' => $this->getCopyMessage($stateItem, $relatedRecord),
+                    'duration' => $this->getCopyMessageDuration($stateItem, $relatedRecord),
+                    'label' => __('filament::components/copyable.label', ['label' => $sanitizedColor ?? $this->getName()]),
+                    'failureMessage' => __('filament::components/copyable.messages.failed'),
+                ] : null,
+            ];
+        }
+
+        return [
+            'isEmpty' => false,
+            'attributes' => Frontend::attributes($attributes),
+            'items' => $items,
+        ];
+    }
 
     public function toEmbeddedHtml(): string
     {

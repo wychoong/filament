@@ -3,6 +3,8 @@
 namespace Filament\Tables\Columns\Concerns;
 
 use Closure;
+use Filament\Support\Frontend\Frontend;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Arr;
@@ -199,5 +201,27 @@ trait CanUpdateState
             'state' => $state,
             'relatedRecord' => $relatedRecord,
         ]);
+    }
+
+    /**
+     * What every editable column's front-end component needs to save its cell: the column's name and the
+     * record's key (sent back to the page's `column` endpoint, which resolves both again on the server),
+     * whether the cell is disabled for this record, its accessible label, its tooltip and the save messages.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getEditableFrontendCellProps(mixed $state): array
+    {
+        $label = $this->getLabel();
+
+        return [
+            'name' => $this->getName(),
+            'recordKey' => (string) $this->getRecordKey(),
+            'state' => Frontend::value($state),
+            'isDisabled' => $this->isDisabled(),
+            'ariaLabel' => trim(strip_tags(($label instanceof Htmlable) ? $label->toHtml() : (string) $label)),
+            'tooltip' => Frontend::text($this->getTooltip($state, $this->getRelatedRecord())),
+            'messages' => $this->getUpdateStateMessages(),
+        ];
     }
 }

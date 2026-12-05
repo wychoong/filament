@@ -154,6 +154,25 @@ class Range extends Summarizer
         return (bool) $this->evaluate($this->shouldExcludeNull);
     }
 
+    /**
+     * @return array<string, mixed>
+     */
+    public function toFrontendArray(): array
+    {
+        if ($this->hasView()) {
+            return parent::toFrontendArray();
+        }
+
+        $state = $this->formatState($this->getState());
+
+        return [
+            'type' => 'range',
+            ...$this->getFrontendBaseProps('fi-ta-range-summary'),
+            'from' => filled($from = $state[0] ?? null) ? (string) $from : null,
+            'to' => filled($to = $state[1] ?? null) ? (string) $to : null,
+        ];
+    }
+
     public function toEmbeddedHtml(): string
     {
         $attributes = $this->getExtraAttributeBag()
