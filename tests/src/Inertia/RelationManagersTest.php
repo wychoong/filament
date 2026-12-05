@@ -131,3 +131,19 @@ it('searches and creates related records in the browser', function (): void {
         ->assertSee('Created in the browser')
         ->assertNoJavaScriptErrors();
 });
+
+it('sends the record sub-navigation of an Inertia resource page and renders it in the browser', function (): void {
+    Artisan::call('filament:assets');
+
+    $this->get("/react/users/{$this->user->getKey()}/edit")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('page.subNavigation.position', 'start')
+            ->where('page.subNavigation.groups.0.items.0.isActive', true)
+            ->where('page.subNavigation.groups.0.items.0.url', url("/react/users/{$this->user->getKey()}/edit"))
+            ->etc());
+
+    visit("/react/users/{$this->user->getKey()}/edit")
+        ->assertVisible('.fi-page-sub-navigation-sidebar [aria-current="page"]')
+        ->assertNoJavaScriptErrors();
+});

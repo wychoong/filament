@@ -17,6 +17,7 @@ import type { TableNode } from '../components/table/table.tsx'
 import { PageContext, type PageContextValue } from '../context.tsx'
 import {
     PanelLayout,
+    SidebarGroup,
     SimpleLayout,
     type LayoutNode,
 } from '../layout/panel-layout.tsx'
@@ -497,8 +498,32 @@ function PageBody({
     headerActions: ComponentNode[]
     children: ReactNode
 }) {
+    const subNavigation = page.subNavigation as {
+        position: string
+        groups: Parameters<typeof SidebarGroup>[0]['group'][]
+    } | null
+    const subNavigationSidebar = subNavigation ? (
+        <div className="fi-page-sub-navigation-sidebar-ctn">
+            <ul className="fi-page-sub-navigation-sidebar">
+                {subNavigation.groups.map((group) => (
+                    <SidebarGroup
+                        key={group.key}
+                        group={group}
+                        collapseIcon={null}
+                    />
+                ))}
+            </ul>
+        </div>
+    ) : null
+
     return (
-        <div className="fi-page">
+        <div
+            className={classNames('fi-page', {
+                'fi-page-has-sub-navigation': Boolean(subNavigation),
+                [`fi-page-has-sub-navigation-${subNavigation?.position}`]:
+                    Boolean(subNavigation),
+            })}
+        >
             <div className="fi-page-header-main-ctn">
                 {(isFilled(page.heading) ||
                     isFilled(page.subheading) ||
@@ -553,6 +578,7 @@ function PageBody({
                 )}
 
                 <div className="fi-page-main">
+                    {subNavigation?.position !== 'end' && subNavigationSidebar}
                     <div className="fi-page-content">
                         {page.headerWidgets && (
                             <div className="fi-page-header-widgets">
@@ -566,6 +592,7 @@ function PageBody({
                             </div>
                         )}
                     </div>
+                    {subNavigation?.position === 'end' && subNavigationSidebar}
                 </div>
             </div>
         </div>

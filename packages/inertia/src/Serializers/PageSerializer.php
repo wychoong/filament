@@ -42,8 +42,14 @@ class PageSerializer
 
         $context = $page->getHostContext();
 
+        $subNavigation = method_exists($page, 'getCachedSubNavigation') ? $page->getCachedSubNavigation() : [];
+
         return [
             ...$data,
+            'subNavigation' => filled($subNavigation) ? [
+                'position' => $page::getSubNavigationPosition()->value,
+                'groups' => app(LayoutSerializer::class)->serializeNavigationGroups($subNavigation),
+            ] : null,
             'url' => request()->url(),
             'events' => array_map(fn ($event): array => $event->toArray(), $context?->getDispatchedEvents() ?? []),
             'icons' => app(IconRegistry::class)->all(),

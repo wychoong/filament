@@ -40,6 +40,16 @@ class UserResource extends Resource
         ];
     }
 
+    /**
+     * Untyped, so the parameter accepts the Inertia driver's page as well as the Livewire one.
+     */
+    public static function getRecordSubNavigation($page): array
+    {
+        return $page->generateNavigationItems([
+            EditUser::class,
+        ]);
+    }
+
     public static function getPages(): array
     {
         return [

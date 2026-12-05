@@ -73,7 +73,18 @@ class LayoutSerializer
      */
     protected function getNavigation(): array
     {
-        return collect(Filament::getNavigation())
+        return $this->serializeNavigationGroups(Filament::getNavigation());
+    }
+
+    /**
+     * Navigation groups (the panel's, or a page's sub-navigation) with their visible items.
+     *
+     * @param  array<NavigationGroup>  $groups
+     * @return array<array<string, mixed>>
+     */
+    public function serializeNavigationGroups(array $groups): array
+    {
+        return collect($groups)
             ->map(fn (NavigationGroup $group): array => [
                 'key' => Str::slug(strip_tags((string) $group->getLabel())) ?: 'default',
                 'label' => Frontend::text($group->getLabel()),

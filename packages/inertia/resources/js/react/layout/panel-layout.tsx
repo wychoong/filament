@@ -275,7 +275,7 @@ function Sidebar({ layout, isOpen }: { layout: LayoutNode; isOpen: boolean }) {
     )
 }
 
-function SidebarGroup({
+export function SidebarGroup({
     group,
     collapseIcon,
 }: {
