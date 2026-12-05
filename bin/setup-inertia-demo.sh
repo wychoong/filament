@@ -73,7 +73,8 @@ for package in "${UNWANTED[@]}"; do
 done
 
 composer require "${PACKAGES[@]}" --no-update "${COMPOSER_FLAGS[@]}"
-composer update "${COMPOSER_FLAGS[@]}"
+# Scripts (`package:discover`) boot the application, so they run once the demo files below are written.
+composer update --no-scripts "${COMPOSER_FLAGS[@]}"
 
 if [ ! -f .env ]; then
     cp .env.example .env
@@ -96,9 +97,6 @@ set_env SESSION_DRIVER file
 set_env CACHE_STORE file
 set_env QUEUE_CONNECTION sync
 
-if ! grep -q '^APP_KEY=base64' .env; then
-    php artisan key:generate --no-interaction
-fi
 
 echo "Writing the demo panel, model and resource..."
 
@@ -110,10 +108,13 @@ cat > app/Providers/Filament/DemoPanelProvider.php <<'PHP'
 namespace App\Providers\Filament;
 
 use App\Filament\Resources\Tasks\TaskResource;
+use App\Filament\Widgets\TasksOverview;
+use App\Filament\Widgets\UrgentTasks;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -141,6 +142,13 @@ class DemoPanelProvider extends PanelProvider
             ->resources([
                 TaskResource::class,
             ])
+            ->pages([
+                Dashboard::class,
+            ])
+            ->widgets([
+                TasksOverview::class,
+                UrgentTasks::class,
+            ])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -165,10 +173,16 @@ cat > app/Models/Task.php <<'PHP'
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Task extends Model
 {
     protected $guarded = [];
+
+    public function comments(): HasMany
+    {
+        return $this->hasMany(Comment::class);
+    }
 
     protected function casts(): array
     {
@@ -178,6 +192,45 @@ class Task extends Model
         ];
     }
 }
+PHP
+
+cat > app/Models/Comment.php <<'PHP'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Comment extends Model
+{
+    protected $guarded = [];
+}
+PHP
+
+cat > database/migrations/2026_01_01_000001_create_comments_table.php <<'PHP'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('comments', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('task_id')->constrained()->cascadeOnDelete();
+            $table->text('body');
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('comments');
+    }
+};
 PHP
 
 cat > database/migrations/2026_01_01_000000_create_tasks_table.php <<'PHP'
@@ -381,6 +434,13 @@ class TaskResource extends Resource
             });
     }
 
+    public static function getRelations(): array
+    {
+        return [
+            RelationManagers\CommentsRelationManager::class,
+        ];
+    }
+
     public static function getPages(): array
     {
         return [
@@ -450,6 +510,117 @@ class EditTask extends EditRecord
 }
 PHP
 
+mkdir -p app/Filament/Resources/Tasks/RelationManagers app/Filament/Widgets
+
+cat > app/Filament/Resources/Tasks/RelationManagers/CommentsRelationManager.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Tasks\RelationManagers;
+
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\Textarea;
+use __DRIVER__\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Schema;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+
+class CommentsRelationManager extends RelationManager
+{
+    protected static string $relationship = 'comments';
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Textarea::make('body')
+                    ->required()
+                    ->columnSpanFull(),
+            ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->recordTitleAttribute('body')
+            ->columns([
+                TextColumn::make('body')
+                    ->searchable()
+                    ->limit(60),
+                TextColumn::make('created_at')
+                    ->since()
+                    ->sortable(),
+            ])
+            ->headerActions([
+                CreateAction::make(),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                DeleteAction::make(),
+            ]);
+    }
+}
+PHP
+
+cat > app/Filament/Widgets/TasksOverview.php <<'PHP'
+<?php
+
+namespace App\Filament\Widgets;
+
+use App\Models\Task;
+use __DRIVER__\Widgets\StatsOverviewWidget;
+use Filament\Widgets\StatsOverviewWidget\Stat;
+
+class TasksOverview extends StatsOverviewWidget
+{
+    protected static ?int $sort = 1;
+
+    protected function getStats(): array
+    {
+        return [
+            Stat::make('Open tasks', Task::query()->where('status', '!=', 'done')->count())
+                ->description('To do and in progress'),
+            Stat::make('Urgent', Task::query()->where('is_urgent', true)->count())
+                ->descriptionColor('danger'),
+            Stat::make('Done', Task::query()->where('status', 'done')->count()),
+        ];
+    }
+}
+PHP
+
+cat > app/Filament/Widgets/UrgentTasks.php <<'PHP'
+<?php
+
+namespace App\Filament\Widgets;
+
+use App\Models\Task;
+use __DRIVER__\Widgets\TableWidget;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Table;
+
+class UrgentTasks extends TableWidget
+{
+    protected static ?int $sort = 2;
+
+    protected int | string | array $columnSpan = 'full';
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(Task::query()->where('is_urgent', true))
+            ->columns([
+                TextColumn::make('title')
+                    ->searchable(),
+                TextColumn::make('due_on')
+                    ->date()
+                    ->sortable(),
+            ])
+            ->defaultPaginationPageOption(5);
+    }
+}
+PHP
+
 cat > database/seeders/DemoSeeder.php <<'PHP'
 <?php
 
@@ -478,13 +649,15 @@ class DemoSeeder extends Seeder
         $subjects = ['the release notes', 'the login page', 'the invoice export', 'the onboarding email', 'the search index', 'the backup job'];
 
         foreach (range(1, 32) as $number) {
-            Task::query()->create([
+            $task = Task::query()->create([
                 'title' => $verbs[$number % 6] . ' ' . $subjects[intdiv($number, 6) % 6] . " #{$number}",
                 'status' => $statuses[$number % 3],
                 'priority' => ($number % 5) + 1,
                 'is_urgent' => $number % 4 === 0,
                 'due_on' => now()->addDays($number)->toDateString(),
             ]);
+
+            $task->comments()->create(['body' => "First comment on task #{$number}"]);
         }
     }
 }
@@ -498,6 +671,8 @@ sed -i.bak "s/->__FRONTEND__()/->${FRONTEND}()/" app/Providers/Filament/DemoPane
 # panel's the `Filament\…` ones (the Livewire driver's classes, under the names applications already use).
 if [ "$FRONTEND" = react ]; then PAGES='Filament\\Inertia\\Resources\\Pages'; else PAGES='Filament\\Resources\\Pages'; fi
 sed -i.bak "s/^use __PAGES__\\\\/use ${PAGES}\\\\/" app/Filament/Resources/Tasks/Pages/*.php && rm -f app/Filament/Resources/Tasks/Pages/*.bak
+if [ "$FRONTEND" = react ]; then DRIVER='Filament\\Inertia'; else DRIVER='Filament'; fi
+sed -i.bak "s/^use __DRIVER__\\\\/use ${DRIVER}\\\\/" app/Filament/Resources/Tasks/RelationManagers/*.php app/Filament/Widgets/*.php && rm -f app/Filament/Resources/Tasks/RelationManagers/*.bak app/Filament/Widgets/*.bak
 
 if ! grep -q 'DemoPanelProvider' bootstrap/providers.php; then
     sed -i.bak 's|^];|    App\\Providers\\Filament\\DemoPanelProvider::class,\n];|' bootstrap/providers.php && rm -f bootstrap/providers.php.bak
@@ -515,6 +690,12 @@ if (! str_contains($code, "FilamentUser")) {
 '
 
 touch database/database.sqlite
+
+composer dump-autoload --no-interaction
+
+if ! grep -q '^APP_KEY=base64' .env; then
+    php artisan key:generate --no-interaction
+fi
 
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=DemoSeeder --force --no-interaction

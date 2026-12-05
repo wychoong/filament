@@ -159,6 +159,12 @@ class ClassicTaskResource extends TaskResource
 {
     protected static ?string $slug = 'tasks';
 
+    // The demo's relation manager extends the Inertia class, so this Livewire panel leaves it out.
+    public static function getRelations(): array
+    {
+        return [];
+    }
+
     public static function getPages(): array
     {
         return [
