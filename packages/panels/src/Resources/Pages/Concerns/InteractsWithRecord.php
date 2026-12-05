@@ -10,6 +10,9 @@ use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Locked;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionUnionType;
 
 trait InteractsWithRecord
 {
@@ -121,12 +124,36 @@ trait InteractsWithRecord
         ];
     }
 
+    /**
+     * @param  class-string  $resource
+     */
+    protected static function acceptsRecordSubNavigationPage(string $resource, object $page): bool
+    {
+        $type = (new ReflectionMethod($resource, 'getRecordSubNavigation'))->getParameters()[0]?->getType();
+
+        if ($type === null) {
+            return true;
+        }
+
+        $types = ($type instanceof ReflectionUnionType) ? $type->getTypes() : [$type];
+
+        foreach ($types as $namedType) {
+            if (($namedType instanceof ReflectionNamedType) && ((! $namedType->isBuiltin()) || ($namedType->getName() === 'object')) && (($namedType->getName() === 'object') || ($page instanceof ($namedType->getName())))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     #[Unexposed]
     public function getSubNavigation(): array
     {
-        // `Resource::getRecordSubNavigation()` takes the Livewire driver's resource page, under its older name,
-        // which applications override with that type, so a page of the Inertia driver has no record sub-navigation yet.
-        if (! $this instanceof Page) {
+        // `Resource::getRecordSubNavigation(Page $page)` is typed with the older name of the resource page, the
+        // Livewire class, and applications override it with that type. A page of the Inertia driver is only passed
+        // to an override whose parameter accepts it: untyped, or a union with
+        // `Filament\Inertia\Resources\Pages\Page` (a wider type, so the override stays compatible).
+        if (! static::acceptsRecordSubNavigationPage(static::getResource(), $this)) {
             return [];
         }
 

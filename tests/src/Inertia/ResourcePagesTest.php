@@ -1,6 +1,9 @@
 <?php
 
 use Filament\Inertia\Http\Controllers\PageController;
+use Filament\Resources\Pages\Page;
+use Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages\EditPost;
+use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\InertiaTestCase;
@@ -142,4 +145,37 @@ it('creates and edits a record in the browser', function (): void {
         ->title->toBe('Renamed in the browser')
         ->rating->toBe(4)
         ->is_published->toBeTrue();
+});
+
+it('passes an Inertia resource page to `getRecordSubNavigation()` only when the override accepts it', function (): void {
+    $accepts = new ReflectionMethod(EditPost::class, 'acceptsRecordSubNavigationPage');
+    $page = new EditPost;
+
+    $typedWithOlderName = new class extends PostResource
+    {
+        public static function getRecordSubNavigation(Page $page): array
+        {
+            return [];
+        }
+    };
+
+    $typedWithUnion = new class extends PostResource
+    {
+        public static function getRecordSubNavigation(Page | Filament\Inertia\Resources\Pages\Page $page): array
+        {
+            return [];
+        }
+    };
+
+    $untyped = new class extends PostResource
+    {
+        public static function getRecordSubNavigation($page): array
+        {
+            return [];
+        }
+    };
+
+    expect($accepts->invoke(null, $typedWithOlderName::class, $page))->toBeFalse()
+        ->and($accepts->invoke(null, $typedWithUnion::class, $page))->toBeTrue()
+        ->and($accepts->invoke(null, $untyped::class, $page))->toBeTrue();
 });
