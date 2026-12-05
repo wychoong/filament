@@ -20,6 +20,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Frontend\Frontend;
 use Filament\Support\Hosts\HostContext;
+use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\Contracts\Editable;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
@@ -271,7 +272,7 @@ class PageController
 
         $column = $host->getTable()->getColumn($columnName);
 
-        abort_unless($column instanceof Editable, 404, 'The column was not found.');
+        abort_unless(($column instanceof Column) && ($column instanceof Editable), 404, 'The column was not found.');
 
         $record = $host->getTableRecord((string) $recordKey);
 

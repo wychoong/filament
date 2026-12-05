@@ -992,7 +992,7 @@ class SelectColumn extends Column implements Editable, HasEmbeddedView
                 foreach ($label as $groupValue => $groupLabel) {
                     $groupOptions[] = [
                         'value' => (string) $groupValue,
-                        'label' => strip_tags(($groupLabel instanceof Htmlable) ? $groupLabel->toHtml() : (string) $groupLabel),
+                        'label' => strip_tags((string) $groupLabel),
                         'isDisabled' => $this->isOptionDisabled($groupValue, $groupLabel),
                     ];
                 }
@@ -1004,7 +1004,7 @@ class SelectColumn extends Column implements Editable, HasEmbeddedView
 
             $frontendOptions[] = [
                 'value' => (string) $value,
-                'label' => strip_tags(($label instanceof Htmlable) ? $label->toHtml() : (string) $label),
+                'label' => strip_tags((string) $label),
                 'isDisabled' => $this->isOptionDisabled($value, $label),
             ];
         }

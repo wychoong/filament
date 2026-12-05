@@ -450,10 +450,6 @@ class Entry extends Component
             return $this->getView();
         }
 
-        if (! method_exists($this, 'toEmbeddedHtml')) {
-            return static::class;
-        }
-
         return (new ReflectionMethod($this, 'toEmbeddedHtml'))->getDeclaringClass()->getName();
     }
 
