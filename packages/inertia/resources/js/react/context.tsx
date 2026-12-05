@@ -37,6 +37,11 @@ export type PageContextValue = {
     ) => void
     callMountedAction: (args?: Record<string, unknown> | null) => void
     unmountAction: (nestingIndex?: number) => void
+    /**
+     * Visits a URL of this page that only changes query string state (a relation manager tab, an embedded
+     * table's search), reloading the page's content and keeping the form state typed so far.
+     */
+    reloadPage: (url: string, onFinish?: () => void) => void
     selectedTableRecords: string[]
     setSelectedTableRecords: (keys: string[]) => void
     [key: string]: any

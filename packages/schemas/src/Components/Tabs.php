@@ -20,6 +20,7 @@ use Filament\Support\Enums\IconSize;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentColor;
 use Filament\Support\Facades\FilamentView;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\BadgeComponent;
@@ -1031,5 +1032,37 @@ class Tabs extends Component implements HasEmbeddedView
     public function hasDeferredBadges(): bool
     {
         return $this->hasLazyLoadedBadges();
+    }
+
+    /**
+     * Props for a JavaScript front end, mirroring what `toEmbeddedHtml()` passes to the `tabsSchemaComponent`
+     * Alpine component and renders around the tabs. The tabs themselves are the child schema's `Tab` nodes.
+     *
+     * With a Livewire property (`livewireProperty()`, such as a record page's relation manager tabs), the
+     * selected tab is the host's property, and only that tab's content is sent (as Blade only renders it);
+     * selecting another tab is a request that changes the property.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $livewireProperty = $this->getLivewireProperty();
+        $renderHookScopes = $this->getRenderHookScopes();
+
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()) ?? __('filament::components/tabs.label'),
+            'activeTab' => $this->getActiveTab(),
+            'activeTabKey' => filled($livewireProperty) ? strval($this->getLivewire()->{$livewireProperty}) : null,
+            'livewireProperty' => $livewireProperty,
+            'hasTabPanels' => $this->hasTabPanels(),
+            'isContained' => $this->isContained(),
+            'isScrollable' => $this->isScrollable(),
+            'isVertical' => $this->isVertical(),
+            'isTabPersisted' => $this->isTabPersisted(),
+            'tabQueryStringKey' => $this->getTabQueryStringKey(),
+            'startRenderHooks' => array_map(fn (string $hook): string => FilamentView::renderHook($hook, scopes: $renderHookScopes)->toHtml(), $this->getStartRenderHooks()),
+            'endRenderHooks' => array_map(fn (string $hook): string => FilamentView::renderHook($hook, scopes: $renderHookScopes)->toHtml(), $this->getEndRenderHooks()),
+        ];
     }
 }

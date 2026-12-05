@@ -10,6 +10,7 @@ use Filament\Tables\Table;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\Pages\EditUser;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\Pages\ListUsers;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\RelationManagers\PostsRelationManager;
+use Filament\Tests\Fixtures\Inertia\Resources\Users\RelationManagers\PublishedPostsRelationManager;
 use Filament\Tests\Fixtures\Models\User;
 
 class UserResource extends Resource
@@ -33,10 +34,18 @@ class UserResource extends Resource
             ]);
     }
 
+    /**
+     * Replaces the relation managers in a test, such as with a relation group.
+     *
+     * @var array<mixed> | null
+     */
+    public static ?array $relationsUsing = null;
+
     public static function getRelations(): array
     {
-        return [
+        return static::$relationsUsing ?? [
             PostsRelationManager::class,
+            PublishedPostsRelationManager::class,
         ];
     }
 

@@ -13,7 +13,10 @@ use Filament\Support\Concerns\HasBadgeTooltip;
 use Filament\Support\Concerns\HasIcon;
 use Filament\Support\Concerns\HasIconPosition;
 use Filament\Support\Enums\IconPosition;
+use Filament\Support\Enums\IconSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
+use Filament\Support\View\Components\BadgeComponent;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -230,6 +233,66 @@ class Tab extends Component implements HasEmbeddedView
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * Props for a JavaScript front end: what the tab's header button shows (as `Tabs::toEmbeddedHtml()`
+     * renders it) and the ids that link it to its panel.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        /** @var Tabs $tabs */
+        $tabs = $this->getContainer()->getParentComponent();
+        $key = strval($this->getKey(isAbsolute: false));
+        $livewire = $this->getLivewire();
+
+        $isBadgeLazyLoaded = $this->isBadgeLazyLoaded();
+        $badge = $isBadgeLazyLoaded ? null : $this->getBadge();
+        $badgeIconPosition = $isBadgeLazyLoaded ? null : $this->getBadgeIconPosition($badge);
+        $iconPosition = $this->getIconPosition();
+
+        return [
+            'tabKey' => $key,
+            'tabId' => $this->getTabId(),
+            'panelId' => $this->getPanelId(),
+            'label' => Frontend::text($this->getLabel() ?? (filled($tabs->getLivewireProperty()) && method_exists($livewire, 'generateTabLabel') ? $livewire->generateTabLabel($key) : null)),
+            'icon' => Frontend::icon($this->getIcon()),
+            'iconPosition' => $iconPosition->value,
+            'badge' => Frontend::text($badge),
+            'badgeAttributes' => filled($badge) ? Frontend::attributes((new FilamentComponentAttributeBag)->class(['fi-badge', 'fi-size-sm'])->color(BadgeComponent::class, $this->getBadgeColor($badge) ?? 'primary')) : null,
+            'badgeIcon' => filled($badge) ? Frontend::icon($this->getBadgeIcon($badge), size: IconSize::Small) : null,
+            'badgeIconPosition' => $badgeIconPosition instanceof IconPosition ? $badgeIconPosition->value : ($badgeIconPosition ?? IconPosition::Before->value),
+            'badgeTooltip' => filled($badge) ? Frontend::text($this->getBadgeTooltip($badge)) : null,
+            'isBadgeLazyLoaded' => $isBadgeLazyLoaded,
+            'isActive' => $this->isActiveForFrontend(),
+        ];
+    }
+
+    /**
+     * Whether the tab's content is rendered: always, unless its tabs follow a Livewire property, in which
+     * case only the selected tab's content is (as in `toEmbeddedHtml()`).
+     */
+    protected function isActiveForFrontend(): bool
+    {
+        /** @var Tabs $tabs */
+        $tabs = $this->getContainer()->getParentComponent();
+        $livewireProperty = $tabs->getLivewireProperty();
+
+        return blank($livewireProperty) || (strval($tabs->getLivewire()->{$livewireProperty}) === strval($this->getKey(isAbsolute: false)));
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    protected function getFrontendChildSchemas(): array
+    {
+        if (! $this->isActiveForFrontend()) {
+            return [];
+        }
+
+        return parent::getFrontendChildSchemas();
     }
 
     public function excludeQueryWhenResolvingRecord(bool | Closure $condition = true): static

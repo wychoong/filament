@@ -2,14 +2,17 @@ import { Link, router, usePage as useInertiaPage } from '@inertiajs/react'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import {
     useEffect,
+    useMemo,
     useRef,
     useState,
     type ChangeEvent,
     type ComponentType,
+    type ReactNode,
 } from 'react'
+import { createFormStore } from '../../../core/form-store.ts'
 import { pluralize, tableUrl, type QueryValue } from '../../../core/table.ts'
 import type { ComponentNode, SchemaNode, Text } from '../../../core/types.ts'
-import { usePage } from '../../context.tsx'
+import { PageContext, usePage } from '../../context.tsx'
 import {
     resolveComponent,
     type FilamentComponentProps,
@@ -168,10 +171,7 @@ export function EmbeddedComponent({ node }: FilamentComponentProps) {
                 style={parseStyle(node.props.widgetGridColumn?.style)}
             >
                 {table ? (
-                    <Table
-                        table={table}
-                        reloadProps={['page', 'filament', 'errors']}
-                    />
+                    <Table table={table} isEmbedded />
                 ) : (
                     <Schema schema={node.props.content as SchemaNode | null} />
                 )}
@@ -185,7 +185,7 @@ export function EmbeddedComponent({ node }: FilamentComponentProps) {
 
     return (
         <div className="fi-resource-relation-manager">
-            <Table table={table} reloadProps={['page', 'filament', 'errors']} />
+            <Table table={table} isEmbedded />
         </div>
     )
 }
@@ -263,27 +263,40 @@ export function RenderHook({ node }: FilamentComponentProps) {
  */
 export function Table({
     table,
-    reloadProps = TABLE_PROPS,
+    isEmbedded = false,
 }: {
     table: TableNode
-    /** The props a change of the table's state reloads: the page's `table` prop, or the whole page for a table embedded in its content. */
-    reloadProps?: string[]
+    /**
+     * Whether the table is embedded in the page's content (a relation manager's or a widget's), rather than the
+     * page's own `table` prop: changing its state reloads the page's content, and its filters form has a store of
+     * its own, as its state path (`tableDeferredFilters`) is the same as the page table's.
+     */
+    isEmbedded?: boolean
 }) {
-    const { selectedTableRecords, setSelectedTableRecords } = usePage()
+    const { selectedTableRecords, setSelectedTableRecords, reloadPage } =
+        usePage()
     const selected = selectedTableRecords as string[]
 
     const visit = (
         changes: Record<string, QueryValue | undefined>,
         shouldResetPage = true,
     ) => {
+        const url = tableUrl(window.location.href, {
+            ...changes,
+            ...(shouldResetPage ? { [table.queryString.page]: null } : {}),
+        })
+
+        if (isEmbedded) {
+            reloadPage(url)
+
+            return
+        }
+
         router.get(
-            tableUrl(window.location.href, {
-                ...changes,
-                ...(shouldResetPage ? { [table.queryString.page]: null } : {}),
-            }),
+            url,
             {},
             {
-                only: reloadProps,
+                only: TABLE_PROPS,
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
@@ -390,16 +403,21 @@ export function Table({
                                     )}
 
                                     {table.filters && (
-                                        <FiltersDropdown
+                                        <FiltersScope
                                             filters={table.filters}
-                                            onApply={(state) =>
-                                                visit({
-                                                    [table.queryString
-                                                        .filters ?? 'filters']:
-                                                        state,
-                                                })
-                                            }
-                                        />
+                                            isScoped={isEmbedded}
+                                        >
+                                            <FiltersDropdown
+                                                filters={table.filters}
+                                                onApply={(state) =>
+                                                    visit({
+                                                        [table.queryString
+                                                            .filters ??
+                                                        'filters']: state,
+                                                    })
+                                                }
+                                            />
+                                        </FiltersScope>
                                     )}
                                 </div>
                             </div>
@@ -855,6 +873,51 @@ function SearchField({
                 </div>
             </div>
         </div>
+    )
+}
+
+/**
+ * The store an embedded table's filters form is bound to: its own, seeded from the filters the table was
+ * loaded with, so the filters of a relation manager or a widget do not share the page table's state path. They
+ * are sent in the query string under the table's prefix when applied, never in the page's form state.
+ */
+function FiltersScope({
+    filters,
+    isScoped,
+    children,
+}: {
+    filters: NonNullable<TableNode['filters']>
+    isScoped: boolean
+    children: ReactNode
+}) {
+    const page = usePage()
+    const store = useMemo(
+        () => createFormStore({ [filters.statePath]: filters.state ?? {} }),
+        [],
+    )
+
+    useEffect(() => {
+        store.set(filters.statePath, filters.state ?? {})
+    }, [filters.state])
+
+    const context = useMemo(
+        () => ({
+            ...page,
+            store,
+            errors: {},
+            setState: (statePath: string, value: unknown) =>
+                store.set(statePath, value),
+            refreshSchema: () => {},
+        }),
+        [page, store],
+    )
+
+    if (!isScoped) {
+        return <>{children}</>
+    }
+
+    return (
+        <PageContext.Provider value={context}>{children}</PageContext.Provider>
     )
 }
 

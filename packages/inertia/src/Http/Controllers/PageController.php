@@ -408,15 +408,20 @@ class PageController
 
         $this->fillState($page, $request);
 
+        // The host whose state changed: the page, or, for a live field in the modal of a relation manager's or a
+        // widget's action, that relation manager or widget, built again for the page (`resolveActionHost()`).
+        $host = $page;
+
         if (str_starts_with($statePath, 'mountedActions.')) {
             abort_unless(method_exists($page, 'mountAction') && ActionIdentity::hasIdentity($request), 403, 'The state path cannot be updated.');
 
             $identity = ActionIdentity::fromRequest($request);
+            $host = $this->resolveActionHost($page, $identity);
 
-            $this->prepareUserMenuAction($page, $identity);
+            $this->prepareUserMenuAction($host, $identity);
 
             abort_unless(
-                $this->restoreMountedActions($page, $identity->getLevels()) &&
+                $this->restoreMountedActions($host, $identity->getLevels()) &&
                 preg_match('/^mountedActions\.(\d+)\.data\./', $statePath, $matches) &&
                 ((int) $matches[1] < count($identity->getLevels())),
                 403,
@@ -426,21 +431,21 @@ class PageController
             abort_unless($this->isFillableStateProperty($page, Str::before($statePath, '.')), 403, 'The state path cannot be updated.');
         }
 
-        $state = data_get($page, $statePath);
+        $state = data_get($host, $statePath);
 
-        data_set($page, $statePath, $request->input('_old'));
+        data_set($host, $statePath, $request->input('_old'));
 
-        if (method_exists($page, 'updatingInteractsWithSchemas')) {
-            $page->updatingInteractsWithSchemas($statePath);
+        if (method_exists($host, 'updatingInteractsWithSchemas')) {
+            $host->updatingInteractsWithSchemas($statePath);
         }
 
-        data_set($page, $statePath, $state);
+        data_set($host, $statePath, $state);
 
-        if (method_exists($page, 'updatedInteractsWithSchemas')) {
-            $page->updatedInteractsWithSchemas($statePath);
+        if (method_exists($host, 'updatedInteractsWithSchemas')) {
+            $host->updatedInteractsWithSchemas($statePath);
         }
 
-        return $this->getResponseFromHost($page) ?? $this->render($page);
+        return $this->getResponseFromHost($host) ?? $this->getResponseFromHost($page) ?? $this->render($page, actionHost: $host);
     }
 
     /**

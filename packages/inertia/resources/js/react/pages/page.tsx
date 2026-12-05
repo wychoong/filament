@@ -135,12 +135,18 @@ export default function FilamentPage({
         }
     }
 
+    // The form state to keep through a visit that reloads the page's content without submitting it (`reloadPage()`).
+    const stateToKeep = useRef<Record<string, unknown> | null>(null)
+
     useEffect(() => {
         store.replace({
             ...page.state,
             ...getTableFiltersState(table),
+            ...(stateToKeep.current ?? {}),
             mountedActions: store.get('mountedActions') ?? [],
         })
+
+        stateToKeep.current = null
 
         replayEdits()
     }, [page.state])
@@ -388,6 +394,32 @@ export default function FilamentPage({
             }
         },
         unmountAction,
+        reloadPage: (url: string, onFinish?: () => void) => {
+            stateToKeep.current = getPageState()
+            let isSuccessful = false
+
+            router.get(
+                url,
+                {},
+                {
+                    only: ['page', 'filament', 'errors'],
+                    preserveState: true,
+                    preserveScroll: true,
+                    replace: true,
+                    onSuccess: () => {
+                        isSuccessful = true
+                    },
+                    onFinish: () => {
+                        // The kept state is applied with the new page state; a visit that failed must not apply it later.
+                        if (!isSuccessful) {
+                            stateToKeep.current = null
+                        }
+
+                        onFinish?.()
+                    },
+                },
+            )
+        },
         selectedTableRecords,
         setSelectedTableRecords,
         refreshSchema: (statePath: string, oldValue: unknown) => {

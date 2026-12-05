@@ -1,11 +1,13 @@
 <?php
 
+use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\ActionRequests;
 use Filament\Tests\Inertia\InertiaTestCase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Testing\TestResponse;
+use Inertia\Testing\AssertableInertia;
 
 uses(InertiaTestCase::class);
 
@@ -81,6 +83,32 @@ it('runs a table widget\'s record action with the widget named in the action, an
 
     ActionRequests::run('/react', ['name' => 'delete', 'context' => ['table' => true, 'widget' => 'unknown-widget', 'recordKey' => (string) $post->getKey()]])
         ->assertNotFound();
+});
+
+it('refreshes a live field in a table widget\'s modal with the widget\'s open actions restored, then runs the action', function (): void {
+    $post = Post::factory()->create(['title' => 'Old']);
+    $rename = ['name' => 'rename', 'context' => ['table' => true, 'recordKey' => (string) $post->getKey(), 'widget' => 'latest-posts'], 'data' => ['title' => 'New Title', 'title2' => null]];
+
+    ActionRequests::open('/react', [...$rename, 'data' => []])
+        ->assertOk()
+        ->assertJsonPath('props.actions.mountedActions.0.data.title', 'Old');
+
+    $this->post('/react', [
+        '_state' => [],
+        '_updated' => 'mountedActions.0.data.title',
+        '_old' => 'Old',
+        '_action' => $rename,
+    ], [PageController::ENDPOINT_HEADER => 'schema'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('actions.mountedActions.0.data.title2', 'new-title')
+            ->where('actions.mountedActions.0.context.widget', 'latest-posts')
+            ->etc());
+
+    ActionRequests::run('/react', [...$rename, 'data' => ['title' => 'New Title', 'title2' => 'new-title']])
+        ->assertOk();
+
+    expect($post->refresh())->title->toBe('New Title')->title2->toBe('new-title');
 });
 
 it('shows the dashboard\'s widgets in the browser', function (): void {

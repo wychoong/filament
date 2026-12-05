@@ -18,6 +18,8 @@
         "filament-schemas::components.grid",
         "filament-schemas::components.livewire",
         "filament-schemas::components.section",
+        "filament-schemas::components.tabs",
+        "filament-schemas::components.tabs.tab",
         "filament-schemas::components.text",
         "filament-widgets::stats-overview-widget.stat",
         "filament::components.badge",

@@ -40,6 +40,12 @@ class PageSerializer
             throw new LogicException('[' . $page::class . '] cannot be rendered by the Inertia driver.');
         }
 
+        // As Livewire runs the `rendering` hook before rendering: a record page selects its first relation manager
+        // tab when the URL names none (`?relation=…`).
+        if (method_exists($page, 'renderingHasRelationManagers')) {
+            $page->renderingHasRelationManagers();
+        }
+
         $data = $page->toFrontendArray();
 
         ComponentRegistry::ensureViewsAreAvailable($data, method_exists($page, 'getView') ? $page->getView() : null);
@@ -58,6 +64,9 @@ class PageSerializer
                 'mobileButtonIcon' => Frontend::icon(Heroicon::ChevronDown, PanelsIconAlias::SUB_NAVIGATION_MOBILE_MENU_BUTTON),
             ] : null,
             'url' => request()->url(),
+            // The query string parameter of each property kept in the URL, so a component that changes a property
+            // (such as tabs that follow `livewireProperty()`) can visit the URL that sets it.
+            'queryStringParameters' => (object) QueryStringState::getParameters($page),
             'events' => array_map(fn ($event): array => $event->toArray(), $context?->getDispatchedEvents() ?? []),
             'icons' => app(IconRegistry::class)->all(),
         ];
