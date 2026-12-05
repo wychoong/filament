@@ -120,6 +120,7 @@ export type TableNode = {
         deselectAllClass: string
     }
     bulkActions: ComponentNode[]
+    headerActions?: ComponentNode[]
     pagination: PaginationNode | null
     emptyState: {
         heading: Text
@@ -147,6 +148,26 @@ export function EmbeddedTable() {
 }
 
 /**
+ * Renders a component embedded with the `Livewire` schema component. A relation manager is sent with its
+ * table, rendered with the same markup as the relation manager's Blade view; its table's state lives in the
+ * query string under the relation manager's prefix, and changing it reloads the page's content. Any other
+ * embedded component shows the "not available" placeholder.
+ */
+export function EmbeddedComponent({ node }: FilamentComponentProps) {
+    const table = node.props.table as TableNode | undefined
+
+    if (!table) {
+        return <MissingView view={node.props.component as string} />
+    }
+
+    return (
+        <div className="fi-resource-relation-manager">
+            <Table table={table} reloadProps={['page', 'filament', 'errors']} />
+        </div>
+    )
+}
+
+/**
  * Renders a render hook's output, which the server sends as HTML.
  */
 export function RenderHook({ node }: FilamentComponentProps) {
@@ -163,7 +184,14 @@ export function RenderHook({ node }: FilamentComponentProps) {
  * A table with the same markup as `Table::toHtml()`. Search, sort, filters and pagination live in the
  * query string; changing them reloads only the `table` prop.
  */
-export function Table({ table }: { table: TableNode }) {
+export function Table({
+    table,
+    reloadProps = TABLE_PROPS,
+}: {
+    table: TableNode
+    /** The props a change of the table's state reloads: the page's `table` prop, or the whole page for a table embedded in its content. */
+    reloadProps?: string[]
+}) {
     const { selectedTableRecords, setSelectedTableRecords } = usePage()
     const selected = selectedTableRecords as string[]
 
@@ -178,7 +206,7 @@ export function Table({ table }: { table: TableNode }) {
             }),
             {},
             {
-                only: TABLE_PROPS,
+                only: reloadProps,
                 preserveState: true,
                 preserveScroll: true,
                 replace: true,
@@ -212,7 +240,11 @@ export function Table({ table }: { table: TableNode }) {
         (isSelectionEnabled && table.bulkActions.length > 0) ||
         table.search.isSearchable ||
         table.filters !== null
-    const hasHeading = isFilled(table.heading) || isFilled(table.description)
+    const headerActions = table.headerActions ?? []
+    const hasHeading =
+        isFilled(table.heading) ||
+        isFilled(table.description) ||
+        headerActions.length > 0
     const hasRecords = table.records.length > 0
 
     return (
@@ -240,6 +272,17 @@ export function Table({ table }: { table: TableNode }) {
                                     />
                                 )}
                             </div>
+
+                            {headerActions.length > 0 && (
+                                <div className="fi-ta-actions fi-align-start fi-wrapped">
+                                    {headerActions.map((action, index) => (
+                                        <Action
+                                            key={action.key ?? index}
+                                            node={action}
+                                        />
+                                    ))}
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -1039,5 +1082,6 @@ function PaginationItem({
 
 export const tableComponents = {
     'Filament\\Schemas\\Components\\EmbeddedTable': EmbeddedTable,
+    'filament-schemas::components.livewire': EmbeddedComponent,
     'Filament\\Schemas\\Components\\RenderHook': RenderHook,
 }

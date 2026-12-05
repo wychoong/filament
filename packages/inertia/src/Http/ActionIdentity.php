@@ -28,7 +28,7 @@ class ActionIdentity
      * items the Inertia driver resolves from the panel. Filament's own `mountedFromUrl` is never
      * accepted from a request.
      */
-    public const CONTEXT_KEYS = ['recordKey', 'table', 'bulk', 'schemaComponent', 'userMenu'];
+    public const CONTEXT_KEYS = ['recordKey', 'table', 'bulk', 'schemaComponent', 'userMenu', 'relationManager'];
 
     public const BOOLEAN_CONTEXT_KEYS = ['table', 'bulk', 'userMenu'];
 
@@ -144,7 +144,7 @@ class ActionIdentity
             }
 
             if ((! is_string($value)) || blank($value)) {
-                throw new HttpException(400, 'The schema component key must be a string.');
+                throw new HttpException(400, "The action context [{$key}] must be a string.");
             }
 
             $normalized[$key] = $value;
@@ -177,6 +177,14 @@ class ActionIdentity
     public function getAction(): array
     {
         return $this->levels[array_key_last($this->levels)];
+    }
+
+    /**
+     * The key of the relation manager the action belongs to, from the root level's context.
+     */
+    public function getRelationManager(): ?string
+    {
+        return $this->levels[0]['context']['relationManager'] ?? null;
     }
 
     public function isUserMenuAction(): bool

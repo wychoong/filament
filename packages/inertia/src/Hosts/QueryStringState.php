@@ -31,13 +31,24 @@ class QueryStringState
     ];
 
     /**
+     * The table state an embedded host keeps in the URL, under its prefix.
+     *
+     * @var array<string, string>
+     */
+    public const EMBEDDED_TABLE_PROPERTIES = [
+        'tableSearch' => 'search',
+        'tableSort' => 'sort',
+        'tableFilters' => 'filters',
+    ];
+
+    /**
      * @var array<class-string, array<string, string>>
      */
     protected static array $cache = [];
 
-    public function apply(object $host, Request $request): void
+    public function apply(object $host, Request $request, string $prefix = ''): void
     {
-        foreach (static::getParameters($host) as $property => $parameter) {
+        foreach (static::getParameters($host, $prefix) as $property => $parameter) {
             if (! $request->query->has($parameter)) {
                 continue;
             }
@@ -61,9 +72,23 @@ class QueryStringState
      *
      * @return array<string, string>
      */
-    public static function getParameters(object $host): array
+    public static function getParameters(object $host, string $prefix = ''): array
     {
-        return static::$cache[$host::class] ??= static::resolveParameters($host);
+        $parameters = static::$cache[$host::class] ??= static::resolveParameters($host);
+
+        if ($prefix === '') {
+            return $parameters;
+        }
+
+        // An embedded table (a relation manager's) keeps its state in the URL under a prefix, as a list page's
+        // table does without one, even though its properties carry no `#[Url]` attribute in Livewire.
+        foreach (static::EMBEDDED_TABLE_PROPERTIES as $property => $parameter) {
+            if (property_exists($host, $property) && (! array_key_exists($property, $parameters))) {
+                $parameters[$property] = $parameter;
+            }
+        }
+
+        return array_map(fn (string $parameter): string => $prefix . $parameter, $parameters);
     }
 
     /**

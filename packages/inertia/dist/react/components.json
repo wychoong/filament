@@ -16,6 +16,7 @@
         "filament-schemas::components.actions",
         "filament-schemas::components.form",
         "filament-schemas::components.grid",
+        "filament-schemas::components.livewire",
         "filament-schemas::components.section",
         "filament-schemas::components.text",
         "filament::components.badge",

@@ -98,13 +98,13 @@ class PageSerializer
      *
      * @return array<string, mixed> | null
      */
-    public function serializeTable(object $page): ?array
+    public function serializeTable(object $page, string $queryStringPrefix = ''): ?array
     {
         if ((! method_exists($page, 'getTable')) || (! method_exists($page, 'getTableRecords'))) {
             return null;
         }
 
-        $queryString = QueryStringState::getParameters($page);
+        $queryString = QueryStringState::getParameters($page, $queryStringPrefix);
         $table = $page->getTable();
 
         $data = $table->toFrontendArray([

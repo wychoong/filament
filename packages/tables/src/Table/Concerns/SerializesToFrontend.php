@@ -101,6 +101,11 @@ trait SerializesToFrontend
                 'deselectAllClass' => (new FilamentComponentAttributeBag)->color(LinkComponent::class, 'danger')->class(['fi-link', 'fi-size-md'])->get('class'),
             ],
             'bulkActions' => $bulkActions,
+            'headerActions' => collect($this->getHeaderActions())
+                ->filter(fn (Action | ActionGroup $action): bool => $action->isVisible())
+                ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
+                ->values()
+                ->all(),
             'pagination' => $this->getFrontendPagination($records),
             'emptyState' => [
                 'heading' => Frontend::text($this->getEmptyStateHeading()),

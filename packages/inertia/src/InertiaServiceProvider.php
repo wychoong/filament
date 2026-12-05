@@ -3,7 +3,9 @@
 namespace Filament\Inertia;
 
 use Filament\FilamentManager;
+use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Hosts\HostLifecycle;
+use Filament\Schemas\Components\Livewire;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
 use Spatie\LaravelPackageTools\Package;
@@ -27,6 +29,8 @@ class InertiaServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        Livewire::serializeEmbeddedComponentUsing(fn (Livewire $component): array => app(RelationManagers::class)->serialize($component));
+
         FilamentAsset::register([
             Js::make('react', __DIR__ . '/../dist/react/app.js')
                 ->module()

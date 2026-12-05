@@ -125,6 +125,33 @@ class Livewire extends Component implements HasEmbeddedView
         return $this->getCustomId();
     }
 
+    /**
+     * Serialises the embedded component for a JavaScript front end. The front-end driver registers how, as
+     * it is the driver that knows how to build and render the component (a relation manager's table, a widget).
+     *
+     * @var ?Closure(static): array<string, mixed>
+     */
+    protected static ?Closure $serializeEmbeddedComponentUsing = null;
+
+    /**
+     * @param  ?Closure(Livewire): array<string, mixed>  $callback
+     */
+    public static function serializeEmbeddedComponentUsing(?Closure $callback): void
+    {
+        static::$serializeEmbeddedComponentUsing = $callback;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            'component' => $this->getComponent(),
+            ...(static::$serializeEmbeddedComponentUsing ? (static::$serializeEmbeddedComponentUsing)($this) : []),
+        ];
+    }
+
     public function toEmbeddedHtml(): string
     {
         $extraAttributes = $this->getExtraAttributes();

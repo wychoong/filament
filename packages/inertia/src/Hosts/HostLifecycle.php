@@ -28,10 +28,15 @@ class HostLifecycle
     protected ?object $host = null;
 
     /**
+     * Builds a host for this request. An embedded host (a relation manager or a widget on the page) does not
+     * replace the page as the request's host, and reads its query string state under a prefix, so two tables
+     * on one page do not share their search, sort, filters and page.
+     *
      * @param  class-string  $class
      * @param  array<string, mixed>  $parameters
+     * @param  array<string, mixed>  $properties
      */
-    public function mount(string $class, array $parameters = []): object
+    public function mount(string $class, array $parameters = [], bool $isEmbedded = false, string $queryStringPrefix = '', array $properties = []): object
     {
         $host = app($class);
 
@@ -41,7 +46,14 @@ class HostLifecycle
 
         $host->setHostContext(new HostContext(Str::random(20)));
 
-        $this->host = $host;
+        if (! $isEmbedded) {
+            $this->host = $host;
+        }
+
+        // Properties an embedding page passes, as Livewire fills a nested component's properties.
+        foreach ($properties as $property => $value) {
+            $host->{$property} = $value;
+        }
 
         $this->callHook($host, 'boot');
         $this->callTraitHook($host, 'boot');
@@ -49,7 +61,7 @@ class HostLifecycle
         $this->callTraitHook($host, 'initialize');
 
         // As Livewire initialises `#[Url]` properties, before the `mount` hooks read them.
-        app(QueryStringState::class)->apply($host, request());
+        app(QueryStringState::class)->apply($host, request(), $queryStringPrefix);
 
         $this->callHook($host, 'mount', $parameters);
         $this->callTraitHook($host, 'mount', $parameters);

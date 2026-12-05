@@ -5,6 +5,7 @@ namespace Filament\Inertia\Http\Controllers;
 use Filament\Actions\Action;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Facades\Filament;
+use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Http\ActionIdentity;
 use Filament\Inertia\Serializers\PageSerializer;
@@ -98,12 +99,15 @@ class PageController
     /**
      * @param  bool  $shouldRunAction  whether the browser should run the action it tried to open, because it has no modal
      */
-    protected function render(object $page, bool $shouldRunAction = false): InertiaResponse
+    /**
+     * @param  ?object  $actionHost  the host whose open actions are sent: the page, or a relation manager on it
+     */
+    protected function render(object $page, bool $shouldRunAction = false, ?object $actionHost = null): InertiaResponse
     {
         return Inertia::render($page->getView(), [
             'page' => fn (): array => app(PageSerializer::class)->serialize($page),
             'actions' => fn (): array => [
-                ...app(PageSerializer::class)->serializeMountedActions($page),
+                ...app(PageSerializer::class)->serializeMountedActions($actionHost ?? $page),
                 'shouldRun' => $shouldRunAction,
             ],
             'table' => fn (): ?array => app(PageSerializer::class)->serializeTable($page),
@@ -125,23 +129,24 @@ class PageController
         abort_unless(method_exists($page, 'mountAction'), 400, 'The page has no actions.');
 
         $identity = ActionIdentity::fromRequest($request);
+        $host = $this->resolveActionHost($page, $identity);
 
         $this->fillState($page, $request);
-        $this->fillTableSelection($page, $request);
-        $this->prepareUserMenuAction($page, $identity);
+        $this->fillTableSelection($host, $request);
+        $this->prepareUserMenuAction($host, $identity);
 
-        if (! $this->restoreMountedActions($page, $identity->getParents())) {
-            return $this->render($page);
+        if (! $this->restoreMountedActions($host, $identity->getParents())) {
+            return $this->render($page, actionHost: $host);
         }
 
         $action = $identity->getAction();
 
-        if ($this->probeMountedAction($page, $action) === false) {
-            return $this->render($page, shouldRunAction: true);
+        if ($this->probeMountedAction($host, $action) === false) {
+            return $this->render($page, shouldRunAction: true, actionHost: $host);
         }
 
         try {
-            $page->mountAction($action['name'], $action['arguments'], [
+            $host->mountAction($action['name'], $action['arguments'], [
                 ...$action['context'],
                 'mountedFromUrl' => true,
             ]);
@@ -149,7 +154,7 @@ class PageController
             $this->shareValidationErrors($exception);
         }
 
-        return $this->getResponseFromHost($page) ?? $this->render($page);
+        return $this->getResponseFromHost($host) ?? $this->getResponseFromHost($page) ?? $this->render($page, actionHost: $host);
     }
 
     /**
@@ -171,32 +176,33 @@ class PageController
         abort_unless(method_exists($page, 'mountAction'), 400, 'The page has no actions.');
 
         $identity = ActionIdentity::fromRequest($request);
+        $host = $this->resolveActionHost($page, $identity);
 
         $this->fillState($page, $request);
-        $this->fillTableSelection($page, $request);
-        $this->prepareUserMenuAction($page, $identity);
+        $this->fillTableSelection($host, $request);
+        $this->prepareUserMenuAction($host, $identity);
 
-        if (! $this->restoreMountedActions($page, $identity->getParents())) {
-            return $this->render($page);
+        if (! $this->restoreMountedActions($host, $identity->getParents())) {
+            return $this->render($page, actionHost: $host);
         }
 
         $action = $identity->getAction();
 
         try {
-            if ($this->probeMountedAction($page, $action) === true) {
-                if ($this->restoreMountedActions($page, $identity->getLevels())) {
-                    $page->callMountedAction($this->getArrayInput($request, '_arguments'));
+            if ($this->probeMountedAction($host, $action) === true) {
+                if ($this->restoreMountedActions($host, $identity->getLevels())) {
+                    $host->callMountedAction($this->getArrayInput($request, '_arguments'));
                 }
             } else {
-                $page->mountAction($action['name'], $action['arguments'], $action['context']);
+                $host->mountAction($action['name'], $action['arguments'], $action['context']);
             }
         } catch (ValidationException $exception) {
             $this->shareValidationErrors($exception);
 
-            return $this->render($page);
+            return $this->render($page, actionHost: $host);
         }
 
-        return $this->getResponseFromHost($page) ?? $this->render($page);
+        return $this->getResponseFromHost($host) ?? $this->getResponseFromHost($page) ?? $this->render($page, actionHost: $host);
     }
 
     /**
@@ -251,6 +257,24 @@ class PageController
      * the page hosts them: an action whose root level has the `userMenu` context is resolved from the
      * panel's visible user menu items, never from the page's own actions.
      */
+    /**
+     * The host of the action: the page, or, when the action names a relation manager (`relationManager` in its
+     * context), that relation manager, built on the server for the page's record. A relation manager the page
+     * does not have, or that the user cannot view for the record, is refused.
+     */
+    protected function resolveActionHost(object $page, ActionIdentity $identity): object
+    {
+        if (blank($key = $identity->getRelationManager())) {
+            return $page;
+        }
+
+        $host = app(RelationManagers::class)->resolve($page, $key);
+
+        abort_unless($host !== null, 404, 'The relation manager does not exist.');
+
+        return $host;
+    }
+
     protected function prepareUserMenuAction(object $page, ActionIdentity $identity): void
     {
         if (! $identity->isUserMenuAction()) {

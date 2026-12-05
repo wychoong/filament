@@ -18,6 +18,7 @@ use Filament\Tests\Fixtures\Inertia\Pages\JsRendererPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
+use Filament\Tests\Fixtures\Inertia\Resources\Users\UserResource;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -48,6 +49,7 @@ class ReactPanelProvider extends PanelProvider
             ])
             ->resources([
                 PostResource::class,
+                UserResource::class,
             ])
             ->pages([
                 ActionsPage::class,
