@@ -1,6 +1,13 @@
 {
     "components": [
         "Filament\\Forms\\Components\\JsField",
+        "Filament\\Infolists\\Components\\CodeEntry",
+        "Filament\\Infolists\\Components\\ColorEntry",
+        "Filament\\Infolists\\Components\\IconEntry",
+        "Filament\\Infolists\\Components\\ImageEntry",
+        "Filament\\Infolists\\Components\\KeyValueEntry",
+        "Filament\\Infolists\\Components\\RepeatableEntry",
+        "Filament\\Infolists\\Components\\TextEntry",
         "Filament\\Schemas\\Components\\EmbeddedSchema",
         "Filament\\Schemas\\Components\\EmbeddedTable",
         "Filament\\Schemas\\Components\\Html",

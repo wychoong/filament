@@ -3,7 +3,9 @@
 namespace Filament\Tests\Fixtures\Inertia\Pages;
 
 use Filament\Actions\Action;
+use Filament\Actions\ViewAction;
 use Filament\Inertia\Pages\Page;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -47,6 +49,13 @@ class ColumnsPage extends Page implements HasTable
     {
         return $table
             ->query(Post::query())
+            ->recordActions([
+                ViewAction::make('preview')
+                    ->schema([
+                        TextEntry::make('title'),
+                        TextEntry::make('rating'),
+                    ]),
+            ])
             ->groups([
                 Group::make('title2')
                     ->label('Kind')

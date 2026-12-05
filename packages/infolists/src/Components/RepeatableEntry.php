@@ -14,6 +14,7 @@ use Filament\Schemas\StatePathSegment;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\CanBeContained;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\State\LazyLoadedState;
 use Generator;
 use Illuminate\Contracts\Support\Htmlable;
@@ -290,6 +291,49 @@ class RepeatableEntry extends Entry implements HasEmbeddedView
         }
 
         return $state;
+    }
+
+    /**
+     * The entry's layout as data. Each item is a child schema of the entry keyed by the item's key (`itemKeys`), so
+     * its entries are serialised like any schema; the table layout adds its columns' headers.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $items = $this->getItems();
+        $isTable = $this->isTable();
+
+        $attributes = $this->getExtraAttributeBag()->class($isTable ? ['fi-in-table-repeatable'] : [
+            'fi-in-repeatable',
+            'fi-contained' => $this->isContained(),
+        ]);
+
+        if (empty($items)) {
+            return [...parent::getFrontendProps(), 'layout' => 'empty', 'content' => [...$this->getFrontendEmptyProps($attributes), 'classPrefix' => 'fi-in']];
+        }
+
+        $tableColumns = $isTable ? array_map(function (TableColumn $column): array {
+            $alignment = $column->getAlignment();
+
+            return [
+                'label' => (string) $column->getLabel(),
+                'isLabelHidden' => $column->isHeaderLabelHidden(),
+                'class' => Arr::toCssClasses([
+                    'fi-wrapped' => $column->canHeaderWrap(),
+                    ($alignment instanceof Alignment) ? ('fi-align-' . $alignment->value) : $alignment,
+                ]),
+                'width' => $column->getWidth(),
+            ];
+        }, $this->getTableColumns() ?? []) : null;
+
+        return [
+            ...parent::getFrontendProps(),
+            'layout' => $isTable ? 'table' : 'list',
+            'attributes' => Frontend::attributes($isTable ? $attributes : $attributes->grid($this->getGridColumns())),
+            'itemKeys' => array_map('strval', array_keys($items)),
+            'tableColumns' => $tableColumns,
+        ];
     }
 
     public function toEmbeddedHtml(): string

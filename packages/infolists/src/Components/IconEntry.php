@@ -12,6 +12,7 @@ use Filament\Support\Contracts\HasLabel;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
@@ -257,6 +258,83 @@ class IconEntry extends Entry implements HasEmbeddedView
             $this->isBoolean,
             $this->getStateEvaluationParameters($state, $relatedRecord, hasState: func_num_args() > 0),
         );
+    }
+
+    /**
+     * The entry's content as data, in the shape the icon column's front-end component renders.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $state = $this->getState();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $attributes = $this->getExtraAttributeBag()->class(['fi-in-icon']);
+
+        if (blank($state)) {
+            return [...parent::getFrontendProps(), 'content' => [...$this->getFrontendEmptyProps($attributes), 'classPrefix' => 'fi-in']];
+        }
+
+        $state = Arr::wrap($state);
+        $relatedRecords = $this->getRelatedRecordsForState($state);
+        $alignment = $this->getAlignment();
+
+        $attributes = $attributes->class([
+            'fi-in-icon-has-line-breaks' => $this->isListWithLineBreaks(),
+            'fi-wrapped' => $this->canWrap(),
+            ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+        ]);
+
+        $shouldOpenUrlInNewTab = $this->shouldOpenUrlInNewTab();
+        $items = [];
+
+        foreach (array_values($state) as $stateItemIndex => $stateItem) {
+            $relatedRecord = $relatedRecords[$stateItemIndex] ?? null;
+            $icon = $this->getIcon($stateItem, $relatedRecord);
+
+            if (blank($icon)) {
+                continue;
+            }
+
+            $size = $this->getSize($stateItem, $relatedRecord);
+            $tooltip = $this->getTooltip($stateItem, $relatedRecord);
+            $accessibleText = match (true) {
+                filled($tooltip) => $tooltip instanceof Htmlable ? strip_tags($tooltip->toHtml()) : $tooltip,
+                $this->isBoolean($stateItem, $relatedRecord) => $stateItem
+                    ? __('filament-infolists::components.entries.icon.true')
+                    : __('filament-infolists::components.entries.icon.false'),
+                $stateItem instanceof HasLabel => $stateItem->getLabel() ?? (($stateItem instanceof BackedEnum) ? $stateItem->value : ''),
+                $stateItem instanceof BackedEnum => (string) $stateItem->value,
+                is_scalar($stateItem) => (string) $stateItem,
+                $stateItem instanceof Stringable => (string) $stateItem,
+                default => '',
+            };
+            $url = $this->getUrl($stateItem, $relatedRecord);
+
+            $items[] = [
+                'icon' => Frontend::icon($icon, size: ($size instanceof IconSize) ? $size : IconSize::Large),
+                'size' => ($size instanceof IconSize) ? $size->value : ($size ?? IconSize::Large->value),
+                'attributes' => Frontend::attributes((new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getColor($stateItem, $relatedRecord))),
+                'tooltip' => Frontend::text($tooltip),
+                'textAlternative' => filled($accessibleText) ? (string) $accessibleText : null,
+                'url' => $url,
+                'shouldOpenUrlInNewTab' => filled($url) && $shouldOpenUrlInNewTab,
+            ];
+        }
+
+        return [
+            ...parent::getFrontendProps(),
+            'content' => [
+                'isEmpty' => false,
+                'classPrefix' => 'fi-in',
+                'attributes' => Frontend::attributes($attributes),
+                'items' => $items,
+            ],
+        ];
     }
 
     public function toEmbeddedHtml(): string

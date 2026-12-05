@@ -17,13 +17,16 @@ use Filament\Support\Concerns\HasPlaceholder;
 use Filament\Support\Concerns\HasRelatedRecord;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\Size;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\State\LazyLoadedState;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\View\ComponentAttributeBag;
 use Illuminate\View\ComponentSlot;
 use Livewire\Attributes\Renderless;
 use LogicException;
+use ReflectionMethod;
 
 use function Filament\Support\generate_href_html;
 
@@ -435,6 +438,71 @@ class Entry extends Component
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * The name the front end looks the entry up by: its `$view` (a `ViewEntry`, or a custom view), otherwise the
+     * class whose embedded HTML renders it, so a subclass that does not change the HTML uses its parent's component.
+     */
+    public function getFrontendType(): string
+    {
+        if ($this->hasView()) {
+            return $this->getView();
+        }
+
+        if (! method_exists($this, 'toEmbeddedHtml')) {
+            return static::class;
+        }
+
+        return (new ReflectionMethod($this, 'toEmbeddedHtml'))->getDeclaringClass()->getName();
+    }
+
+    /**
+     * What the entry wrapper (`wrapEmbeddedHtml()`) needs: the label (visually hidden or inline), the content's
+     * alignment, and the URL or action the content links to. Hints, helper text and the slots around the label
+     * and content are the entry's child schemas (`after_label`, `below_content`…). The entry's own content is
+     * added by each entry type.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $alignment = $this->getAlignment();
+
+        if (! $alignment instanceof Alignment) {
+            $alignment = filled($alignment) ? (Alignment::tryFrom($alignment) ?? $alignment) : null;
+        }
+
+        $url = $this->getUrl();
+        $action = filled($url) ? null : $this->getAction();
+
+        return [
+            'label' => Frontend::text($this->getLabel()),
+            'isLabelHidden' => $this->isLabelHidden(),
+            'hasInlineLabel' => $this->hasInlineLabel(),
+            'wrapperAttributes' => Frontend::attributes($this->getExtraEntryWrapperAttributeBag()),
+            'alignmentClass' => ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : null),
+            'url' => $url,
+            'shouldOpenUrlInNewTab' => filled($url) && $this->shouldOpenUrlInNewTab(),
+            'action' => ($action instanceof Action) ? $action->toFrontendArray()['mount'] : null,
+            'hasAboveContent' => $this->hasChildSchemaConfiguration($this::ABOVE_CONTENT_SCHEMA_KEY),
+            'hasBeforeContent' => $this->hasChildSchemaConfiguration($this::BEFORE_CONTENT_SCHEMA_KEY),
+        ];
+    }
+
+    /**
+     * The empty state of an entry's content: its placeholder, with the entry's empty tooltip.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendEmptyProps(ComponentAttributeBag $attributes): array
+    {
+        return [
+            'isEmpty' => true,
+            'attributes' => Frontend::attributes($attributes),
+            'placeholder' => Frontend::text($this->getPlaceholder()),
+            'emptyTooltip' => Frontend::text($this->getEmptyTooltip()),
+        ];
     }
 
     public function isDehydrated(): bool

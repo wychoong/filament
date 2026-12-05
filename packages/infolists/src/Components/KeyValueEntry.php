@@ -4,6 +4,7 @@ namespace Filament\Infolists\Components;
 
 use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
+use Filament\Support\Frontend\Frontend;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
 use Stringable;
@@ -53,6 +54,39 @@ class KeyValueEntry extends Entry implements HasEmbeddedView
     public function getValueLabel(): string
     {
         return $this->evaluate($this->valueLabel) ?? __('filament-infolists::components.entries.key_value.columns.value.label');
+    }
+
+    /**
+     * The entry's rows as data: the key and value labels, and each key with its value as text (arrays as JSON, as
+     * `toEmbeddedHtml()` prints them).
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $state = $this->getState();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $rows = [];
+
+        foreach (($state ?? []) as $key => $value) {
+            $rows[] = [
+                'key' => (string) $key,
+                'value' => Frontend::text(($value === null || is_scalar($value) || ($value instanceof Stringable) || ($value instanceof Htmlable)) ? $value : json_encode($value)),
+            ];
+        }
+
+        return [
+            ...parent::getFrontendProps(),
+            'attributes' => Frontend::attributes($this->getExtraAttributeBag()->class(['fi-in-key-value'])),
+            'keyLabel' => (string) $this->getKeyLabel(),
+            'valueLabel' => (string) $this->getValueLabel(),
+            'rows' => $rows,
+            'placeholder' => Frontend::text($this->getPlaceholder()),
+        ];
     }
 
     public function toEmbeddedHtml(): string

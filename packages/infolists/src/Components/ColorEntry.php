@@ -6,6 +6,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\CanBeCopied;
 use Filament\Support\Concerns\CanWrap;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
@@ -17,6 +18,75 @@ class ColorEntry extends Entry implements HasEmbeddedView
 {
     use CanBeCopied;
     use CanWrap;
+
+    /**
+     * The entry's content as data, in the shape the colour column's front-end component renders.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $state = $this->getState();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $attributes = $this->getExtraAttributeBag()->class(['fi-in-color']);
+
+        if (blank($state)) {
+            return [...parent::getFrontendProps(), 'content' => [...$this->getFrontendEmptyProps($attributes), 'classPrefix' => 'fi-in']];
+        }
+
+        $state = Arr::wrap($state);
+        $relatedRecords = $this->getRelatedRecordsForState($state);
+        $alignment = $this->getAlignment();
+
+        $attributes = $attributes->class([
+            'fi-wrapped' => $this->canWrap(),
+            ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+        ]);
+
+        $items = [];
+
+        foreach (array_values($state) as $stateItemIndex => $stateItem) {
+            $relatedRecord = $relatedRecords[$stateItemIndex] ?? null;
+            $isCopyable = $this->isCopyable($stateItem, $relatedRecord);
+            $tooltip = $this->getTooltip($stateItem, $relatedRecord);
+            $sanitizedColor = Str::sanitizeCssColor($stateItem);
+
+            $items[] = [
+                'attributes' => Frontend::attributes((new FilamentComponentAttributeBag)
+                    ->class([
+                        'fi-in-color-item',
+                        'fi-copyable' => $isCopyable,
+                    ])
+                    ->style([
+                        'background-color: ' . e($sanitizedColor) => filled($sanitizedColor),
+                    ])),
+                'color' => $sanitizedColor,
+                'ariaLabel' => $isCopyable ? null : (filled($tooltip) ? ($tooltip instanceof Htmlable ? strip_tags($tooltip->toHtml()) : $tooltip) : $sanitizedColor),
+                'tooltip' => Frontend::text($tooltip),
+                'copyable' => $isCopyable ? [
+                    'state' => (string) Frontend::value($this->getCopyableState($stateItem, $relatedRecord) ?? $stateItem),
+                    'message' => $this->getCopyMessage($stateItem, $relatedRecord),
+                    'duration' => $this->getCopyMessageDuration($stateItem, $relatedRecord),
+                    'label' => __('filament::components/copyable.label', ['label' => $sanitizedColor ?? $this->getName()]),
+                    'failureMessage' => __('filament::components/copyable.messages.failed'),
+                ] : null,
+            ];
+        }
+
+        return [
+            ...parent::getFrontendProps(),
+            'content' => [
+                'isEmpty' => false,
+                'classPrefix' => 'fi-in',
+                'attributes' => Frontend::attributes($attributes),
+                'items' => $items,
+            ],
+        ];
+    }
 
     public function toEmbeddedHtml(): string
     {

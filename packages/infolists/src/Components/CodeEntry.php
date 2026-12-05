@@ -5,6 +5,7 @@ namespace Filament\Infolists\Components;
 use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\CanBeCopied;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
@@ -71,6 +72,60 @@ class CodeEntry extends Entry implements HasEmbeddedView
     public function getJsonFlags(): int
     {
         return $this->evaluate($this->jsonFlags);
+    }
+
+    /**
+     * The entry's content as data. The code is highlighted on the server with Phiki, as `toEmbeddedHtml()` does, and
+     * sent as that HTML (escaped tokens with the light and dark themes' colours), with the copy behaviour as data.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $state = $this->getState();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $attributes = $this->getExtraAttributeBag()->class(['fi-in-code']);
+
+        if (blank($state)) {
+            return [...parent::getFrontendProps(), 'content' => [...$this->getFrontendEmptyProps($attributes), 'classPrefix' => 'fi-in']];
+        }
+
+        $grammar = $this->getGrammar();
+
+        if (is_array($state)) {
+            $state = json_encode($state, flags: $this->getJsonFlags());
+            $grammar ??= Grammar::Json;
+        }
+
+        $relatedRecord = $this->getRelatedRecord();
+        $isCopyable = $this->isCopyable($state, $relatedRecord);
+        $label = $this->getLabel();
+
+        return [
+            ...parent::getFrontendProps(),
+            'content' => [
+                'isEmpty' => false,
+                'attributes' => Frontend::attributes($attributes->class(['fi-copyable' => $isCopyable])),
+                'html' => (string) (new Phiki)->codeToHtml((string) $state, $grammar ?? Grammar::Html, [
+                    'light' => $this->getLightTheme() ?? Theme::GithubLight,
+                    'dark' => $this->getDarkTheme() ?? Theme::GithubDarkHighContrast,
+                ]),
+                'tooltip' => Frontend::text($this->getTooltip($state, $relatedRecord)),
+                'copyable' => $isCopyable ? [
+                    'state' => (string) ($this->getCopyableState($state, $relatedRecord) ?? $state),
+                    'message' => $this->getCopyMessage($state, $relatedRecord),
+                    'duration' => $this->getCopyMessageDuration($state, $relatedRecord),
+                    'label' => __('filament::components/copyable.label', [
+                        'label' => ($label instanceof Htmlable) ? html_entity_decode(strip_tags($label->toHtml()), ENT_QUOTES | ENT_HTML5) : ($label ?? $this->getName()),
+                    ]),
+                    'failureMessage' => __('filament::components/copyable.messages.failed'),
+                ] : null,
+            ],
+        ];
     }
 
     public function toEmbeddedHtml(): string

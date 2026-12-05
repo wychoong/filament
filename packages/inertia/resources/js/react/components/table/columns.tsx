@@ -10,7 +10,12 @@ import {
     type ReactElement,
     type ReactNode,
 } from 'react'
-import type { HtmlAttributes, Text } from '../../../core/types.ts'
+import type {
+    ComponentNode,
+    HtmlAttributes,
+    Text,
+} from '../../../core/types.ts'
+import { Action } from '../actions/action.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import {
     classNames,
@@ -98,6 +103,8 @@ type TextItem = {
 
 export type EmptyCellProps = {
     isEmpty: true
+    /** `fi-in` for an infolist entry, whose content shares these components; `fi-ta` (the default) for a cell. */
+    classPrefix?: string
     attributes: HtmlAttributes
     placeholder: Text
     emptyTooltip: Text
@@ -107,7 +114,10 @@ type TextCellProps =
     | EmptyCellProps
     | {
           isEmpty: false
+          classPrefix?: string
           layout: 'single' | 'block' | 'list'
+          prefixActions?: ComponentNode[]
+          suffixActions?: ComponentNode[]
           attributes: HtmlAttributes
           items: TextItem[]
           isParagraph?: boolean
@@ -188,7 +198,7 @@ export function EmptyCell({ props }: { props: EmptyCellProps }) {
         >
             {isFilled(props.placeholder) && (
                 <p
-                    className="fi-ta-placeholder"
+                    className={`${props.classPrefix ?? 'fi-ta'}-placeholder`}
                     {...textProps(props.placeholder)}
                 />
             )}
@@ -507,9 +517,13 @@ export function TextColumn({ node, isInteractive }: ColumnComponentProps) {
     }
 
     const listLimit = props.listLimit
+    const prefix = props.classPrefix ?? 'fi-ta'
+    const prefixActions = props.prefixActions ?? []
+    const suffixActions = props.suffixActions ?? []
+    const isAffixed = prefixActions.length > 0 || suffixActions.length > 0
 
-    return (
-        <div {...attributeProps(props.attributes)}>
+    const content = (
+        <>
             {isFilled(props.descriptionAbove) && (
                 <p
                     className="fi-ta-text-description"
@@ -540,7 +554,7 @@ export function TextColumn({ node, isInteractive }: ColumnComponentProps) {
             )}
 
             {listLimit && (
-                <div className="fi-ta-text-list-limited-message">
+                <div className={`${prefix}-text-list-limited-message`}>
                     {listLimit.isExpandable ? (
                         // A `<div role="button">` without `tabindex`, as in Blade: the cell's content can be
                         // inside a link or button, where interactive content is invalid.
@@ -569,6 +583,33 @@ export function TextColumn({ node, isInteractive }: ColumnComponentProps) {
                     className="fi-ta-text-description"
                     {...textProps(props.descriptionBelow)}
                 />
+            )}
+        </>
+    )
+
+    // An entry's prefix and suffix actions (`TextEntry::prefixAction()`) around its content, as `fi-in-text-affixed`.
+    return (
+        <div {...attributeProps(props.attributes)}>
+            {prefixActions.length > 0 && (
+                <div className={`${prefix}-text-affix`}>
+                    {prefixActions.map((action, index) => (
+                        <Action key={action.key ?? index} node={action} />
+                    ))}
+                </div>
+            )}
+            {isAffixed ? (
+                <div className={`${prefix}-text-affixed-content`}>
+                    {content}
+                </div>
+            ) : (
+                content
+            )}
+            {suffixActions.length > 0 && (
+                <div className={`${prefix}-text-affix`}>
+                    {suffixActions.map((action, index) => (
+                        <Action key={action.key ?? index} node={action} />
+                    ))}
+                </div>
             )}
         </div>
     )
@@ -701,6 +742,8 @@ export function ImageColumn({ node }: ColumnComponentProps) {
 type ColorItem = {
     attributes: HtmlAttributes
     color: string | null
+    /** The swatch's accessible name (an entry's tooltip or colour); a column names it by its colour. */
+    ariaLabel?: string | null
     tooltip: Text
     copyable: CopyableData | null
 }
@@ -727,7 +770,13 @@ function ColorSwatch({
     const isStandalone = Boolean(item.copyable) && !isInteractive
     const { feedback, triggerProps } = useCopyable(item.copyable, isStandalone)
     const [isTooltipOpen, setIsTooltipOpen] = useState(false)
-    const isNamed = !item.copyable && Boolean(item.color)
+    const name =
+        item.ariaLabel !== undefined
+            ? item.ariaLabel
+            : item.copyable
+              ? null
+              : item.color
+    const isNamed = Boolean(name)
 
     return (
         <Tooltip
@@ -741,7 +790,7 @@ function ColorSwatch({
                 <div
                     {...attributeProps(item.attributes)}
                     role={isNamed ? 'img' : undefined}
-                    aria-label={isNamed ? (item.color ?? undefined) : undefined}
+                    aria-label={isNamed ? (name ?? undefined) : undefined}
                     {...triggerProps}
                 />
             }
