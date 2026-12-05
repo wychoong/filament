@@ -7,6 +7,10 @@ use Filament\Inertia\Hosts\QueryStringState;
 use Filament\Inertia\Http\ActionIdentity;
 use Filament\Support\Frontend\Frontend;
 use Filament\Support\Frontend\IconRegistry;
+use Filament\Support\Icons\Heroicon;
+use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
+use Filament\Support\View\Components\ButtonComponent;
+use Filament\View\PanelsIconAlias;
 use Illuminate\Support\Arr;
 use LogicException;
 
@@ -49,6 +53,9 @@ class PageSerializer
             'subNavigation' => filled($subNavigation) ? [
                 'position' => $page::getSubNavigationPosition()->value,
                 'groups' => app(LayoutSerializer::class)->serializeNavigationGroups($subNavigation),
+                // The mobile menu's trigger, as `<x-filament::button color="gray">` with a chevron after the label.
+                'mobileButtonClass' => (new FilamentComponentAttributeBag)->class(['fi-btn', 'fi-size-md'])->color(ButtonComponent::make(false), 'gray')->get('class'),
+                'mobileButtonIcon' => Frontend::icon(Heroicon::ChevronDown, PanelsIconAlias::SUB_NAVIGATION_MOBILE_MENU_BUTTON),
             ] : null,
             'url' => request()->url(),
             'events' => array_map(fn ($event): array => $event->toArray(), $context?->getDispatchedEvents() ?? []),
@@ -118,7 +125,7 @@ class PageSerializer
             'sort' => $queryString['tableSort'] ?? null,
             'filters' => $queryString['tableFilters'] ?? null,
             'perPage' => $queryString['tableRecordsPerPage'] ?? null,
-            'page' => $page->getTablePaginationPageName(),
+            'page' => $queryStringPrefix . $page->getTablePaginationPageName(),
         ]);
 
         ComponentRegistry::ensureViewsAreAvailable($data);

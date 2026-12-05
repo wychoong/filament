@@ -300,8 +300,35 @@ trait SerializesToFrontend
      */
     protected function getFrontendPagination(Collection | Paginator | CursorPaginator $records): ?array
     {
-        if ((! $records instanceof LengthAwarePaginator) || (! $this->hasRenderPagination())) {
+        if ((! $records instanceof Paginator) || (! $this->hasRenderPagination())) {
             return null;
+        }
+
+        // Simple pagination (as table widgets use by default) has "Previous" and "Next" only, as in Blade.
+        if (! $records instanceof LengthAwarePaginator) {
+            return [
+                'pageName' => $records->getPageName(),
+                'currentPage' => $records->currentPage(),
+                'lastPage' => null,
+                'hasPages' => $records->hasPages(),
+                'pages' => [],
+                'overview' => null,
+                'label' => __('filament::components/pagination.label'),
+                'onFirstPage' => $records->onFirstPage(),
+                'hasMorePages' => $records->hasMorePages(),
+                'buttonClass' => (new FilamentComponentAttributeBag)->class(['fi-btn', 'fi-size-md'])->color(ButtonComponent::make(false), 'gray')->get('class'),
+                'previousLabel' => __('filament::components/pagination.actions.previous.label'),
+                'nextLabel' => __('filament::components/pagination.actions.next.label'),
+                'perPage' => $this->getLivewire()->getTableRecordsPerPage(),
+                'perPageLabel' => __('filament::components/pagination.fields.records_per_page.label'),
+                'perPageOptions' => array_map(
+                    fn (int | string $option): array => [
+                        'value' => (string) $option,
+                        'label' => ($option === 'all') ? __('filament::components/pagination.fields.records_per_page.options.all') : (string) $option,
+                    ],
+                    $this->getPaginationPageOptions(),
+                ),
+            ];
         }
 
         $currentPage = $records->currentPage();

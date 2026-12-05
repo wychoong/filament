@@ -56,6 +56,17 @@ it('renders the dashboard\'s stats overview and table widgets as data', function
     expect($titles($this->get('/react?latest_posts_search=Bravo')))->toBe(['Bravo']);
 });
 
+it('sends each widget\'s place in the page\'s widget grid and a table widget\'s simple pagination', function (): void {
+    Post::factory()->count(12)->create();
+
+    $widgets = dashboardWidgets($this->get('/react')->assertOk());
+
+    expect($widgets['posts-stats']['widgetGridColumn']['class'])->toContain('fi-grid-col')
+        ->and($widgets['latest-posts']['table']['pagination'])->toMatchArray(['lastPage' => null, 'overview' => null, 'onFirstPage' => true])
+        ->and($widgets['latest-posts']['table']['pagination']['hasMorePages'])->toBeTrue()
+        ->and($widgets['latest-posts']['table']['queryString']['page'])->toBe('latest_posts_page');
+});
+
 it('runs a table widget\'s record action with the widget named in the action, and refuses an unknown widget', function (): void {
     $post = Post::factory()->create(['title' => 'Alpha']);
 

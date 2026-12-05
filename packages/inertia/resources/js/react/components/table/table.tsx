@@ -163,7 +163,9 @@ export function EmbeddedComponent({ node }: FilamentComponentProps) {
                 className={classNames(
                     'fi-wi-widget',
                     node.props.widgetClass as string,
+                    node.props.widgetGridColumn?.class,
                 )}
+                style={parseStyle(node.props.widgetGridColumn?.style)}
             >
                 {table ? (
                     <Table
@@ -1023,9 +1025,11 @@ function Pagination({
                 </button>
             )}
 
-            <span className="fi-pagination-overview">
-                {pagination.overview}
-            </span>
+            {pagination.overview && (
+                <span className="fi-pagination-overview">
+                    {pagination.overview}
+                </span>
+            )}
 
             {pagination.perPageOptions.length > 1 && (
                 <div className="fi-pagination-records-per-page-select-ctn">

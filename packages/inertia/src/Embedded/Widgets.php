@@ -8,6 +8,7 @@ use Filament\Inertia\Widgets\StatsOverviewWidget;
 use Filament\Inertia\Widgets\TableWidget;
 use Filament\Inertia\Widgets\Widget;
 use Filament\Schemas\Components\Livewire;
+use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Widgets\WidgetConfiguration;
 use Illuminate\Support\Str;
 
@@ -105,7 +106,20 @@ class Widgets
         }
 
         $key = static::getKey($class);
+        $gridColumn = (new FilamentComponentAttributeBag)->gridColumn($host->getColumnSpan(), $host->getColumnStart());
 
+        return [
+            // The widget is the grid item of the page's widget grid, as its Blade root element is.
+            'widgetGridColumn' => ['class' => $gridColumn->get('class'), 'style' => $gridColumn->get('style')],
+            ...$this->serializeContent($host, $key),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function serializeContent(object $host, string $key): array
+    {
         return match (true) {
             $host instanceof TableWidget => [
                 'widget' => $key,

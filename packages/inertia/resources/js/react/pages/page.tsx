@@ -1,4 +1,11 @@
 import { Link, router, usePage as useInertiaPage } from '@inertiajs/react'
+import {
+    Menu,
+    MenuContent,
+    MenuGroup,
+    MenuItem,
+    MenuTrigger,
+} from '@ui-sdk/react/menu'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
     type ComponentNode,
@@ -501,18 +508,92 @@ function PageBody({
     const subNavigation = page.subNavigation as {
         position: string
         groups: Parameters<typeof SidebarGroup>[0]['group'][]
+        mobileButtonClass: string
+        mobileButtonIcon: string | null
     } | null
+    const subNavigationItems = (subNavigation?.groups ?? []).flatMap(
+        (group) => group.items,
+    )
+    const activeSubNavigationItem = subNavigationItems.find(
+        (item) => item.isActive,
+    )
+
+    // The sidebar at the start or the end, or tabs at the top, as the Blade page renders the sub-navigation.
     const subNavigationSidebar = subNavigation ? (
-        <div className="fi-page-sub-navigation-sidebar-ctn">
-            <ul className="fi-page-sub-navigation-sidebar">
-                {subNavigation.groups.map((group) => (
-                    <SidebarGroup
-                        key={group.key}
-                        group={group}
-                        collapseIcon={null}
-                    />
+        subNavigation.position === 'top' ? (
+            <nav className="fi-tabs fi-page-sub-navigation-tabs">
+                {subNavigationItems.map((item, index) => (
+                    <Link
+                        key={index}
+                        href={item.url ?? '#'}
+                        aria-current={item.isActive ? 'page' : undefined}
+                        className={classNames('fi-tabs-item', {
+                            'fi-active': item.isActive,
+                        })}
+                    >
+                        <Icon icon={item.icon} />
+                        <span
+                            className="fi-tabs-item-label"
+                            {...textProps(item.label)}
+                        />
+                    </Link>
                 ))}
-            </ul>
+            </nav>
+        ) : (
+            <div className="fi-page-sub-navigation-sidebar-ctn">
+                <ul className="fi-page-sub-navigation-sidebar">
+                    {subNavigation.groups.map((group) => (
+                        <SidebarGroup
+                            key={group.key}
+                            group={group}
+                            collapseIcon={null}
+                        />
+                    ))}
+                </ul>
+            </div>
+        )
+    ) : null
+
+    // The mobile menu: a dropdown of the same items, shown on small screens by the theme's CSS.
+    const subNavigationMobileMenu = subNavigation ? (
+        <div className="fi-dropdown fi-page-sub-navigation-dropdown">
+            <Menu>
+                <div className="fi-dropdown-trigger">
+                    <MenuTrigger
+                        type="button"
+                        className={subNavigation.mobileButtonClass}
+                    >
+                        <span {...textProps(activeSubNavigationItem?.label)} />
+                        <Icon icon={subNavigation.mobileButtonIcon} />
+                    </MenuTrigger>
+                </div>
+                <MenuContent
+                    side="bottom"
+                    align="start"
+                    sideOffset={8}
+                    className="fi-dropdown-panel fi-width-xs"
+                >
+                    <MenuGroup className="fi-dropdown-list">
+                        {subNavigationItems.map((item, index) => (
+                            <MenuItem
+                                key={index}
+                                className={classNames('fi-dropdown-list-item', {
+                                    'fi-active': item.isActive,
+                                })}
+                                onSelect={() =>
+                                    item.url && router.visit(item.url)
+                                }
+                            >
+                                <Icon icon={item.icon} />
+                                <span
+                                    className="fi-dropdown-list-item-label"
+                                    {...textProps(item.label)}
+                                />
+                            </MenuItem>
+                        ))}
+                    </MenuGroup>
+                </MenuContent>
+            </Menu>
         </div>
     ) : null
 
@@ -576,6 +657,8 @@ function PageBody({
                         )}
                     </header>
                 )}
+
+                {subNavigationMobileMenu}
 
                 <div className="fi-page-main">
                     {subNavigation?.position !== 'end' && subNavigationSidebar}
