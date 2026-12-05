@@ -72,7 +72,8 @@ for package in "${UNWANTED[@]}"; do
     fi
 done
 
-composer require "${PACKAGES[@]}" --no-update "${COMPOSER_FLAGS[@]}"
+# `CodeEntry` (the kitchen sink's view page) highlights code with Phiki, which applications install themselves.
+composer require "${PACKAGES[@]}" phiki/phiki:^2.0 --no-update "${COMPOSER_FLAGS[@]}"
 # Scripts (`package:discover`) boot the application, so they run once the demo files below are written.
 composer update --no-scripts "${COMPOSER_FLAGS[@]}"
 
@@ -107,6 +108,7 @@ cat > app/Providers/Filament/DemoPanelProvider.php <<'PHP'
 
 namespace App\Providers\Filament;
 
+use App\Filament\Resources\Gadgets\GadgetResource;
 use App\Filament\Resources\Tasks\TaskResource;
 use App\Filament\Widgets\TasksByPriority;
 use App\Filament\Widgets\TasksOverview;
@@ -144,6 +146,7 @@ class DemoPanelProvider extends PanelProvider
             ])
             ->resources([
                 TaskResource::class,
+                GadgetResource::class,
             ])
             ->pages([
                 Dashboard::class,
@@ -814,6 +817,312 @@ class UrgentTasks extends TableWidget
 }
 PHP
 
+echo "Writing the kitchen sink resource..."
+
+mkdir -p app/Filament/Resources/Gadgets/Pages public/demo
+
+# Local images, so image columns and entries show without network access.
+for colour in 6366f1 f59e0b 10b981; do
+    cat > "public/demo/gadget-$colour.svg" <<SVG
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><rect width="80" height="80" fill="#$colour"/><circle cx="40" cy="34" r="16" fill="#fff" fill-opacity=".8"/><rect x="18" y="56" width="44" height="8" rx="4" fill="#fff" fill-opacity=".8"/></svg>
+SVG
+done
+
+cat > app/Models/Gadget.php <<'PHP'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Gadget extends Model
+{
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'is_active' => 'boolean',
+            'released_on' => 'date',
+            'specs' => 'array',
+            'settings' => 'array',
+            'tags' => 'array',
+        ];
+    }
+}
+PHP
+
+cat > database/migrations/2026_01_01_000003_create_gadgets_table.php <<'PHP'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('gadgets', function (Blueprint $table): void {
+            $table->id();
+            $table->string('name');
+            $table->string('category')->default('tools');
+            $table->string('color')->nullable();
+            $table->unsignedInteger('stock')->default(0);
+            $table->decimal('price', 8, 2)->default(0);
+            $table->boolean('is_active')->default(true);
+            $table->date('released_on')->nullable();
+            $table->json('specs')->nullable();
+            $table->json('settings')->nullable();
+            $table->json('tags')->nullable();
+            $table->longText('description')->nullable();
+            $table->text('notes')->nullable();
+            $table->text('config')->nullable();
+            $table->string('photo')->nullable();
+            $table->string('manual')->nullable();
+            $table->timestamps();
+        });
+    }
+};
+PHP
+
+cat > app/Filament/Resources/Gadgets/GadgetResource.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Gadgets;
+
+use App\Filament\Resources\Gadgets\Pages\CreateGadget;
+use App\Filament\Resources\Gadgets\Pages\EditGadget;
+use App\Filament\Resources\Gadgets\Pages\ListGadgets;
+use App\Filament\Resources\Gadgets\Pages\ViewGadget;
+use App\Models\Gadget;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\CodeEditor;
+use Filament\Forms\Components\CodeEditor\Enums\Language;
+use Filament\Forms\Components\ColorPicker;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\MarkdownEditor;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Inertia\Forms\Components\FileUpload as InertiaFileUpload;
+use Filament\Infolists\Components\CodeEntry;
+use Filament\Infolists\Components\ColorEntry;
+use Filament\Infolists\Components\IconEntry;
+use Filament\Infolists\Components\ImageEntry;
+use Filament\Infolists\Components\KeyValueEntry;
+use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Wizard;
+use Filament\Schemas\Components\Wizard\Step;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\ColorColumn;
+use Filament\Tables\Columns\ColumnGroup;
+use Filament\Tables\Columns\ImageColumn;
+use Filament\Tables\Columns\SelectColumn;
+use Filament\Tables\Columns\Summarizers\Average;
+use Filament\Tables\Columns\Summarizers\Sum;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\TextInputColumn;
+use Filament\Tables\Columns\ToggleColumn;
+use Filament\Tables\Grouping\Group;
+use Filament\Tables\Table;
+
+/**
+ * The kitchen sink: display and editable columns, a column group, toggleable columns, summaries and record groups;
+ * a view page with every infolist entry; and a form with a searchable select, a date picker, a repeater, a wizard,
+ * file uploads in both interfaces (with the image editor) and the three editors.
+ */
+class GadgetResource extends Resource
+{
+    protected static ?string $model = Gadget::class;
+
+    protected static string | \BackedEnum | null $navigationIcon = Heroicon::OutlinedSparkles;
+
+    public const CATEGORIES = ['tools' => 'Tools', 'audio' => 'Audio', 'video' => 'Video', 'home' => 'Home'];
+
+    public static function form(Schema $schema): Schema
+    {
+        // In a `react()` panel, FilePond is the Inertia field's `filepond()`; a Livewire panel always uses FilePond.
+        $manual = class_exists(InertiaFileUpload::class) && (filament()->getCurrentPanel()?->getFrontendFramework()?->value === 'react')
+            ? InertiaFileUpload::make('manual')->filepond()
+            : FileUpload::make('manual');
+
+        return $schema
+            ->columns(1)
+            ->components([
+                Wizard::make([
+                    Step::make('Basics')
+                        ->icon(Heroicon::OutlinedCube)
+                        ->columns(2)
+                        ->schema([
+                            TextInput::make('name')->required()->maxLength(60),
+                            Select::make('category')->options(self::CATEGORIES)->searchable()->native(false)->required(),
+                            DatePicker::make('released_on')->native(false),
+                            ColorPicker::make('color'),
+                            TextInput::make('price')->numeric()->prefix('$')->default(0)->required(),
+                            TextInput::make('stock')->numeric()->integer()->minValue(0)->default(0)->required(),
+                            Toggle::make('is_active')->default(true),
+                            TagsInput::make('tags'),
+                        ]),
+                    Step::make('Details')
+                        ->icon(Heroicon::OutlinedDocumentText)
+                        ->schema([
+                            Repeater::make('specs')
+                                ->schema([
+                                    TextInput::make('name')->required(),
+                                    TextInput::make('value'),
+                                ])
+                                ->columns(2)
+                                ->defaultItems(1),
+                            RichEditor::make('description'),
+                            MarkdownEditor::make('notes'),
+                            CodeEditor::make('config')->language(Language::Json),
+                        ]),
+                    Step::make('Media')
+                        ->icon(Heroicon::OutlinedPhoto)
+                        ->schema([
+                            FileUpload::make('photo')
+                                ->image()
+                                ->imageEditor()
+                                ->imageEditorAspectRatioOptions([null, '1:1', '16:9'])
+                                ->disk('public')
+                                ->directory('gadgets'),
+                            $manual
+                                ->disk('public')
+                                ->directory('manuals'),
+                        ]),
+                ])
+                    ->skippable()
+                    ->persistStepInQueryString(),
+            ]);
+    }
+
+    public static function infolist(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Gadget')
+                    ->columns(3)
+                    ->schema([
+                        TextEntry::make('name')
+                            ->weight('bold')
+                            ->copyable()
+                            ->hint('Copy me')
+                            ->helperText('The product name'),
+                        TextEntry::make('category')
+                            ->badge()
+                            ->formatStateUsing(fn (string $state): string => self::CATEGORIES[$state] ?? $state),
+                        TextEntry::make('price')->money('usd'),
+                        TextEntry::make('tags')->badge()->color('info')->listWithLineBreaks()->limitList(2)->expandableLimitedList(),
+                        IconEntry::make('is_active')->boolean(),
+                        ColorEntry::make('color')->copyable(),
+                        ImageEntry::make('picture')
+                            ->state(fn (Gadget $record): string => asset('demo/gadget-' . ['6366f1', 'f59e0b', '10b981'][$record->getKey() % 3] . '.svg'))
+                            ->circular()
+                            ->imageHeight('4rem'),
+                        ImageEntry::make('photo')->disk('public')->placeholder('No photo'),
+                        TextEntry::make('released_on')->date()->placeholder('Not released'),
+                    ]),
+                Section::make('Details')
+                    ->columns(2)
+                    ->schema([
+                        RepeatableEntry::make('specs')
+                            ->table([
+                                RepeatableEntry\TableColumn::make('Name'),
+                                RepeatableEntry\TableColumn::make('Value'),
+                            ])
+                            ->schema([
+                                TextEntry::make('name'),
+                                TextEntry::make('value'),
+                            ]),
+                        KeyValueEntry::make('settings'),
+                        TextEntry::make('description')->html()->columnSpanFull(),
+                        TextEntry::make('notes')->markdown()->columnSpanFull(),
+                        CodeEntry::make('config')->columnSpanFull(),
+                    ]),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                ImageColumn::make('pictures')
+                    ->state(fn (Gadget $record): array => array_map(fn (string $colour): string => asset("demo/gadget-{$colour}.svg"), ['6366f1', 'f59e0b', '10b981']))
+                    ->circular()
+                    ->stacked()
+                    ->limit(2)
+                    ->limitedRemainingText(),
+                TextColumn::make('name')
+                    ->searchable()
+                    ->sortable()
+                    ->description(fn (Gadget $record): string => "Released {$record->released_on?->toFormattedDateString()}")
+                    ->weight('medium'),
+                ColorColumn::make('color')->copyable(),
+                ColumnGroup::make('Inventory', [
+                    TextInputColumn::make('stock')
+                        ->rules(['required', 'integer', 'min:0', 'max:999'])
+                        ->summarize(Sum::make()->label('Total stock')),
+                    TextColumn::make('price')
+                        ->money('usd')
+                        ->sortable()
+                        ->summarize(Average::make()->label('Average')->money('usd')),
+                ]),
+                SelectColumn::make('category')->options(self::CATEGORIES),
+                ToggleColumn::make('is_active')->label('Active'),
+                TextColumn::make('tags')->badge()->toggleable(isToggledHiddenByDefault: true),
+            ])
+            ->groups([
+                Group::make('category')
+                    ->getTitleFromRecordUsing(fn (Gadget $record): string => self::CATEGORIES[$record->category] ?? $record->category)
+                    ->collapsible(),
+            ])
+            ->defaultGroup('category')
+            ->recordActions([
+                ViewAction::make(),
+                EditAction::make(),
+            ]);
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListGadgets::route('/'),
+            'create' => CreateGadget::route('/create'),
+            'view' => ViewGadget::route('/{record}'),
+            'edit' => EditGadget::route('/{record}/edit'),
+        ];
+    }
+}
+PHP
+
+for page in ListGadgets:ListRecords CreateGadget:CreateRecord ViewGadget:ViewRecord EditGadget:EditRecord; do
+    name="${page%%:*}"
+    base="${page##*:}"
+    cat > "app/Filament/Resources/Gadgets/Pages/${name}.php" <<PHP
+<?php
+
+namespace App\Filament\Resources\Gadgets\Pages;
+
+use App\Filament\Resources\Gadgets\GadgetResource;
+use __PAGES__\\${base};
+
+class ${name} extends ${base}
+{
+    protected static string \$resource = GadgetResource::class;
+}
+PHP
+done
+
 cat > database/seeders/DemoSeeder.php <<'PHP'
 <?php
 
@@ -839,6 +1148,29 @@ class DemoSeeder extends Seeder
                 ->body('Search tasks with Ctrl+K or Cmd+K.')
                 ->success()
                 ->sendToDatabase($user);
+        }
+
+        if (! \App\Models\Gadget::query()->exists()) {
+            $categories = ['tools', 'audio', 'video', 'home'];
+            $colours = ['#6366f1', '#f59e0b', '#10b981', '#ef4444', '#0ea5e9'];
+
+            foreach (['Pocket drill', 'Studio monitor', 'Action camera', 'Smart lamp', 'Laser level', 'Noise cancelling headphones', 'Projector', 'Robot vacuum', 'Torque wrench', 'Turntable'] as $index => $name) {
+                \App\Models\Gadget::query()->create([
+                    'name' => $name,
+                    'category' => $categories[$index % 4],
+                    'color' => $colours[$index % 5],
+                    'stock' => ($index * 7) % 40,
+                    'price' => 19.5 + ($index * 12.25),
+                    'is_active' => $index % 3 !== 0,
+                    'released_on' => now()->subMonths($index)->toDateString(),
+                    'specs' => [['name' => 'Weight', 'value' => (200 + $index * 10) . ' g'], ['name' => 'Warranty', 'value' => '2 years']],
+                    'settings' => ['voltage' => '230 V', 'plug' => 'Type C'],
+                    'tags' => ['new', 'popular', 'eco'],
+                    'description' => '<p>A <strong>handy</strong> gadget for every day.</p>',
+                    'notes' => "## Notes\n\n- Keep dry\n- Charge before use",
+                    'config' => json_encode(['mode' => 'auto', 'level' => $index], JSON_PRETTY_PRINT),
+                ]);
+            }
         }
 
         if (Task::query()->exists()) {
@@ -873,7 +1205,7 @@ sed -i.bak "s/->__FRONTEND__()/->${FRONTEND}()/" app/Providers/Filament/DemoPane
 # A page class belongs to one driver: a `->react()` panel's pages extend the `Filament\Inertia\…` classes, a Livewire
 # panel's the `Filament\…` ones (the Livewire driver's classes, under the names applications already use).
 if [ "$FRONTEND" = react ]; then PAGES='Filament\\Inertia\\Resources\\Pages'; else PAGES='Filament\\Resources\\Pages'; fi
-sed -i.bak "s/^use __PAGES__\\\\/use ${PAGES}\\\\/" app/Filament/Resources/Tasks/Pages/*.php && rm -f app/Filament/Resources/Tasks/Pages/*.bak
+sed -i.bak "s/^use __PAGES__\\\\/use ${PAGES}\\\\/" app/Filament/Resources/Tasks/Pages/*.php app/Filament/Resources/Gadgets/Pages/*.php && rm -f app/Filament/Resources/Tasks/Pages/*.bak app/Filament/Resources/Gadgets/Pages/*.bak
 if [ "$FRONTEND" = react ]; then DRIVER='Filament\\Inertia'; else DRIVER='Filament'; fi
 sed -i.bak "s/^use __DRIVER__\\\\/use ${DRIVER}\\\\/" app/Filament/Resources/Tasks/RelationManagers/*.php app/Filament/Widgets/*.php && rm -f app/Filament/Resources/Tasks/RelationManagers/*.bak app/Filament/Widgets/*.bak
 
@@ -906,6 +1238,7 @@ fi
 
 php artisan migrate --force --no-interaction
 php artisan db:seed --class=DemoSeeder --force --no-interaction
+php artisan storage:link --no-interaction > /dev/null 2>&1 || true
 php artisan filament:assets --no-interaction
 php artisan optimize:clear --no-interaction > /dev/null
 
