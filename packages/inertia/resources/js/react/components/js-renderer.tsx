@@ -6,7 +6,7 @@ import { resolveRelativePath } from '../../core/paths.ts'
 import type { FilamentComponentProps } from '../registry.tsx'
 import { useFieldError, usePage } from '../context.tsx'
 import { FieldWrapper } from './fields/field-wrapper.tsx'
-import { useLiveUpdates } from './fields/inputs.tsx'
+import { useLiveUpdates } from './fields/live.ts'
 import { Icon } from './icon.tsx'
 
 type RendererDefinition = { code: string } | { url: string } | null

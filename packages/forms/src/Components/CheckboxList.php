@@ -13,6 +13,7 @@ use Filament\Support\Concerns\HasExtraAlpineAttributes;
 use Filament\Support\Enums\GridDirection;
 use Filament\Support\Enums\Size;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\Services\RelationshipJoiner;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
@@ -706,5 +707,38 @@ class CheckboxList extends Field implements Contracts\CanDisableOptions, Contrac
         return ($this->isRequired() && (! $this->isDisabled()))
             ? __('filament-forms::components.checkbox_list.required_description')
             : null;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $options = [];
+        $isHtmlAllowed = $this->isHtmlAllowed();
+
+        foreach ($this->getOptions() as $value => $label) {
+            $options[] = [
+                'value' => (string) $value,
+                'label' => $isHtmlAllowed ? ['html' => (string) $label] : Frontend::text($label),
+                'description' => $this->hasDescription($value) ? Frontend::text($this->getDescription($value)) : null,
+                'isDisabled' => $this->isOptionDisabled($value, $label),
+            ];
+        }
+
+        $isBulkToggleable = $this->isBulkToggleable() && (! $this->isDisabled());
+
+        return [
+            ...parent::getFrontendProps(),
+            'options' => $options,
+            'isSearchable' => $this->isSearchable(),
+            'searchPrompt' => $this->getSearchPrompt(),
+            'searchDebounce' => $this->getSearchDebounce(),
+            'noSearchResultsMessage' => $this->getNoSearchResultsMessage(),
+            'searchIcon' => Frontend::icon(Heroicon::MagnifyingGlass, FormsIconAlias::COMPONENTS_CHECKBOX_LIST_SEARCH_FIELD),
+            'selectAllAction' => $isBulkToggleable ? $this->getAction('selectAll')?->toFrontendArray() : null,
+            'deselectAllAction' => $isBulkToggleable ? $this->getAction('deselectAll')?->toFrontendArray() : null,
+            'gridAttributes' => $this->getFrontendOptionsGridAttributes($this->getColumns(), $this->getGridDirection() ?? GridDirection::Column),
+        ];
     }
 }

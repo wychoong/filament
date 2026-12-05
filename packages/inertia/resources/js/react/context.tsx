@@ -12,6 +12,7 @@ import {
     type FormStore,
     type IconDefinition,
 } from '../core/index.ts'
+import type { ComponentMethodResponse } from '../core/http.ts'
 
 export type PageContextValue = {
     store: FormStore
@@ -42,6 +43,18 @@ export type PageContextValue = {
      * table's search), reloading the page's content and keeping the form state typed so far.
      */
     reloadPage: (url: string, onFinish?: () => void) => void
+    /**
+     * Calls a method a schema component exposes to the front end (`#[Exposed]` in PHP), such as a select's search,
+     * with the page's form state. A component in a modal passes the modal's nesting index, so the open actions are
+     * sent and restored first.
+     */
+    callComponentMethod: <T = unknown>(
+        componentKey: string,
+        method: string,
+        args?: Record<string, unknown> | unknown[],
+        nestingIndex?: number | null,
+        signal?: AbortSignal,
+    ) => Promise<ComponentMethodResponse<T>>
     selectedTableRecords: string[]
     setSelectedTableRecords: (keys: string[]) => void
     [key: string]: any

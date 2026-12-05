@@ -53,7 +53,8 @@ const defaultOptions = {
                         `Build started at ${new Date(
                             Date.now(),
                         ).toLocaleTimeString()}: ${
-                            build.initialOptions.outfile
+                            build.initialOptions.outfile ??
+                                build.initialOptions.outdir
                         }`,
                     )
                 })
@@ -64,7 +65,8 @@ const defaultOptions = {
                             `Build failed at ${new Date(
                                 Date.now(),
                             ).toLocaleTimeString()}: ${
-                                build.initialOptions.outfile
+                                build.initialOptions.outfile ??
+                                build.initialOptions.outdir
                             }`,
                             result.errors,
                         )
@@ -73,7 +75,8 @@ const defaultOptions = {
                             `Build finished at ${new Date(
                                 Date.now(),
                             ).toLocaleTimeString()}: ${
-                                build.initialOptions.outfile
+                                build.initialOptions.outfile ??
+                                build.initialOptions.outdir
                             }`,
                         )
                     }
@@ -179,37 +182,52 @@ widgets.forEach((widget) => {
     })
 })
 
+// The React bundle is an ES module split into chunks: `app.js` is the entry, and code that only some pages need
+// (FilePond, the editors' libraries, Chart.js, noUiSlider…) is imported with `import()` into `chunks/`, which
+// `InertiaServiceProvider` registers so `php artisan filament:assets` publishes them beside the entry.
+if (!isDev) {
+    cleanDirectory('./packages/inertia/dist/react/chunks')
+}
+
 compile({
     ...defaultOptions,
     platform: 'browser',
     format: 'esm',
     jsx: 'automatic',
     target: ['es2022'],
-    entryPoints: ['./packages/inertia/resources/js/react/app.tsx'],
+    splitting: true,
+    entryPoints: { app: './packages/inertia/resources/js/react/app.tsx' },
+    entryNames: '[name]',
+    chunkNames: 'chunks/[name]-[hash]',
     banner: {
         js: '/*! Includes @ui-sdk/core and @ui-sdk/react (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */',
     },
-    outfile: './packages/inertia/dist/react/app.js',
+    outdir: './packages/inertia/dist/react',
 })
 
 // The view names the React bundle registers, for the server's check in tests (see `ComponentRegistry`).
 if (!isDev) {
-    const builtInsOutfile = './packages/inertia/dist/react/.built-ins.mjs'
+    // Split like the bundle, so the chunks the components load on demand (FilePond, dayjs locales…) are not run here.
+    const builtInsOutdir = './packages/inertia/dist/react/.built-ins'
 
     await esbuild.build({
-        entryPoints: ['./packages/inertia/resources/js/react/built-ins.tsx'],
+        entryPoints: {
+            'built-ins': './packages/inertia/resources/js/react/built-ins.tsx',
+        },
         bundle: true,
+        splitting: true,
         format: 'esm',
         platform: 'node',
         jsx: 'automatic',
         packages: 'external',
-        outfile: builtInsOutfile,
+        outdir: builtInsOutdir,
+        outExtension: { '.js': '.mjs' },
         logLevel: 'error',
     })
 
     try {
         const { builtInComponents, builtInPages } = await import(
-            new URL(`../${builtInsOutfile}`, import.meta.url)
+            new URL(`../${builtInsOutdir}/built-ins.mjs`, import.meta.url)
         )
 
         fs.writeFileSync(
@@ -224,6 +242,6 @@ if (!isDev) {
             ) + '\n',
         )
     } finally {
-        fs.rmSync(builtInsOutfile)
+        fs.rmSync(builtInsOutdir, { recursive: true })
     }
 }

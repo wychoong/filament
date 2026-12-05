@@ -1008,25 +1008,55 @@ class DateTimePicker extends Field implements Contracts\HasAffixes, HasEmbeddedV
     }
 
     /**
-     * Round 1 renders the native browser input only.
+     * The native input gets the browser's own picker; otherwise the browser renders Filament's calendar panel, with
+     * the same configuration the Alpine component receives. The state is a string in the picker's own timezone (the
+     * state casts convert it on the server), so the browser needs no timezone conversion beyond knowing "today".
      *
      * @return array<string, mixed>
      */
     protected function getFrontendProps(): array
     {
+        $isNative = $this->isNative();
+        $hasDate = $this->hasDate();
+        $maxDate = $this->getDateLimitForInput($this->getMaxDate(), isMaximum: true);
+        $minDate = $this->getDateLimitForInput($this->getMinDate());
+
+        if ($isNative && (! $hasDate) && filled($minDate) && filled($maxDate) && ($minDate > $maxDate)) {
+            $minDate = $maxDate = null;
+        }
+
         return [
             ...parent::getFrontendProps(),
             ...$this->getFrontendAffixProps(),
             'type' => $this->getType(),
-            'hasDate' => $this->hasDate(),
+            'isNative' => $isNative,
+            'hasDate' => $hasDate,
             'hasTime' => $this->hasTime(),
             'hasSeconds' => $this->hasSeconds(),
-            'maxDate' => $this->getMaxDate(),
-            'minDate' => $this->getMinDate(),
+            'maxDate' => $maxDate,
+            'minDate' => $minDate,
+            'disabledDates' => array_values($this->getDisabledDates()),
             'step' => $this->getStep(),
             'isAutofocused' => $this->isAutofocused(),
             'isReadOnly' => $this->isReadOnly(),
             'placeholder' => $this->getPlaceholder(),
+            'datalistOptions' => array_values($this->getDatalistOptions() ?? []),
+            'displayFormat' => $isNative ? null : convert_date_format($this->getDisplayFormat())->to('day.js'),
+            'firstDayOfWeek' => $this->getFirstDayOfWeek(),
+            'locale' => $this->getLocale(),
+            'timezone' => $this->getTimezone(),
+            'defaultFocusedDate' => $isNative ? null : $this->getDefaultFocusedDate(),
+            'shouldCloseOnDateSelection' => $this->shouldCloseOnDateSelection(),
+            'hoursStep' => $this->getHoursStep(),
+            'minutesStep' => $this->getMinutesStep(),
+            'secondsStep' => $this->getSecondsStep(),
+            'labels' => [
+                'month' => __('filament-forms::components.date_time_picker.month_select.label'),
+                'year' => __('filament-forms::components.date_time_picker.year_input.label'),
+                'hour' => __('filament-forms::components.date_time_picker.hour_input.label'),
+                'minute' => __('filament-forms::components.date_time_picker.minute_input.label'),
+                'second' => __('filament-forms::components.date_time_picker.second_input.label'),
+            ],
         ];
     }
 }

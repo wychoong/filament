@@ -484,6 +484,8 @@ class TextInput extends Field implements CanHaveNumericState, Contracts\CanBeLen
             'minValue' => Frontend::value($this->getMinValue()),
             'step' => Frontend::value($this->getStep()),
             'datalistOptions' => array_values($this->getDatalistOptions() ?? []),
+            'mask' => ($mask = $this->getMask()) instanceof RawJs ? ['code' => (string) $mask] : $mask,
+            'isPasswordRevealable' => $this->isPasswordRevealable(),
         ];
     }
 }

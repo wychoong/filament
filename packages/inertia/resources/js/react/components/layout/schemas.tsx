@@ -1,9 +1,10 @@
 import { Fragment, useState } from 'react'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import { usePage } from '../../context.tsx'
-import { classNames, isFilled, textProps } from '../../utilities.tsx'
+import { classNames, isFilled, plainText, textProps } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
 import { ChildSchema, Schema } from '../schema.tsx'
+import { Tooltip } from '../tooltip.tsx'
 
 export function Grid({ node }: FilamentComponentProps) {
     return <ChildSchema node={node} />
@@ -11,6 +12,37 @@ export function Grid({ node }: FilamentComponentProps) {
 
 export function EmbeddedSchema({ node }: FilamentComponentProps) {
     return <ChildSchema node={node} />
+}
+
+/**
+ * A schema icon (such as a field's hint icon), as `Icon::toEmbeddedHtml()` renders it, with its tooltip.
+ */
+export function SchemaIcon({ node }: FilamentComponentProps) {
+    const { icon, size, class: className, style, tooltip, ariaLabel } =
+        node.props
+    const label = isFilled(ariaLabel) ? ariaLabel : tooltip
+    const element = (
+        <Icon
+            icon={icon}
+            size={size}
+            className={className}
+            style={style}
+            aria-hidden="true"
+        />
+    )
+
+    return (
+        <>
+            {isFilled(tooltip) ? (
+                <Tooltip content={tooltip} render={element} />
+            ) : (
+                element
+            )}
+            {isFilled(label) && (
+                <span role="img" className="fi-sr-only" aria-label={plainText(label)} />
+            )}
+        </>
+    )
 }
 
 export function Text({ node }: FilamentComponentProps) {
@@ -246,6 +278,7 @@ export const layoutComponents = {
     'filament-schemas::components.grid': Grid,
     'filament-schemas::components.section': Section,
     'filament-schemas::components.text': Text,
+    'Filament\\Schemas\\Components\\Icon': SchemaIcon,
 }
 
 export { Fragment }

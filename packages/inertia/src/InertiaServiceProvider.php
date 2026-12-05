@@ -40,6 +40,26 @@ class InertiaServiceProvider extends PackageServiceProvider
             Js::make('react', __DIR__ . '/../dist/react/app.js')
                 ->module()
                 ->loadedOnRequest(),
+            ...$this->getReactChunkAssets(),
         ], 'filament/inertia');
+    }
+
+    /**
+     * The chunks the React bundle imports on demand (`import()` of FilePond, the editors, Chart.js…), published by
+     * `php artisan filament:assets` into `chunks/` beside the entry, where the entry's relative imports find them.
+     * Their names carry a content hash, so a new build never reuses a cached chunk.
+     *
+     * @return array<Js>
+     */
+    protected function getReactChunkAssets(): array
+    {
+        $chunks = glob(__DIR__ . '/../dist/react/chunks/*.js') ?: [];
+
+        return array_map(
+            fn (string $path): Js => Js::make('chunks/' . basename($path, '.js'), $path)
+                ->module()
+                ->loadedOnRequest(),
+            $chunks,
+        );
     }
 }

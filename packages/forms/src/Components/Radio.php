@@ -8,6 +8,7 @@ use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\StateCasts\OptionStateCast;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Enums\GridDirection;
+use Filament\Support\Frontend\Frontend;
 
 class Radio extends Field implements Contracts\CanDisableOptions, HasEmbeddedView
 {
@@ -166,5 +167,30 @@ class Radio extends Field implements Contracts\CanDisableOptions, HasEmbeddedVie
     public function hasNullableBooleanState(): bool
     {
         return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $options = [];
+
+        foreach ($this->getOptions() as $value => $label) {
+            $options[] = [
+                'value' => (string) $value,
+                'label' => Frontend::text($label),
+                'description' => $this->hasDescription($value) ? Frontend::text($this->getDescription($value)) : null,
+                'isDisabled' => $this->isOptionDisabled($value, $label),
+            ];
+        }
+
+        return [
+            ...parent::getFrontendProps(),
+            'options' => $options,
+            'isInline' => $this->isInline(),
+            'isAutofocused' => $this->isAutofocused(),
+            'gridAttributes' => $this->isInline() ? null : $this->getFrontendOptionsGridAttributes($this->getColumns(), $this->getGridDirection() ?? GridDirection::Column),
+        ];
     }
 }

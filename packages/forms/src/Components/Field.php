@@ -12,6 +12,7 @@ use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\StateCasts\EnumStateCast;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\ViewComponent;
+use Filament\Support\Enums\GridDirection;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\VerticalAlignment;
 use Filament\Support\Frontend\Frontend;
@@ -841,6 +842,54 @@ class Field extends Component implements Contracts\HasValidationRules
             'suffixIcon' => Frontend::icon($this->getSuffixIcon()),
             'suffixIconClass' => (new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getSuffixIconColor() ?? 'gray')->get('class'),
             'isSuffixInline' => $this->isSuffixInline(),
+            'prefixActions' => $this->getFrontendAffixActions($this->getPrefixActions()),
+            'suffixActions' => $this->getFrontendAffixActions($this->getSuffixActions()),
+        ];
+    }
+
+    /**
+     * The visible prefix or suffix actions, serialised like any action. Built-in actions that only act in the browser
+     * (copying a text input's value, revealing a password) are marked with `clientAction`, as their Alpine click
+     * handler has no meaning outside Alpine.
+     *
+     * @param  array<Action>  $actions
+     * @return array<array<string, mixed>>
+     */
+    protected function getFrontendAffixActions(array $actions): array
+    {
+        return collect($actions)
+            ->filter(fn (Action $action): bool => $action->isVisible())
+            ->map(fn (Action $action): array => [
+                ...$action->toFrontendArray(),
+                'clientAction' => match (true) {
+                    $action instanceof TextInput\Actions\CopyAction => 'copy',
+                    $action instanceof TextInput\Actions\ShowPasswordAction => 'showPassword',
+                    $action instanceof TextInput\Actions\HidePasswordAction => 'hidePassword',
+                    default => null,
+                },
+                ...(($action instanceof TextInput\Actions\CopyAction) ? [
+                    'copyMessage' => $action->getCopyMessage($this->getState()),
+                    'copyMessageDuration' => $action->getCopyMessageDuration($this->getState()),
+                ] : []),
+            ])
+            ->values()
+            ->all();
+    }
+
+    /**
+     * The classes and styles of a grid of options (radio buttons, checkboxes, toggle buttons), built by the same
+     * `grid()` attribute helper as the Blade output.
+     *
+     * @param  array<string, ?int> | int | null  $columns
+     * @return array{class: ?string, style: ?string}
+     */
+    protected function getFrontendOptionsGridAttributes(array | int | null $columns, GridDirection $direction): array
+    {
+        $attributes = (new FilamentComponentAttributeBag)->grid($columns, $direction);
+
+        return [
+            'class' => $attributes->get('class'),
+            'style' => $attributes->get('style'),
         ];
     }
 }

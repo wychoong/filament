@@ -616,4 +616,52 @@ class Slider extends Field implements Contracts\HasNestedRecursiveValidationRule
     {
         return is_array($this->getRawState());
     }
+
+    /**
+     * The same configuration the Alpine component passes to noUiSlider. JavaScript given as `RawJs` (tooltip and pip
+     * formatters, the pips filter) is sent as `{code}`, an expression the browser evaluates, as Blade inlines it.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $toFrontend = static function (mixed $value) use (&$toFrontend): mixed {
+            if ($value instanceof RawJs) {
+                return ['code' => (string) $value];
+            }
+
+            if (is_array($value)) {
+                return array_map($toFrontend, $value);
+            }
+
+            return $value;
+        };
+
+        $pipsMode = $this->getPipsMode();
+
+        return [
+            ...parent::getFrontendProps(),
+            'arePipsStepped' => $this->arePipsStepped(),
+            'behavior' => $this->getBehaviorForJs(),
+            'decimalPlaces' => $this->getDecimalPlaces(),
+            'fillTrack' => $this->getFillTrack(),
+            'isRtl' => $this->isRtl(),
+            'isVertical' => $this->isVertical(),
+            'maxDifference' => $this->getMaxDifference(),
+            'minDifference' => $this->getMinDifference(),
+            'maxValue' => $this->getMaxValue(),
+            'minValue' => $this->getMinValue(),
+            'nonLinearPoints' => $this->getNonLinearPoints(),
+            'pipsDensity' => $this->getPipsDensity(),
+            'pipsFilter' => $toFrontend($this->getPipsFilterForJs()),
+            'pipsFormatter' => $toFrontend($this->getPipsFormatterForJs()),
+            'pipsMode' => $pipsMode?->value,
+            'pipsValues' => $this->getPipsValues(),
+            'rangePadding' => $this->getRangePadding(),
+            'step' => $this->getStep(),
+            'tooltips' => $toFrontend($this->getTooltipsForJs()),
+            'hasTooltips' => $this->hasTooltips(),
+            'isMultiple' => $this->isMultiple(),
+        ];
+    }
 }

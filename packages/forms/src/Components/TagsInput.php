@@ -385,4 +385,32 @@ class TagsInput extends Field implements Contracts\HasAffixes, Contracts\HasNest
     {
         return parent::mutatesStateForValidation() || $this->hasStripCharacters() || $this->isTrimmed();
     }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $isReorderable = (! $this->isDisabled()) && $this->isReorderable();
+        $badgeAttributes = (new FilamentComponentAttributeBag)
+            ->class(['fi-badge', 'fi-size-md', 'fi-reorderable' => $isReorderable])
+            ->color(BadgeComponent::class, $this->getColor() ?? 'primary');
+
+        return [
+            ...parent::getFrontendProps(),
+            ...$this->getFrontendAffixProps(),
+            'placeholder' => $this->getPlaceholder(),
+            'isAutofocused' => $this->isAutofocused(),
+            'isReorderable' => $isReorderable,
+            'splitKeys' => array_values($this->getSplitKeys()),
+            'suggestions' => array_values(array_map(strval(...), $this->getSuggestions())),
+            'tagPrefix' => $this->getTagPrefix(),
+            'tagSuffix' => $this->getTagSuffix(),
+            'badgeClass' => $badgeAttributes->get('class'),
+            'badgeStyle' => $badgeAttributes->get('style'),
+            'deleteLabel' => __('filament-forms::components.tags_input.actions.delete.label'),
+            'tagAddedMessage' => __('filament-forms::components.tags_input.tag_added'),
+            'tagRemovedMessage' => __('filament-forms::components.tags_input.tag_removed'),
+        ];
+    }
 }

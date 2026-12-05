@@ -590,4 +590,39 @@ class KeyValue extends Field implements HasEmbeddedView
             app(KeyValueStateCast::class),
         ];
     }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $isDisabled = $this->isDisabled();
+        $reorderAction = $this->getAction('reorder');
+        $isReorderable = (! $isDisabled) && $this->isReorderable() && $reorderAction?->isVisible() && (! $reorderAction->isDisabled());
+        $isAddable = $this->isAddable() && (! $isDisabled);
+        $isDeletable = $this->isDeletable() && (! $isDisabled);
+
+        return [
+            ...parent::getFrontendProps(),
+            'canEditKeys' => $this->canEditKeys(),
+            'canEditValues' => $this->canEditValues(),
+            'keyLabel' => $this->getKeyLabel(),
+            'valueLabel' => $this->getValueLabel(),
+            'keyPlaceholder' => $this->getKeyPlaceholder(),
+            'valuePlaceholder' => $this->getValuePlaceholder(),
+            'isReorderable' => (bool) $isReorderable,
+            'addAction' => $isAddable ? $this->getAction('add')?->toFrontendArray() : null,
+            'deleteAction' => $isDeletable ? $this->getAction('delete')?->toFrontendArray() : null,
+            'reorderAction' => $isReorderable ? $reorderAction->toFrontendArray() : null,
+            'reorderColumnLabel' => __('filament-forms::components.key_value.columns.reorder.label'),
+            'actionsColumnLabel' => __('filament-forms::components.key_value.columns.actions.label'),
+            'moveUpLabel' => __('filament-forms::components.key_value.actions.move_up.label'),
+            'moveDownLabel' => __('filament-forms::components.key_value.actions.move_down.label'),
+            'reordering' => $isReorderable ? [
+                'row' => __('filament-forms::components.key_value.reordering.row'),
+                'position' => __('filament-forms::components.key_value.reordering.position'),
+                'moved' => __('filament-forms::components.key_value.reordering.moved'),
+            ] : null,
+        ];
+    }
 }

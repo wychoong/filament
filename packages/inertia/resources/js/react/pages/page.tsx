@@ -21,6 +21,7 @@ import { Notifications } from '../components/notifications.tsx'
 import { MissingView } from '../components/missing.tsx'
 import { Schema } from '../components/schema.tsx'
 import type { TableNode } from '../components/table/table.tsx'
+import { callComponentMethodRequest } from '../../core/http.ts'
 import { PageContext, type PageContextValue } from '../context.tsx'
 import {
     PanelLayout,
@@ -418,6 +419,37 @@ export default function FilamentPage({
                         onFinish?.()
                     },
                 },
+            )
+        },
+        callComponentMethod: (
+            componentKey,
+            method,
+            args = {},
+            nestingIndex = null,
+            signal,
+        ) => {
+            const stack = getMountedActions()
+            const level =
+                nestingIndex === null
+                    ? null
+                    : Math.min(nestingIndex, stack.length - 1)
+
+            return callComponentMethodRequest(
+                {
+                    _component: componentKey,
+                    _componentMethod: method,
+                    _arguments: args,
+                    _state: getPageState(),
+                    ...(level !== null && level >= 0
+                        ? {
+                              _action: identifyAction(
+                                  stack[level],
+                                  stack.slice(0, level),
+                              ),
+                          }
+                        : {}),
+                },
+                signal,
             )
         },
         selectedTableRecords,

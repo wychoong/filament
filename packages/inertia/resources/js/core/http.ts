@@ -54,6 +54,50 @@ export async function requestPageData<T>(
     return (await response.json()) as T
 }
 
+/**
+ * The answer of the page's `component` endpoint, which calls a method a schema component exposes to the front
+ * end (`#[Exposed]` in PHP): its result, or the validation errors it raised (`422`).
+ */
+export type ComponentMethodResponse<T = unknown> =
+    | { result: T; errors?: undefined }
+    | { result?: undefined; errors: Record<string, string[]> }
+
+export async function callComponentMethodRequest<T>(
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+): Promise<ComponentMethodResponse<T>> {
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-Filament-Endpoint': 'component',
+        'X-Requested-With': 'XMLHttpRequest',
+    }
+
+    const xsrfToken = readCookie('XSRF-TOKEN')
+
+    if (xsrfToken) {
+        headers['X-XSRF-TOKEN'] = xsrfToken
+    }
+
+    const response = await fetch(window.location.href, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(body),
+        credentials: 'same-origin',
+        signal,
+    })
+
+    if (response.status === 422) {
+        return (await response.json()) as ComponentMethodResponse<T>
+    }
+
+    if (!response.ok) {
+        throw new Error(`Filament's [component] endpoint answered ${response.status}.`)
+    }
+
+    return (await response.json()) as ComponentMethodResponse<T>
+}
+
 export function readCookie(name: string): string | null {
     const match = document.cookie
         .split('; ')

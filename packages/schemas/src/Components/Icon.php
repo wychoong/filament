@@ -9,6 +9,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasColor;
 use Filament\Support\Concerns\HasTooltip;
 use Filament\Support\Enums\IconSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Js;
@@ -141,5 +142,30 @@ class Icon extends Component implements HasEmbeddedView
         ]))->class(['fi-sr-only']);
 
         return $html . '<span ' . $accessibleAttributes->toHtml() . '></span>';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $size = $this->getSize();
+        $icon = $this->getIcon();
+        $attributes = (new FilamentComponentAttributeBag)
+            ->color(IconComponent::class, $this->getColor() ?? 'primary')
+            ->class([
+                'fi-sc-icon',
+                'fi-sc-icon-htmlable' => $icon instanceof Htmlable,
+            ]);
+        $tooltip = $this->getTooltip();
+
+        return [
+            'icon' => Frontend::icon($icon, size: $size instanceof IconSize ? $size : IconSize::Medium),
+            'size' => ($size instanceof IconSize) ? $size->value : ($size ?? 'md'),
+            'class' => $attributes->get('class'),
+            'style' => $attributes->get('style'),
+            'tooltip' => Frontend::text($tooltip),
+            'ariaLabel' => Frontend::text($this->getExtraAttributes()['aria-label'] ?? null),
+        ];
     }
 }

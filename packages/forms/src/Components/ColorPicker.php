@@ -219,4 +219,19 @@ class ColorPicker extends Field implements Contracts\HasAffixes, HasEmbeddedView
             inlineLabelVerticalAlignment: VerticalAlignment::Center,
         );
     }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            ...$this->getFrontendAffixProps(),
+            'format' => $this->getFormat(),
+            'placeholder' => $this->getPlaceholder(),
+            'isAutofocused' => $this->isAutofocused(),
+            'panelLabel' => __('filament-forms::components.color_picker.panel_label'),
+        ];
+    }
 }

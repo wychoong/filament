@@ -1,0 +1,88 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+    applyMask,
+    formatInput,
+    money,
+} from '../../packages/inertia/resources/js/core/mask.ts'
+import {
+    parseDateTimeState,
+    toIsoDate,
+    toLanguageTag,
+    toWeekStartsOn,
+    withDate,
+    withTime,
+} from '../../packages/inertia/resources/js/core/dates.ts'
+import {
+    moveItem,
+    normalizeSearchText,
+    rowsFromState,
+    splitTags,
+    stateFromRows,
+} from '../../packages/inertia/resources/js/core/fields.ts'
+
+test('static masks format input as Alpine’s mask plugin does', () => {
+    assert.equal(formatInput('99/99/9999', '12252024'), '12/25/2024')
+    assert.equal(formatInput('99/99/9999', '12/2'), '12/2')
+    assert.equal(formatInput('(999) 999-9999', '5551234567x'), '(555) 123-4567')
+    assert.equal(formatInput('aa-999', '1ab234'), 'ab-123')
+    assert.equal(formatInput('99-99', 'ab'), '')
+})
+
+test('dynamic masks evaluate `$input` and `$money()`', () => {
+    assert.equal(applyMask({ code: '$money($input)' }, '1234567.891'), '1,234,567.89')
+    assert.equal(applyMask({ code: "$money($input, ',', '.', 2)" }, '1234,5'), '1.234,5')
+    assert.equal(
+        applyMask({ code: "$input.startsWith('34') ? '9999 999999 99999' : '9999 9999 9999 9999'" }, '341234'),
+        '3412 34',
+    )
+    assert.equal(money('-'), '-')
+    assert.equal(applyMask(null, 'free text'), 'free text')
+})
+
+test('date-time picker state keeps its time when the date changes, and its date when the time changes', () => {
+    assert.deepEqual(parseDateTimeState('2026-12-05 09:30:15'), {
+        date: '2026-12-05',
+        hour: 9,
+        minute: 30,
+        second: 15,
+    })
+    assert.equal(parseDateTimeState(''), null)
+    assert.equal(parseDateTimeState('not a date'), null)
+    assert.equal(withDate('2026-12-05 09:30:00', '2027-01-02'), '2027-01-02 09:30:00')
+    assert.equal(withDate(null, '2027-01-02'), '2027-01-02 00:00:00')
+    assert.equal(withTime('2026-12-05 09:30:00', { hour: 23 }, '2000-01-01'), '2026-12-05 23:30:00')
+    assert.equal(withTime(null, { minute: 75 }, '2000-01-01'), '2000-01-01 00:59:00')
+    assert.equal(toIsoDate('2026-12-31 23:59:59'), '2026-12-31')
+    assert.equal(toLanguageTag('pt_BR'), 'pt-BR')
+    assert.equal(toWeekStartsOn(1), 1)
+    assert.equal(toWeekStartsOn(7), 0)
+})
+
+test('tags are split at the split keys and reordered', () => {
+    assert.deepEqual(splitTags('a, b,,c ', [',']), ['a', 'b', 'c'])
+    assert.deepEqual(splitTags('one two', ['Space']), ['one', 'two'])
+    assert.deepEqual(splitTags(' solo ', ['Enter']), ['solo'])
+    assert.deepEqual(moveItem(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a'])
+    assert.deepEqual(moveItem(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b'])
+})
+
+test('key-value rows round-trip to state, leaving out rows without a key', () => {
+    assert.deepEqual(rowsFromState([{ key: 'a', value: '1' }, { key: 'b', value: null }]), [
+        { key: 'a', value: '1' },
+        { key: 'b', value: '' },
+    ])
+    assert.deepEqual(rowsFromState({ a: 1 }), [{ key: 'a', value: '1' }])
+    assert.deepEqual(rowsFromState(null), [])
+    assert.deepEqual(
+        stateFromRows([
+            { key: 'a', value: '1' },
+            { key: '', value: 'x' },
+        ]),
+        [{ key: 'a', value: '1' }],
+    )
+})
+
+test('checkbox list search ignores case and accents', () => {
+    assert.equal(normalizeSearchText('  Crème Brûlée '), 'creme brulee')
+})

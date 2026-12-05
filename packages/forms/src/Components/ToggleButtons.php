@@ -16,6 +16,7 @@ use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Size;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\ButtonComponent;
@@ -507,5 +508,55 @@ class ToggleButtons extends Field implements Contracts\CanDisableOptions, HasEmb
     public function hasNullableBooleanState(): bool
     {
         return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $isDisabled = $this->isDisabled();
+        $isGrouped = $this->isGrouped();
+        $size = $this->getSize();
+        $iconSize = match ($size) {
+            Size::ExtraSmall, Size::Small => IconSize::Small,
+            default => null,
+        };
+        $options = [];
+
+        foreach ($this->getOptions() as $value => $label) {
+            $isOptionDisabled = $isDisabled || $this->isOptionDisabled($value, $label);
+            $attributes = (new FilamentComponentAttributeBag)
+                ->class([
+                    'fi-btn',
+                    'fi-btn-group-btn' => $isGrouped,
+                    ($size instanceof Size) ? "fi-size-{$size->value}" : $size,
+                    'fi-disabled' => $isOptionDisabled,
+                ])
+                ->color(ButtonComponent::class, $this->getColor($value) ?? 'primary');
+
+            $options[] = [
+                'value' => (string) $value,
+                'label' => Frontend::text($label),
+                'icon' => Frontend::icon($this->getIcon($value), size: $iconSize ?? IconSize::Medium),
+                'tooltip' => Frontend::text($this->getTooltip($value)),
+                'isDisabled' => $isOptionDisabled,
+                'class' => $attributes->get('class'),
+                'style' => $attributes->get('style'),
+            ];
+        }
+
+        return [
+            ...parent::getFrontendProps(),
+            'options' => $options,
+            'iconSize' => $iconSize?->value,
+            'isGrouped' => $isGrouped,
+            'isInline' => $this->isInline(),
+            'isMultiple' => $this->isMultiple(),
+            'isFullWidth' => $this->isFullWidth(),
+            'isAutofocused' => $this->isAutofocused(),
+            'areButtonLabelsHidden' => $this->areButtonLabelsHidden(),
+            'gridAttributes' => ($isGrouped || $this->isInline()) ? null : $this->getFrontendOptionsGridAttributes($this->getColumns(), $this->getGridDirection() ?? GridDirection::Column),
+        ];
     }
 }

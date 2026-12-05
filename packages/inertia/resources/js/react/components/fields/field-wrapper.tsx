@@ -1,8 +1,10 @@
-import type { ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { ComponentNode } from '../../../core/types.ts'
 import { useFieldError } from '../../context.tsx'
 import { classNames, isFilled, textProps } from '../../utilities.tsx'
+import { Action } from '../actions/action.tsx'
 import { Icon } from '../icon.tsx'
+import { Tooltip } from '../tooltip.tsx'
 import { Schema } from '../schema.tsx'
 
 /**
@@ -166,29 +168,145 @@ export function FieldWrapper({
     )
 }
 
+export type ClientActionHandlers = Partial<
+    Record<'copy' | 'showPassword' | 'hidePassword', () => void>
+> & {
+    /** Hides an action rendered by the browser, such as "Show password" while the password is shown. */
+    isHidden?: (clientAction: string | null) => boolean
+}
+
 /**
- * The markup of `Field::wrapInputHtml()`: the bordered input wrapper with its prefix and suffix.
+ * Prefix or suffix actions (`prefixAction()`, `suffixAction()`), in the `fi-input-wrp-actions` container. Built-in
+ * actions that only act in the browser (`clientAction`: copy, show or hide the password) run here instead of on
+ * the server; every other action is opened or run through the page's action endpoint like any action.
+ */
+function AffixActions({
+    actions,
+    clientActions,
+}: {
+    actions: Array<ComponentNode & { clientAction?: string | null }>
+    clientActions?: ClientActionHandlers
+}) {
+    const visibleActions = actions.filter(
+        (action) => !clientActions?.isHidden?.(action.clientAction ?? null),
+    )
+
+    if (visibleActions.length === 0) {
+        return null
+    }
+
+    return (
+        <div className="fi-input-wrp-actions">
+            {visibleActions.map((action) => (
+                <AffixAction
+                    key={(action as { key?: string }).key ?? action.type}
+                    action={action}
+                    clientActions={clientActions}
+                />
+            ))}
+        </div>
+    )
+}
+
+function AffixAction({
+    action,
+    clientActions,
+}: {
+    action: ComponentNode & {
+        clientAction?: string | null
+        copyMessage?: string
+        copyMessageDuration?: number
+    }
+    clientActions?: ClientActionHandlers
+}) {
+    const [copyMessage, setCopyMessage] = useState<string | null>(null)
+    const element = useRef<HTMLSpanElement>(null)
+
+    const clientAction = action.clientAction as
+        | 'copy'
+        | 'showPassword'
+        | 'hidePassword'
+        | null
+        | undefined
+
+    if (!clientAction) {
+        return <Action node={action} />
+    }
+
+    const onClick = () => {
+        const handler = clientActions?.[clientAction]
+
+        if (handler) {
+            handler()
+
+            return
+        }
+
+        if (clientAction === 'copy') {
+            const input = element.current
+                ?.closest('.fi-input-wrp')
+                ?.querySelector('input')
+
+            window.navigator.clipboard
+                ?.writeText(input?.value ?? '')
+                .catch(() => {})
+            setCopyMessage(action.copyMessage ?? '')
+            window.setTimeout(
+                () => setCopyMessage(null),
+                action.copyMessageDuration ?? 2000,
+            )
+        }
+    }
+
+    return (
+        <Tooltip
+            content={copyMessage}
+            open={copyMessage !== null}
+            isAlwaysMounted={clientAction === 'copy'}
+            render={<span ref={element} />}
+        >
+            <Action node={action} onClick={onClick} />
+        </Tooltip>
+    )
+}
+
+/**
+ * The markup of `Field::wrapInputHtml()`: the bordered input wrapper with its prefix and suffix, including their
+ * actions.
  */
 export function InputWrapper({
     node,
     children,
     className,
+    clientActions,
+    isDisabled,
 }: {
     node: ComponentNode
     children: ReactNode
     className?: string
+    clientActions?: ClientActionHandlers
+    /** Overrides the field's own disabled state, for fields whose wrapper follows their input. */
+    isDisabled?: boolean
 }) {
     const props = node.props
     const error = useFieldError(node.statePath)
-    const hasPrefix = Boolean(props.prefixIcon) || isFilled(props.prefixLabel)
-    const hasSuffix = Boolean(props.suffixIcon) || isFilled(props.suffixLabel)
+    const prefixActions = (props.prefixActions ?? []) as ComponentNode[]
+    const suffixActions = (props.suffixActions ?? []) as ComponentNode[]
+    const hasPrefix =
+        prefixActions.length > 0 ||
+        Boolean(props.prefixIcon) ||
+        isFilled(props.prefixLabel)
+    const hasSuffix =
+        suffixActions.length > 0 ||
+        Boolean(props.suffixIcon) ||
+        isFilled(props.suffixLabel)
 
     return (
         <div
             className={classNames(
                 'fi-input-wrp',
                 {
-                    'fi-disabled': props.isDisabled,
+                    'fi-disabled': isDisabled ?? props.isDisabled,
                     'fi-invalid': Boolean(error),
                 },
                 className,
@@ -207,6 +325,10 @@ export function InputWrapper({
                         },
                     )}
                 >
+                    <AffixActions
+                        actions={prefixActions}
+                        clientActions={clientActions}
+                    />
                     <Icon
                         icon={props.prefixIcon}
                         className={props.prefixIconClass}
@@ -241,10 +363,37 @@ export function InputWrapper({
                         icon={props.suffixIcon}
                         className={props.suffixIconClass}
                     />
+                    <AffixActions
+                        actions={suffixActions}
+                        clientActions={clientActions}
+                    />
                 </div>
             )}
         </div>
     )
+}
+
+/**
+ * Whether the field has an inline prefix or suffix, which gives its input the `fi-input-has-inline-*` classes.
+ */
+export function useInlineAffixes(node: ComponentNode): {
+    hasInlinePrefix: boolean
+    hasInlineSuffix: boolean
+} {
+    const props = node.props
+
+    return {
+        hasInlinePrefix:
+            Boolean(props.isPrefixInline) &&
+            ((props.prefixActions ?? []).length > 0 ||
+                Boolean(props.prefixIcon) ||
+                isFilled(props.prefixLabel)),
+        hasInlineSuffix:
+            Boolean(props.isSuffixInline) &&
+            ((props.suffixActions ?? []).length > 0 ||
+                Boolean(props.suffixIcon) ||
+                isFilled(props.suffixLabel)),
+    }
 }
 
 /**

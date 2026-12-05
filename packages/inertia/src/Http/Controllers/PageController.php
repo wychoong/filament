@@ -15,6 +15,8 @@ use Filament\Inertia\Serializers\PageSerializer;
 use Filament\Notifications\NotificationMailbox;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Exposed;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Hosts\HostContext;
 use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +28,8 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
 use Inertia\Support\Header;
+use ReflectionAttribute;
+use ReflectionMethod;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -80,6 +84,7 @@ class PageController
             'submit' => $this->submit($page, $request),
             'schema' => $this->refreshSchema($page, $request),
             'action' => $this->runAction($page, $request),
+            'component' => $this->callComponentMethod($page, $request),
             'database-notifications' => $this->databaseNotifications($request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
@@ -96,6 +101,54 @@ class PageController
         $search = $request->query('_globalSearch');
 
         return response()->json(app(GlobalSearchSerializer::class)->search(is_string($search) ? $search : ''));
+    }
+
+    /**
+     * Calls a method of a schema component that the component exposes to the front end (`#[Exposed]`, such as a
+     * select's `getSearchResultsForJs()`), and answers its result as JSON. The component is resolved by its key from
+     * the page's schemas, rebuilt with the posted `_state` (only schema state is filled), or from an open action's
+     * modal when the open actions are sent in `_action`, which are restored and authorised first. Nothing but a
+     * method marked `#[Exposed]` on a visible component can be called (`callSchemaComponentMethod()`).
+     */
+    protected function callComponentMethod(object $page, Request $request): JsonResponse
+    {
+        $componentKey = $request->input('_component');
+        $method = $request->input('_componentMethod');
+
+        abort_unless(is_string($componentKey) && filled($componentKey) && is_string($method) && filled($method), 400, 'The component method cannot be called.');
+
+        $this->fillState($page, $request);
+
+        $host = $page;
+
+        if (ActionIdentity::hasIdentity($request)) {
+            abort_unless(method_exists($page, 'mountAction'), 403, 'The component method cannot be called.');
+
+            $identity = ActionIdentity::fromRequest($request);
+            $host = $this->resolveActionHost($page, $identity);
+
+            $this->prepareUserMenuAction($host, $identity);
+
+            abort_unless($this->restoreMountedActions($host, $identity->getLevels()), 403, 'The component method cannot be called.');
+        }
+
+        abort_unless(method_exists($host, 'callSchemaComponentMethod') && method_exists($host, 'getSchemaComponent'), 404);
+        $component = $host->getSchemaComponent($componentKey);
+
+        abort_unless($component !== null, 404, 'The component was not found.');
+        abort_unless(
+            method_exists($component, $method) && filled((new ReflectionMethod($component, $method))->getAttributes(Exposed::class, ReflectionAttribute::IS_INSTANCEOF)),
+            403,
+            'The component method cannot be called.',
+        );
+
+        try {
+            $result = $host->callSchemaComponentMethod($componentKey, $method, $this->getArrayInput($request, '_arguments'));
+        } catch (ValidationException $exception) {
+            return response()->json(['errors' => $exception->errors()], 422);
+        }
+
+        return response()->json(['result' => Frontend::value($result)]);
     }
 
     /**

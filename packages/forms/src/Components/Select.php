@@ -2208,48 +2208,84 @@ class Select extends Field implements Contracts\CanDisableOptions, Contracts\Has
     }
 
     /**
-     * Round 1 serialises static options for a single select. Options loaded on search and relationships
-     * are a later round.
+     * The options are sent with the field, evaluated now (a `live()` refresh sends them again with the new state).
+     * Search results from `getSearchResultsUsing()` and labels from `getOptionLabelUsing()` are loaded through the
+     * page's component endpoint, which calls the select's exposed `getSearchResultsForJs()` and
+     * `getOptionLabelsForJs()`. The labels of the current state are sent with the field, so the browser needs no
+     * request to show them.
      *
      * @return array<string, mixed>
      */
     protected function getFrontendProps(): array
     {
-        $options = [];
+        $isHtmlAllowed = $this->isHtmlAllowed();
+        $isMultiple = $this->isMultiple();
+        $state = $this->getRawState();
+        $options = $this->getOptions();
 
-        foreach ($this->getOptions() as $value => $label) {
+        $toOption = fn (string | int $value, mixed $label, ?string $group = null): array => [
+            'value' => (string) $value,
+            'label' => $isHtmlAllowed ? ['html' => (string) $label] : Frontend::text($label),
+            'group' => $group,
+            'isDisabled' => $this->isOptionDisabled($value, $label),
+        ];
+
+        $frontendOptions = [];
+
+        foreach ($options as $value => $label) {
             if (is_array($label)) {
                 foreach ($label as $groupedValue => $groupedLabel) {
-                    $options[] = [
-                        'value' => (string) $groupedValue,
-                        'label' => Frontend::text($groupedLabel),
-                        'group' => (string) $value,
-                        'isDisabled' => $this->isOptionDisabled($groupedValue, $groupedLabel),
-                    ];
+                    $frontendOptions[] = $toOption($groupedValue, $groupedLabel, (string) $value);
                 }
 
                 continue;
             }
 
-            $options[] = [
-                'value' => (string) $value,
-                'label' => Frontend::text($label),
-                'group' => null,
-                'isDisabled' => $this->isOptionDisabled($value, $label),
-            ];
+            $frontendOptions[] = $toOption($value, $label);
+        }
+
+        $optionLabels = [];
+
+        if (filled($state)) {
+            if ($isMultiple) {
+                foreach ($this->getOptionLabels(withDefaults: false, options: $options) as $value => $label) {
+                    $optionLabels[(string) $value] = $isHtmlAllowed ? ['html' => (string) $label] : Frontend::text($label);
+                }
+            } elseif (filled($label = $this->resolveOptionLabel(withDefault: false, options: $options))) {
+                $optionLabels[(string) $state] = $isHtmlAllowed ? ['html' => (string) $label] : Frontend::text($label);
+            }
         }
 
         return [
             ...parent::getFrontendProps(),
             ...$this->getFrontendAffixProps(),
-            'options' => $options,
+            'options' => $frontendOptions,
+            'optionLabels' => (object) $optionLabels,
             'placeholder' => $this->getPlaceholder(),
             'canSelectPlaceholder' => $this->canSelectPlaceholder(),
-            'isNative' => $this->isNative(),
-            'isMultiple' => $this->isMultiple(),
+            'isNative' => (! ($this->isSearchable() || $isMultiple || $isHtmlAllowed)) && $this->isNative(),
+            'isMultiple' => $isMultiple,
             'isAutofocused' => $this->isAutofocused(),
             'isSearchable' => $this->isSearchable(),
+            'isHtmlAllowed' => $isHtmlAllowed,
+            'isReorderable' => $this->isReorderable(),
+            'canOptionLabelsWrap' => $this->canOptionLabelsWrap(),
+            'hasDynamicSearchResults' => $this->hasDynamicSearchResults(),
+            'hasInitialNoOptionsMessage' => $this->hasInitialNoOptionsMessage(),
+            'maxItems' => $this->getMaxItems(),
+            'maxItemsMessage' => $this->getMaxItemsMessage(),
+            'optionsLimit' => $this->getOptionsLimit(),
+            'position' => $this->getPosition(),
+            'searchDebounce' => $this->getSearchDebounce(),
             'noOptionsMessage' => Frontend::text($this->getNoOptionsMessage()),
+            'noSearchResultsMessage' => Frontend::text($this->getNoSearchResultsMessage()),
+            'searchPrompt' => Frontend::text($this->getSearchPrompt()),
+            'searchingMessage' => $this->getSearchingMessage(),
+            'loadingMessage' => $this->getLoadingMessage(),
+            'searchLabel' => __('filament-forms::components.select.search_label'),
+            'clearButtonLabel' => __('filament-forms::components.select.actions.clear.label'),
+            'removeButtonLabel' => __('filament-forms::components.select.actions.remove_option.label'),
+            'errorMessage' => __('filament-forms::components.select.error_message'),
         ];
     }
 }

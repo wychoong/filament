@@ -1,80 +1,26 @@
 import { Switch } from '@ui-sdk/react/switch'
-import { useEffect, useRef } from 'react'
-import type { Text } from '../../../core/types.ts'
+import { useEffect, useRef, useState } from 'react'
+import { applyMask } from '../../../core/mask.ts'
 import type { FilamentComponentProps } from '../../registry.tsx'
-import { useFieldError, useFieldState, usePage } from '../../context.tsx'
+import { useFieldError, useFieldState } from '../../context.tsx'
+import { useLiveUpdates } from './live.ts'
 import { classNames, plainText } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
+import { CheckboxList, Hidden, Radio, ToggleButtons } from './choice.tsx'
+import { ColorPicker } from './color-picker.tsx'
+import { DateTimePicker } from './date-time-picker.tsx'
+import { KeyValue } from './key-value.tsx'
+import { Select } from './select.tsx'
+import { Slider } from './slider.tsx'
+import { TagsInput } from './tags-input.tsx'
 import {
     FieldWrapper,
     InputWrapper,
     useAccessibilityAttributes,
+    useInlineAffixes,
 } from './field-wrapper.tsx'
 
-/**
- * Sends a live field's change to the server (`->live()` in PHP), debounced, or on blur with
- * `->live(onBlur: true)`. The value before the first change is sent too, as `$old` for hooks.
- */
-/**
- * Milliseconds from a debounce given in PHP as a number of milliseconds, or as `500ms` or `1s`.
- */
-function parseDuration(duration: unknown): number {
-    const value = Number.parseFloat(String(duration ?? 0)) || 0
-
-    return /\ds$/.test(String(duration)) ? value * 1000 : value
-}
-
-export function useLiveUpdates(node: FilamentComponentProps['node']) {
-    const { refreshSchema } = usePage()
-    const timeout = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const oldValue = useRef<{ value: unknown } | null>(null)
-
-    useEffect(
-        () => () => {
-            if (timeout.current) {
-                clearTimeout(timeout.current)
-            }
-        },
-        [],
-    )
-
-    const send = () => {
-        if (!oldValue.current || !node.statePath) {
-            return
-        }
-
-        const { value } = oldValue.current
-        oldValue.current = null
-
-        refreshSchema(node.statePath, value)
-    }
-
-    return {
-        onChange: (previousValue: unknown) => {
-            if (!node.props.isLive || !node.statePath) {
-                return
-            }
-
-            oldValue.current ??= { value: previousValue }
-
-            if (node.props.isLiveOnBlur) {
-                return
-            }
-
-            if (timeout.current) {
-                clearTimeout(timeout.current)
-            }
-
-            const debounce = parseDuration(node.props.liveDebounce)
-            timeout.current = setTimeout(send, debounce)
-        },
-        onBlur: () => {
-            if (node.props.isLive && node.props.isLiveOnBlur) {
-                send()
-            }
-        },
-    }
-}
+export { useLiveUpdates } from './live.ts'
 
 function toInputValue(value: unknown): string {
     if (value === null || value === undefined) {
@@ -91,29 +37,58 @@ export function TextInput({ node }: FilamentComponentProps) {
     )
     const accessibilityAttributes = useAccessibilityAttributes(node)
     const live = useLiveUpdates(node)
-    const hasInlinePrefix =
-        props.isPrefixInline && (props.prefixIcon || props.prefixLabel)
-    const hasInlineSuffix =
-        props.isSuffixInline && (props.suffixIcon || props.suffixLabel)
+    const { hasInlinePrefix, hasInlineSuffix } = useInlineAffixes(node)
+    const [isPasswordRevealed, setIsPasswordRevealed] = useState(false)
+    const isPasswordRevealable = Boolean(props.isPasswordRevealable)
+    const mask = props.mask as string | { code: string } | null | undefined
     const datalistOptions: string[] =
         !props.isDisabled && !props.isReadOnly
             ? (props.datalistOptions ?? [])
             : []
 
+    const type = isPasswordRevealable
+        ? isPasswordRevealed
+            ? 'text'
+            : 'password'
+        : mask
+          ? 'text'
+          : (props.type ?? 'text')
+
     return (
         <FieldWrapper node={node}>
-            <InputWrapper node={node} className="fi-fo-text-input">
+            <InputWrapper
+                node={node}
+                className="fi-fo-text-input"
+                clientActions={
+                    isPasswordRevealable
+                        ? {
+                              showPassword: () => setIsPasswordRevealed(true),
+                              hidePassword: () => setIsPasswordRevealed(false),
+                              isHidden: (clientAction) =>
+                                  (clientAction === 'showPassword' &&
+                                      isPasswordRevealed) ||
+                                  (clientAction === 'hidePassword' &&
+                                      !isPasswordRevealed),
+                          }
+                        : undefined
+                }
+            >
                 <input
                     {...accessibilityAttributes}
                     id={props.id}
-                    type={props.type ?? 'text'}
+                    type={type}
                     className={classNames('fi-input', {
-                        'fi-input-has-inline-prefix': Boolean(hasInlinePrefix),
-                        'fi-input-has-inline-suffix': Boolean(hasInlineSuffix),
+                        'fi-input-has-inline-prefix': hasInlinePrefix,
+                        'fi-input-has-inline-suffix': hasInlineSuffix,
+                        'fi-revealable': isPasswordRevealable,
                     })}
                     value={toInputValue(value)}
                     onChange={(event) => {
-                        setValue(event.target.value)
+                        setValue(
+                            mask
+                                ? applyMask(mask, event.target.value)
+                                : event.target.value,
+                        )
                         live.onChange(value)
                     }}
                     onBlur={live.onBlur}
@@ -306,149 +281,19 @@ export function Toggle({ node }: FilamentComponentProps) {
     )
 }
 
-type SelectOption = {
-    value: string
-    label: Text
-    group: string | null
-    isDisabled: boolean
-}
-
-/**
- * The native select. The searchable, multiple select uses the UI SDK in a later milestone.
- */
-export function Select({ node }: FilamentComponentProps) {
-    const props = node.props
-    const [value, setValue] = useFieldState<
-        string | number | Array<string | number> | null
-    >(node.statePath)
-    const accessibilityAttributes = useAccessibilityAttributes(node)
-    const live = useLiveUpdates(node)
-    const options: SelectOption[] = props.options ?? []
-    const groups = new Map<string | null, SelectOption[]>()
-
-    for (const option of options) {
-        groups.set(option.group, [...(groups.get(option.group) ?? []), option])
-    }
-
-    const renderOptions = (groupOptions: SelectOption[]) =>
-        groupOptions.map((option) => (
-            <option
-                key={option.value}
-                value={option.value}
-                disabled={option.isDisabled}
-            >
-                {plainText(option.label)}
-            </option>
-        ))
-
-    return (
-        <FieldWrapper node={node} className="fi-fo-select-wrp">
-            <InputWrapper
-                node={node}
-                className="fi-fo-select fi-fo-select-native"
-            >
-                <select
-                    {...accessibilityAttributes}
-                    id={props.id}
-                    className="fi-select-input"
-                    multiple={props.isMultiple}
-                    value={
-                        props.isMultiple
-                            ? (Array.isArray(value) ? value : []).map(String)
-                            : value === null || value === undefined
-                              ? ''
-                              : String(value)
-                    }
-                    onChange={(event) => {
-                        if (props.isMultiple) {
-                            setValue(
-                                Array.from(
-                                    event.target.selectedOptions,
-                                    (option) => option.value,
-                                ),
-                            )
-                        } else {
-                            setValue(
-                                event.target.value === ''
-                                    ? null
-                                    : event.target.value,
-                            )
-                        }
-
-                        live.onChange(value)
-                        live.onBlur()
-                    }}
-                    autoFocus={props.isAutofocused}
-                    disabled={props.isDisabled}
-                    required={props.isRequired && !props.isDisabled}
-                >
-                    {!props.isMultiple && (
-                        <option value="" disabled={!props.canSelectPlaceholder}>
-                            {props.placeholder ?? ''}
-                        </option>
-                    )}
-
-                    {[...groups.entries()].map(([group, groupOptions]) =>
-                        group === null ? (
-                            renderOptions(groupOptions)
-                        ) : (
-                            <optgroup key={group} label={group}>
-                                {renderOptions(groupOptions)}
-                            </optgroup>
-                        ),
-                    )}
-                </select>
-            </InputWrapper>
-        </FieldWrapper>
-    )
-}
-
-export function DateTimePicker({ node }: FilamentComponentProps) {
-    const props = node.props
-    const [value, setValue] = useFieldState<string | null>(node.statePath)
-    const accessibilityAttributes = useAccessibilityAttributes(node)
-    const live = useLiveUpdates(node)
-
-    return (
-        <FieldWrapper node={node}>
-            <InputWrapper node={node} className="fi-fo-date-time-picker">
-                <input
-                    {...accessibilityAttributes}
-                    id={props.id}
-                    type={props.type}
-                    className="fi-input"
-                    value={toInputValue(value)}
-                    onChange={(event) => {
-                        setValue(
-                            event.target.value === ''
-                                ? null
-                                : event.target.value,
-                        )
-                        live.onChange(value)
-                    }}
-                    onBlur={live.onBlur}
-                    autoFocus={props.isAutofocused}
-                    disabled={props.isDisabled}
-                    max={props.maxDate ?? undefined}
-                    min={props.minDate ?? undefined}
-                    placeholder={
-                        props.placeholder
-                            ? plainText(props.placeholder)
-                            : undefined
-                    }
-                    readOnly={props.isReadOnly}
-                    required={props.isRequired && !props.isDisabled}
-                    step={props.step ?? undefined}
-                />
-            </InputWrapper>
-        </FieldWrapper>
-    )
-}
-
 export const fieldComponents = {
-    'filament-forms::components.checkbox': Checkbox,
+    'filament-forms::components.checkbox-list': CheckboxList,
+    'filament-forms::components.color-picker': ColorPicker,
     'filament-forms::components.date-time-picker': DateTimePicker,
+    'filament-forms::components.hidden': Hidden,
+    'filament-forms::components.key-value': KeyValue,
+    'filament-forms::components.radio': Radio,
     'filament-forms::components.select': Select,
+    'filament-forms::components.slider': Slider,
+    'filament-forms::components.tags-input': TagsInput,
+    'filament-forms::components.toggle-buttons.grouped': ToggleButtons,
+    'filament-forms::components.toggle-buttons.index': ToggleButtons,
+    'filament-forms::components.checkbox': Checkbox,
     'filament-forms::components.text-input': TextInput,
     'filament-forms::components.textarea': Textarea,
     'filament-forms::components.toggle': Toggle,
