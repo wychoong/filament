@@ -108,6 +108,7 @@ cat > app/Providers/Filament/DemoPanelProvider.php <<'PHP'
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\GadgetCards;
 use App\Filament\Resources\Gadgets\GadgetResource;
 use App\Filament\Resources\Tasks\TaskResource;
 use App\Filament\Widgets\TasksByPriority;
@@ -150,6 +151,7 @@ class DemoPanelProvider extends PanelProvider
             ])
             ->pages([
                 Dashboard::class,
+                GadgetCards::class,
             ])
             ->widgets([
                 TasksOverview::class,
@@ -834,10 +836,16 @@ cat > app/Models/Gadget.php <<'PHP'
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 class Gadget extends Model
 {
     protected $guarded = [];
+
+    public function owner(): MorphTo
+    {
+        return $this->morphTo();
+    }
 
     protected function casts(): array
     {
@@ -847,6 +855,7 @@ class Gadget extends Model
             'specs' => 'array',
             'settings' => 'array',
             'tags' => 'array',
+            'labels' => 'array',
         ];
     }
 }
@@ -880,6 +889,11 @@ return new class extends Migration
             $table->text('config')->nullable();
             $table->string('photo')->nullable();
             $table->string('manual')->nullable();
+            $table->unsignedInteger('sort')->nullable();
+            $table->string('code')->nullable();
+            $table->nullableMorphs('owner');
+            $table->json('labels')->nullable();
+            $table->string('avatar')->nullable();
             $table->timestamps();
         });
     }
@@ -896,6 +910,9 @@ use App\Filament\Resources\Gadgets\Pages\EditGadget;
 use App\Filament\Resources\Gadgets\Pages\ListGadgets;
 use App\Filament\Resources\Gadgets\Pages\ViewGadget;
 use App\Models\Gadget;
+use App\Models\Task;
+use App\Models\User;
+use Filament\Actions\BulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\CodeEditor;
@@ -904,6 +921,8 @@ use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
+use Filament\Forms\Components\MorphToSelect;
+use Filament\Forms\Components\OneTimeCodeInput;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -935,6 +954,7 @@ use Filament\Tables\Columns\TextInputColumn;
 use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The kitchen sink: display and editable columns, a column group, toggleable columns, summaries and record groups;
@@ -999,6 +1019,27 @@ class GadgetResource extends Resource
                             $manual
                                 ->disk('public')
                                 ->directory('manuals'),
+                        ]),
+                    Step::make('Extras')
+                        ->icon(Heroicon::OutlinedPuzzlePiece)
+                        ->schema([
+                            OneTimeCodeInput::make('code')
+                                ->label('Activation code'),
+                            MorphToSelect::make('owner')
+                                ->types([
+                                    MorphToSelect\Type::make(User::class)->titleAttribute('name'),
+                                    MorphToSelect\Type::make(Task::class)->titleAttribute('title'),
+                                ])
+                                ->searchable(),
+                            Select::make('labels')
+                                ->options(['sale' => 'On sale', 'new' => 'New', 'gift' => 'Gift idea', 'eco' => 'Eco'])
+                                ->multiple()
+                                ->reorderable(),
+                            FileUpload::make('avatar')
+                                ->avatar()
+                                ->image()
+                                ->disk('public')
+                                ->directory('avatars'),
                         ]),
                 ])
                     ->skippable()
@@ -1077,7 +1118,7 @@ class GadgetResource extends Resource
                         ->sortable()
                         ->summarize(Average::make()->label('Average')->money('usd')),
                 ]),
-                SelectColumn::make('category')->options(self::CATEGORIES),
+                SelectColumn::make('category')->options(self::CATEGORIES)->searchableOptions(),
                 ToggleColumn::make('is_active')->label('Active'),
                 TextColumn::make('tags')->badge()->toggleable(isToggledHiddenByDefault: true),
             ])
@@ -1090,6 +1131,11 @@ class GadgetResource extends Resource
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
+            ])
+            ->toolbarActions([
+                BulkAction::make('activate')
+                    ->icon(Heroicon::OutlinedCheckCircle)
+                    ->action(fn (Collection $records) => $records->each->update(['is_active' => true])),
             ]);
     }
 
@@ -1122,6 +1168,85 @@ class ${name} extends ${base}
 }
 PHP
 done
+
+mkdir -p app/Filament/Pages
+
+# Gadgets as cards: a table with a columns layout in a content grid, a collapsible panel, and records reordered by
+# dragging (`reorderable('sort')`).
+cat > app/Filament/Pages/GadgetCards.php <<'PHP'
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\Gadget;
+use __DRIVER__\Pages\Page;
+use Filament\Schemas\Components\EmbeddedTable;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\ColorColumn;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
+use Filament\Tables\Columns\Layout\Grid;
+use Filament\Tables\Columns\Layout\Panel;
+use Filament\Tables\Columns\Layout\Split;
+use Filament\Tables\Columns\Layout\Stack;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+
+class GadgetCards extends Page implements HasTable
+{
+    use InteractsWithTable;
+
+    protected static string | \BackedEnum | null $navigationIcon = Heroicon::OutlinedSquares2x2;
+
+    protected static ?string $title = 'Gadget cards';
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                EmbeddedTable::make(),
+            ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->query(Gadget::query())
+            ->defaultSort('sort')
+            ->reorderable('sort')
+            ->columns([
+                Split::make([
+                    ImageColumn::make('picture')
+                        ->state(fn (Gadget $record): string => asset('demo/gadget-' . ['6366f1', 'f59e0b', '10b981'][$record->getKey() % 3] . '.svg'))
+                        ->circular()
+                        ->grow(false),
+                    Stack::make([
+                        TextColumn::make('name')->weight('bold')->searchable()->sortable(),
+                        TextColumn::make('price')->money('usd')->sortable(),
+                    ])->space(1),
+                    IconColumn::make('is_active')->boolean()->grow(false),
+                ]),
+                Panel::make([
+                    Grid::make(2)
+                        ->schema([
+                            TextColumn::make('category')->badge(),
+                            ColorColumn::make('color'),
+                            TextColumn::make('stock')->prefix('Stock: '),
+                            TextColumn::make('released_on')->date(),
+                        ]),
+                ])->collapsible(),
+            ])
+            ->contentGrid([
+                'md' => 2,
+                'xl' => 3,
+            ])
+            ->paginated([12, 24]);
+    }
+}
+PHP
 
 cat > database/seeders/DemoSeeder.php <<'PHP'
 <?php
@@ -1169,6 +1294,8 @@ class DemoSeeder extends Seeder
                     'description' => '<p>A <strong>handy</strong> gadget for every day.</p>',
                     'notes' => "## Notes\n\n- Keep dry\n- Charge before use",
                     'config' => json_encode(['mode' => 'auto', 'level' => $index], JSON_PRETTY_PRINT),
+                    'sort' => $index + 1,
+                    'labels' => ['new', 'eco'],
                 ]);
             }
         }
@@ -1207,7 +1334,7 @@ sed -i.bak "s/->__FRONTEND__()/->${FRONTEND}()/" app/Providers/Filament/DemoPane
 if [ "$FRONTEND" = react ]; then PAGES='Filament\\Inertia\\Resources\\Pages'; else PAGES='Filament\\Resources\\Pages'; fi
 sed -i.bak "s/^use __PAGES__\\\\/use ${PAGES}\\\\/" app/Filament/Resources/Tasks/Pages/*.php app/Filament/Resources/Gadgets/Pages/*.php && rm -f app/Filament/Resources/Tasks/Pages/*.bak app/Filament/Resources/Gadgets/Pages/*.bak
 if [ "$FRONTEND" = react ]; then DRIVER='Filament\\Inertia'; else DRIVER='Filament'; fi
-sed -i.bak "s/^use __DRIVER__\\\\/use ${DRIVER}\\\\/" app/Filament/Resources/Tasks/RelationManagers/*.php app/Filament/Widgets/*.php && rm -f app/Filament/Resources/Tasks/RelationManagers/*.bak app/Filament/Widgets/*.bak
+sed -i.bak "s/^use __DRIVER__\\\\/use ${DRIVER}\\\\/" app/Filament/Resources/Tasks/RelationManagers/*.php app/Filament/Widgets/*.php app/Filament/Pages/*.php && rm -f app/Filament/Resources/Tasks/RelationManagers/*.bak app/Filament/Widgets/*.bak app/Filament/Pages/*.bak
 
 if ! grep -q 'DemoPanelProvider' bootstrap/providers.php; then
     sed -i.bak 's|^];|    App\\Providers\\Filament\\DemoPanelProvider::class,\n];|' bootstrap/providers.php && rm -f bootstrap/providers.php.bak
