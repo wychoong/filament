@@ -167,12 +167,85 @@ function NativeSelect({ node }: FilamentComponentProps) {
 }
 
 function CustomSelect({ node }: FilamentComponentProps) {
-    const props = node.props
     const { callComponentMethod } = usePage()
     const nestingIndex = useModalLevel()
     const [state, setState] = useFieldState<unknown>(node.statePath)
     const accessibilityAttributes = useAccessibilityAttributes(node)
     const live = useLiveUpdates(node)
+
+    return (
+        <FieldWrapper node={node} className="fi-fo-select-wrp">
+            <InputWrapper node={node} className="fi-fo-select">
+                <SelectControl
+                    props={node.props}
+                    state={state}
+                    accessibilityAttributes={accessibilityAttributes}
+                    onCommit={(next) => {
+                        setState(next)
+                        live.onChange(state)
+                        live.onBlur()
+                    }}
+                    callMethod={
+                        node.key
+                            ? <T,>(
+                                  method: string,
+                                  args: Record<string, unknown>,
+                                  signal: AbortSignal,
+                              ) =>
+                                  callComponentMethod<T>(
+                                      node.key ?? '',
+                                      method,
+                                      args,
+                                      nestingIndex,
+                                      signal,
+                                  )
+                            : null
+                    }
+                    methods={FIELD_METHODS}
+                />
+            </InputWrapper>
+        </FieldWrapper>
+    )
+}
+
+/** The methods of the select field that the browser calls through the page's `component` endpoint. */
+const FIELD_METHODS = {
+    searchResults: 'getSearchResultsForJs',
+    optionLabel: 'getOptionLabel',
+    optionLabels: 'getOptionLabelsForJs',
+}
+
+export type SelectControlMethodCaller = <T>(
+    method: string,
+    args: Record<string, unknown>,
+    signal: AbortSignal,
+) => Promise<{ result?: T }>
+
+/**
+ * Filament's JavaScript select (`fi-select-input`) as a control, shared by the select field and searchable select
+ * columns: the state comes in and changes go out through `onCommit()`, and the server's search results and labels
+ * are asked for with `callMethod()` (the page's `component` endpoint for a field, the `column-method` endpoint for a
+ * column), with the names of the PHP methods in `methods`.
+ */
+export function SelectControl({
+    props,
+    state,
+    accessibilityAttributes,
+    onCommit,
+    callMethod,
+    methods,
+}: {
+    props: Record<string, any>
+    state: unknown
+    accessibilityAttributes: Record<string, string | undefined>
+    onCommit: (next: unknown) => void
+    callMethod: SelectControlMethodCaller | null
+    methods: {
+        searchResults: string
+        optionLabel: string
+        optionLabels: string
+    }
+}) {
     const isMultiple = Boolean(props.isMultiple)
     const isHtmlAllowed = Boolean(props.isHtmlAllowed)
     const isDisabled = Boolean(props.isDisabled)
@@ -216,17 +289,15 @@ function CustomSelect({ node }: FilamentComponentProps) {
     const missingKey = missingValues.join('\u0000')
 
     useEffect(() => {
-        if (!missingKey || !node.key) {
+        if (!missingKey || !callMethod) {
             return
         }
 
         const controller = new AbortController()
 
-        callComponentMethod<JsOption[] | string | null>(
-            node.key,
-            isMultiple ? 'getOptionLabelsForJs' : 'getOptionLabel',
+        callMethod<JsOption[] | string | null>(
+            isMultiple ? methods.optionLabels : methods.optionLabel,
             isMultiple ? {} : { withDefault: false },
-            nestingIndex,
             controller.signal,
         )
             .then((response) => {
@@ -287,11 +358,15 @@ function CustomSelect({ node }: FilamentComponentProps) {
             const controller = new AbortController()
             searchController.current = controller
 
-            callComponentMethod<JsOption[]>(
-                node.key ?? '',
-                'getSearchResultsForJs',
+            if (!callMethod) {
+                setIsSearching(false)
+
+                return
+            }
+
+            callMethod<JsOption[]>(
+                methods.searchResults,
                 { search: nextQuery },
-                nestingIndex,
                 controller.signal,
             )
                 .then((response) => {
@@ -325,11 +400,7 @@ function CustomSelect({ node }: FilamentComponentProps) {
     const labelOf = (candidate: string): Text =>
         labels.current.get(candidate) ?? candidate
 
-    const commit = (next: unknown) => {
-        setState(next)
-        live.onChange(state)
-        live.onBlur()
-    }
+    const commit = (next: unknown) => onCommit(next)
 
     const removeValue = (candidate: string) => {
         commit(values.filter((existing) => existing !== candidate))
@@ -468,182 +539,157 @@ function CustomSelect({ node }: FilamentComponentProps) {
     )
 
     return (
-        <FieldWrapper node={node} className="fi-fo-select-wrp">
-            <InputWrapper node={node} className="fi-fo-select">
-                <div className="fi-select-input">
-                    <SelectRoot<string, boolean>
-                        multiple={isMultiple}
-                        value={isMultiple ? values : value}
-                        onValueChange={(next: unknown) => {
-                            if (isMultiple) {
-                                const nextValues = (next as string[]) ?? []
+        <div className="fi-select-input">
+            <SelectRoot<string, boolean>
+                multiple={isMultiple}
+                value={isMultiple ? values : value}
+                onValueChange={(next: unknown) => {
+                    if (isMultiple) {
+                        const nextValues = (next as string[]) ?? []
 
-                                if (
-                                    maxItems !== null &&
-                                    nextValues.length > maxItems
-                                ) {
-                                    return
-                                }
-
-                                commit(nextValues)
-
-                                return
-                            }
-
-                            commit((next as string | null) ?? null)
-                        }}
-                        query={query}
-                        onQueryChange={(next: string) => search(next)}
-                        filter={hasDynamicSearchResults ? false : 'contains'}
-                        status={
-                            isSearching
-                                ? 'loading'
-                                : hasSearchError
-                                  ? 'error'
-                                  : 'idle'
+                        if (maxItems !== null && nextValues.length > maxItems) {
+                            return
                         }
-                        disabled={isDisabled}
-                        required={props.isRequired && !isDisabled}
-                        itemToLabel={(candidate: string) =>
-                            plainText(labelOf(candidate))
-                        }
+
+                        commit(nextValues)
+
+                        return
+                    }
+
+                    commit((next as string | null) ?? null)
+                }}
+                query={query}
+                onQueryChange={(next: string) => search(next)}
+                filter={hasDynamicSearchResults ? false : 'contains'}
+                status={
+                    isSearching ? 'loading' : hasSearchError ? 'error' : 'idle'
+                }
+                disabled={isDisabled}
+                required={props.isRequired && !isDisabled}
+                itemToLabel={(candidate: string) =>
+                    plainText(labelOf(candidate))
+                }
+            >
+                <div
+                    className={classNames('fi-select-input-ctn', {
+                        'fi-select-input-ctn-option-labels-not-wrapped':
+                            !props.canOptionLabelsWrap,
+                        'fi-select-input-ctn-multiple': isMultiple,
+                        'fi-select-input-ctn-reorderable':
+                            isMultiple && props.isReorderable,
+                        'fi-select-input-ctn-clearable': canClear,
+                        'fi-disabled': isDisabled,
+                    })}
+                >
+                    <SelectTrigger
+                        {...accessibilityAttributes}
+                        id={props.id}
+                        className="fi-select-input-btn"
+                        autoFocus={props.isAutofocused}
                     >
-                        <div
-                            className={classNames('fi-select-input-ctn', {
-                                'fi-select-input-ctn-option-labels-not-wrapped':
-                                    !props.canOptionLabelsWrap,
-                                'fi-select-input-ctn-multiple': isMultiple,
-                                'fi-select-input-ctn-reorderable':
-                                    isMultiple && props.isReorderable,
-                                'fi-select-input-ctn-clearable': canClear,
-                                'fi-disabled': isDisabled,
-                            })}
-                        >
-                            <SelectTrigger
-                                {...accessibilityAttributes}
-                                id={props.id}
-                                className="fi-select-input-btn"
-                                autoFocus={props.isAutofocused}
-                            >
-                                {isMultiple ? (
-                                    <span className="fi-sr-only">
-                                        {summary}
-                                    </span>
-                                ) : (
-                                    selectedDisplay
-                                )}
-                            </SelectTrigger>
+                        {isMultiple ? (
+                            <span className="fi-sr-only">{summary}</span>
+                        ) : (
+                            selectedDisplay
+                        )}
+                    </SelectTrigger>
 
-                            {isMultiple && selectedDisplay}
+                    {isMultiple && selectedDisplay}
 
-                            {canClear && (
-                                <button
-                                    type="button"
-                                    className={classNames(
-                                        'fi-select-input-value-remove-btn',
-                                        { 'fi-disabled': isDisabled },
-                                    )}
-                                    aria-label={props.clearButtonLabel}
-                                    disabled={isDisabled}
-                                    onClick={(event) => {
-                                        event.stopPropagation()
-                                        commit(null)
-                                    }}
-                                />
+                    {canClear && (
+                        <button
+                            type="button"
+                            className={classNames(
+                                'fi-select-input-value-remove-btn',
+                                { 'fi-disabled': isDisabled },
                             )}
+                            aria-label={props.clearButtonLabel}
+                            disabled={isDisabled}
+                            onClick={(event) => {
+                                event.stopPropagation()
+                                commit(null)
+                            }}
+                        />
+                    )}
 
-                            <SelectContent
-                                side={
-                                    props.position === 'top' ? 'top' : 'bottom'
-                                }
-                                align="start"
-                                sideOffset={8}
-                                className="fi-dropdown-panel fi-scrollable"
+                    <SelectContent
+                        side={props.position === 'top' ? 'top' : 'bottom'}
+                        align="start"
+                        sideOffset={8}
+                        className="fi-dropdown-panel fi-scrollable"
+                    >
+                        {props.isSearchable && (
+                            <div className="fi-select-input-search-ctn">
+                                <SelectInput
+                                    className="fi-input"
+                                    aria-label={props.searchLabel}
+                                    placeholder={plainText(props.searchPrompt)}
+                                />
+                            </div>
+                        )}
+
+                        {hasReachedMaxItems && (
+                            <div className="fi-select-input-max-items-message">
+                                {props.maxItemsMessage}
+                            </div>
+                        )}
+
+                        {(isSearching || hasSearchError) && (
+                            <div
+                                className="fi-select-input-message"
+                                role="status"
                             >
-                                {props.isSearchable && (
-                                    <div className="fi-select-input-search-ctn">
-                                        <SelectInput
-                                            className="fi-input"
-                                            aria-label={props.searchLabel}
-                                            placeholder={plainText(
-                                                props.searchPrompt,
-                                            )}
-                                        />
-                                    </div>
-                                )}
+                                {plainText(message)}
+                            </div>
+                        )}
 
-                                {hasReachedMaxItems && (
-                                    <div className="fi-select-input-max-items-message">
-                                        {props.maxItemsMessage}
-                                    </div>
-                                )}
+                        {!isSearching && !hasSearchError && (
+                            <SelectEmpty className="fi-select-input-message">
+                                {plainText(message)}
+                            </SelectEmpty>
+                        )}
 
-                                {(isSearching || hasSearchError) && (
-                                    <div
-                                        className="fi-select-input-message"
-                                        role="status"
+                        <SelectList
+                            render={<ul />}
+                            className={
+                                hasGroups
+                                    ? 'fi-select-input-options-ctn'
+                                    : 'fi-dropdown-list'
+                            }
+                        >
+                            {[...groups.entries()].map(([group, options]) =>
+                                group === null ? (
+                                    hasGroups ? (
+                                        <li key="ungrouped" role="presentation">
+                                            <ul
+                                                className="fi-dropdown-list"
+                                                role="presentation"
+                                            >
+                                                {options.map(renderOption)}
+                                            </ul>
+                                        </li>
+                                    ) : (
+                                        options.map(renderOption)
+                                    )
+                                ) : (
+                                    <SelectGroup
+                                        key={group}
+                                        render={<li />}
+                                        className="fi-select-input-option-group"
                                     >
-                                        {plainText(message)}
-                                    </div>
-                                )}
-
-                                {!isSearching && !hasSearchError && (
-                                    <SelectEmpty className="fi-select-input-message">
-                                        {plainText(message)}
-                                    </SelectEmpty>
-                                )}
-
-                                <SelectList
-                                    render={<ul />}
-                                    className={
-                                        hasGroups
-                                            ? 'fi-select-input-options-ctn'
-                                            : 'fi-dropdown-list'
-                                    }
-                                >
-                                    {[...groups.entries()].map(
-                                        ([group, options]) =>
-                                            group === null ? (
-                                                hasGroups ? (
-                                                    <li
-                                                        key="ungrouped"
-                                                        role="presentation"
-                                                    >
-                                                        <ul
-                                                            className="fi-dropdown-list"
-                                                            role="presentation"
-                                                        >
-                                                            {options.map(
-                                                                renderOption,
-                                                            )}
-                                                        </ul>
-                                                    </li>
-                                                ) : (
-                                                    options.map(renderOption)
-                                                )
-                                            ) : (
-                                                <SelectGroup
-                                                    key={group}
-                                                    render={<li />}
-                                                    className="fi-select-input-option-group"
-                                                >
-                                                    <SelectGroupLabel className="fi-dropdown-header">
-                                                        {group}
-                                                    </SelectGroupLabel>
-                                                    <ul className="fi-dropdown-list">
-                                                        {options.map(
-                                                            renderOption,
-                                                        )}
-                                                    </ul>
-                                                </SelectGroup>
-                                            ),
-                                    )}
-                                </SelectList>
-                            </SelectContent>
-                        </div>
-                    </SelectRoot>
+                                        <SelectGroupLabel className="fi-dropdown-header">
+                                            {group}
+                                        </SelectGroupLabel>
+                                        <ul className="fi-dropdown-list">
+                                            {options.map(renderOption)}
+                                        </ul>
+                                    </SelectGroup>
+                                ),
+                            )}
+                        </SelectList>
+                    </SelectContent>
                 </div>
-            </InputWrapper>
-        </FieldWrapper>
+            </SelectRoot>
+        </div>
     )
 }

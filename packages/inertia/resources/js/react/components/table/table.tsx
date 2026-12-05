@@ -49,6 +49,7 @@ import {
 import {
     ColumnGroupsRow,
     ColumnManager,
+    GroupCheckbox,
     GroupHeaderRow,
     GroupingSettings,
     SummaryRow,
@@ -417,6 +418,16 @@ export function Table({
     })
     const records = reorder.orderedRecords
 
+    const renderGroupCheckbox = (header: GroupHeaderNode | null | undefined) =>
+        isSelectionEnabled &&
+        header?.checkbox && (
+            <GroupCheckbox
+                checkbox={header.checkbox}
+                selected={selected}
+                onChange={setSelectedTableRecords}
+            />
+        )
+
     const renderReorderControls = (
         record: { key: string; reorderLabel?: string | null },
         index: number,
@@ -691,6 +702,11 @@ export function Table({
                                         renderReorderControls={
                                             renderReorderControls
                                         }
+                                        renderGroupCheckbox={(record) =>
+                                            renderGroupCheckbox(
+                                                record.groupHeader,
+                                            )
+                                        }
                                         listRef={gridRecordsRef}
                                         onToggleRecord={toggleRecord}
                                     />
@@ -808,6 +824,9 @@ export function Table({
                                                                     null,
                                                             )
                                                         }
+                                                        checkbox={renderGroupCheckbox(
+                                                            record.groupHeader,
+                                                        )}
                                                     />
                                                 )}
                                                 {!grouping?.isGroupsOnly && (

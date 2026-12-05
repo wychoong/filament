@@ -2,6 +2,7 @@
 
 namespace Filament\Inertia\Http\Controllers;
 
+use ArgumentCountError;
 use Filament\Actions\Action;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Facades\Filament;
@@ -36,7 +37,9 @@ use Inertia\Response as InertiaResponse;
 use Inertia\Support\Header;
 use ReflectionAttribute;
 use ReflectionMethod;
+use ReflectionParameter;
 use Symfony\Component\HttpFoundation\Response;
+use TypeError;
 
 /**
  * Serves every request to a page of a panel that uses the Inertia driver.
@@ -93,6 +96,7 @@ class PageController
             'component' => $this->callComponentMethod($page, $request),
             'upload' => $this->upload($page, $request),
             'column' => $this->updateColumnState($page, $request),
+            'column-method' => $this->callColumnMethod($page, $request),
             'column-manager' => $this->applyColumnManager($page, $request),
             'reorder' => $this->reorderRecords($page, $request),
             'database-notifications' => $this->databaseNotifications($request),
@@ -338,6 +342,61 @@ class PageController
         $host->reorderTable($order, filled($draggedRecordKey) ? (string) $draggedRecordKey : null);
 
         return response()->json(['order' => $order]);
+    }
+
+    /**
+     * Calls a method a table column exposes to the front end (`#[Exposed]`, such as a searchable `SelectColumn`'s
+     * `getOptionsSearchResultsForJs()`) for one record, and answers its result: JSON `{_column, _record,
+     * _columnMethod, _arguments?, _table?}`. The host is rebuilt as for the `column` endpoint; the column must exist
+     * and the method must be exposed, the record is resolved through the table's own query, and a column hidden for
+     * that record cannot be called, which is what the shared `callTableColumnMethod()` a Livewire table calls checks.
+     * The arguments must be named after the method's parameters.
+     */
+    protected function callColumnMethod(object $page, Request $request): JsonResponse
+    {
+        $columnName = $request->input('_column');
+        $recordKey = $request->input('_record');
+        $method = $request->input('_columnMethod');
+        $arguments = $this->getArrayInput($request, '_arguments');
+
+        abort_unless(
+            is_string($columnName) && filled($columnName) && (is_string($recordKey) || is_int($recordKey)) && filled($recordKey) && is_string($method) && filled($method),
+            400,
+            'The column method cannot be called.',
+        );
+
+        $host = $this->resolveTableHost($page, $this->getArrayInput($request, '_table'));
+
+        abort_unless(method_exists($host, 'callTableColumnMethod'), 404, 'The table was not found.');
+
+        $column = $host->getTable()->getColumn($columnName);
+
+        abort_unless($column instanceof Column, 404, 'The column was not found.');
+        abort_unless(
+            method_exists($column, $method) && filled(($methodReflection = new ReflectionMethod($column, $method))->getAttributes(Exposed::class, ReflectionAttribute::IS_INSTANCEOF)),
+            403,
+            'The column method cannot be called.',
+        );
+
+        $parameterNames = array_map(fn (ReflectionParameter $parameter): string => $parameter->getName(), $methodReflection->getParameters());
+
+        abort_unless(blank(array_diff(array_keys($arguments), $parameterNames)), 400, 'The column method cannot be called.');
+
+        $record = $host->getTableRecord((string) $recordKey);
+
+        abort_unless($record !== null, 404, 'The record was not found.');
+
+        $column->record($record);
+
+        abort_if($column->isHidden(), 403, 'The column method cannot be called.');
+
+        try {
+            $result = $host->callTableColumnMethod($columnName, (string) $recordKey, $method, $arguments);
+        } catch (ArgumentCountError | TypeError) {
+            abort(400, 'The column method cannot be called.');
+        }
+
+        return response()->json(['result' => Frontend::value($result)]);
     }
 
     /**

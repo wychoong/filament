@@ -975,7 +975,8 @@ class SelectColumn extends Column implements Editable, HasEmbeddedView
 
     /**
      * The cell as data. The options are sent with the cell (evaluated once, as `toEmbeddedHtml()` evaluates
-     * them) and rendered as a native select, with the placeholder option when it can be selected.
+     * them) and rendered as a native select, with the placeholder option when it can be selected, or, for a
+     * searchable column, as Filament's JavaScript select.
      *
      * @return array<string, mixed>
      */
@@ -1009,8 +1010,50 @@ class SelectColumn extends Column implements Editable, HasEmbeddedView
             ];
         }
 
+        $isNative = (! $this->areOptionsSearchable()) && $this->isNative();
+        $jsSelect = [];
+
+        // Searchable (or `native(false)`) columns render Filament's JavaScript select, with the options and the state's
+        // label as `toEmbeddedHtml()` gives them to it; search results and labels the options do not hold are asked
+        // for through the page's `column-method` endpoint, which calls the column's exposed methods.
+        if (! $isNative) {
+            $optionsForJs = $this->transformOptionsForJs($options);
+            $optionLabel = $this->resolveOptionLabel(withDefault: false, options: $options);
+
+            if (filled($state)) {
+                $value = (string) (($state instanceof BackedEnum) ? $state->value : $state);
+                $optionLabel = $this->getOptionLabelFromOptionsForJs($value, $optionsForJs)
+                    ?? (($optionLabel !== null) ? $this->getOptionLabelFromOptionsForJs($value, $this->transformOptionsForJs([$value => $optionLabel])) : null)
+                    ?? $optionLabel;
+            }
+
+            $jsSelect = [
+                'jsOptions' => $optionsForJs,
+                'optionLabel' => $optionLabel,
+                'isSearchable' => $this->areOptionsSearchable(),
+                'isHtmlAllowed' => $this->isOptionsHtmlAllowed(),
+                'canOptionLabelsWrap' => $this->canOptionLabelsWrap(),
+                'hasDynamicOptions' => $this->hasDynamicOptions(),
+                'hasDynamicSearchResults' => $this->hasDynamicOptionsSearchResults(),
+                'hasInitialNoOptionsMessage' => $this->hasInitialNoOptionsMessage(),
+                'optionsLimit' => $this->getOptionsLimit(),
+                'position' => $this->getPosition(),
+                'searchDebounce' => $this->getOptionsSearchDebounce(),
+                'noOptionsMessage' => Frontend::text($this->getNoOptionsMessage()),
+                'noSearchResultsMessage' => Frontend::text($this->getNoOptionsSearchResultsMessage()),
+                'searchPrompt' => Frontend::text($this->getOptionsSearchPrompt()),
+                'searchingMessage' => $this->getOptionsSearchingMessage(),
+                'loadingMessage' => $this->getOptionsLoadingMessage(),
+                'searchLabel' => __('filament-forms::components.select.search_label'),
+                'clearButtonLabel' => __('filament-forms::components.select.actions.clear.label'),
+                'errorMessage' => __('filament-forms::components.select.error_message'),
+            ];
+        }
+
         return [
             ...$this->getEditableFrontendCellProps(($state instanceof BackedEnum) ? $state->value : $state),
+            'isNative' => $isNative,
+            ...$jsSelect,
             'attributes' => Frontend::attributes($this->getExtraAttributeBag()
                 ->class([
                     'fi-ta-select',

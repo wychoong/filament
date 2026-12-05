@@ -5,13 +5,17 @@ import {
     type MouseEvent,
     type ReactNode,
 } from 'react'
-import { updateColumnStateRequest } from '../../../core/http.ts'
+import {
+    requestPageData,
+    updateColumnStateRequest,
+} from '../../../core/http.ts'
 import { applyMask } from '../../../core/mask.ts'
 import type { HtmlAttributes, Text } from '../../../core/types.ts'
 import { classNames } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import { attributeProps, type ColumnComponentProps } from './columns.tsx'
+import { fromJsOptions, SelectControl } from '../fields/select.tsx'
 import { useTable } from './table-context.tsx'
 
 /** What every editable column's cell receives (`CanUpdateState::getEditableFrontendCellProps()`). */
@@ -301,10 +305,113 @@ export function TextInputColumn({ node }: ColumnComponentProps) {
 type SelectOption = { value: string; label: string; isDisabled: boolean }
 
 /**
- * Renders a `SelectColumn` cell as a native select inside Filament's input wrapper, saving when the selection
- * changes. Searchable and server-searched options are listed in full instead (deviation).
+ * Renders a `SelectColumn` cell inside Filament's input wrapper, saving when the selection changes: a native select,
+ * or, for a searchable (or `native(false)`) column, Filament's JavaScript select, the same control as the select
+ * field's.
  */
-export function SelectColumn({ node }: ColumnComponentProps) {
+export function SelectColumn(componentProps: ColumnComponentProps) {
+    return componentProps.node.props.isNative === false ? (
+        <JsSelectColumn {...componentProps} />
+    ) : (
+        <NativeSelectColumn {...componentProps} />
+    )
+}
+
+/**
+ * A searchable `SelectColumn` cell: the select field's control (`SelectControl`), with the options and the state's
+ * label sent with the cell, and server search results and missing labels asked for through the page's
+ * `column-method` endpoint, which calls the column's exposed `getOptionsSearchResultsForJs()`, `getOptionLabel()`
+ * and `getOptionsForJs()` for this record.
+ */
+function JsSelectColumn({ node }: ColumnComponentProps) {
+    const props = node.props as EditableCellProps & Record<string, any>
+    const table = useTable()
+    const cell = useEditableCell(props)
+    const isHtmlAllowed = Boolean(props.isHtmlAllowed)
+    const value =
+        cell.state === null || cell.state === undefined || cell.state === ''
+            ? null
+            : String(cell.state)
+
+    return (
+        <div {...attributeProps(props.attributes)}>
+            <div
+                className={classNames('fi-input-wrp', {
+                    'fi-disabled': cell.isDisabled,
+                    'fi-invalid': cell.error !== undefined,
+                })}
+                onClick={(event) => event.stopPropagation()}
+            >
+                <Tooltip
+                    content={cell.tooltip}
+                    render={
+                        <div>
+                            <SelectControl
+                                props={{
+                                    ...props,
+                                    isDisabled: cell.isDisabled,
+                                    isMultiple: false,
+                                    isRequired: false,
+                                    options: fromJsOptions(
+                                        props.jsOptions ?? [],
+                                        isHtmlAllowed,
+                                    ),
+                                    optionLabels:
+                                        value !== null &&
+                                        props.optionLabel !== null &&
+                                        props.optionLabel !== undefined
+                                            ? {
+                                                  [value]: isHtmlAllowed
+                                                      ? {
+                                                            html: props.optionLabel,
+                                                        }
+                                                      : props.optionLabel,
+                                              }
+                                            : {},
+                                }}
+                                state={value}
+                                accessibilityAttributes={cell.accessibility}
+                                onCommit={(next) => void cell.save(next ?? '')}
+                                callMethod={<T,>(
+                                    method: string,
+                                    args: Record<string, unknown>,
+                                    signal: AbortSignal,
+                                ) =>
+                                    requestPageData<{ result?: T }>(
+                                        'column-method',
+                                        {
+                                            method: 'POST',
+                                            body: {
+                                                _column: props.name,
+                                                _record: props.recordKey,
+                                                _columnMethod: method,
+                                                _arguments: args,
+                                                _table: table.host,
+                                            },
+                                            signal,
+                                        },
+                                    )
+                                }
+                                methods={COLUMN_METHODS}
+                            />
+                        </div>
+                    }
+                />
+            </div>
+
+            {cell.feedback}
+        </div>
+    )
+}
+
+/** The methods of a select column that the browser calls through the page's `column-method` endpoint. */
+const COLUMN_METHODS = {
+    searchResults: 'getOptionsSearchResultsForJs',
+    optionLabel: 'getOptionLabel',
+    optionLabels: 'getOptionsForJs',
+}
+
+function NativeSelectColumn({ node }: ColumnComponentProps) {
     const props = node.props as EditableCellProps & {
         options: Array<
             SelectOption | { label: string; options: SelectOption[] }

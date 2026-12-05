@@ -1,5 +1,5 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { requestPageData } from '../../../core/http.ts'
 import type {
     ComponentNode,
@@ -60,6 +60,60 @@ export type GroupHeaderNode = {
     description: string | null
     isCollapsible: boolean
     headingTag: string
+    checkbox?: {
+        label: string
+        recordKeys: string[]
+        isDisabled: boolean
+    } | null
+}
+
+/**
+ * The checkbox of a group's header (`generateGroupCheckboxHtml()`): checked when every selectable record of the group
+ * is selected (on any page), indeterminate when some are, and selecting or deselecting all of them when clicked.
+ */
+export function GroupCheckbox({
+    checkbox,
+    selected,
+    onChange,
+}: {
+    checkbox: NonNullable<GroupHeaderNode['checkbox']>
+    selected: string[]
+    onChange: (selected: string[]) => void
+}) {
+    const ref = useRef<HTMLInputElement>(null)
+    const selectedCount = checkbox.recordKeys.filter((key) =>
+        selected.includes(key),
+    ).length
+    const isChecked =
+        checkbox.recordKeys.length > 0 &&
+        selectedCount === checkbox.recordKeys.length
+
+    useEffect(() => {
+        if (ref.current) {
+            ref.current.indeterminate = selectedCount > 0 && !isChecked
+        }
+    }, [selectedCount, isChecked])
+
+    return (
+        <input
+            ref={ref}
+            type="checkbox"
+            autoComplete="off"
+            aria-label={checkbox.label}
+            className="fi-ta-group-checkbox fi-checkbox-input"
+            disabled={checkbox.isDisabled || checkbox.recordKeys.length === 0}
+            checked={isChecked}
+            onChange={() =>
+                onChange(
+                    isChecked
+                        ? selected.filter(
+                              (key) => !checkbox.recordKeys.includes(key),
+                          )
+                        : [...new Set([...selected, ...checkbox.recordKeys])],
+                )
+            }
+        />
+    )
 }
 
 export type GroupingNode = {
@@ -282,6 +336,7 @@ export function GroupHeaderRow({
     collapseIcon,
     isCollapsed,
     onToggle,
+    checkbox,
 }: {
     header: GroupHeaderNode
     colSpan: number
@@ -289,6 +344,7 @@ export function GroupHeaderRow({
     collapseIcon: string | null
     isCollapsed: boolean
     onToggle: () => void
+    checkbox?: ReactNode
 }) {
     const Heading = header.headingTag as 'h2'
     const hasHeader =
@@ -299,11 +355,15 @@ export function GroupHeaderRow({
 
     return (
         <tr
-            aria-hidden={hasHeader ? undefined : true}
-            className="fi-ta-row fi-ta-group-header-row"
+            aria-hidden={hasHeader || checkbox ? undefined : true}
+            className={classNames('fi-ta-row fi-ta-group-header-row', {
+                'fi-ta-group-header-row-with-selection': Boolean(checkbox),
+            })}
         >
             {hasSelection && (
-                <td className="fi-ta-cell fi-ta-group-selection-cell" />
+                <td className="fi-ta-cell fi-ta-group-selection-cell">
+                    {checkbox}
+                </td>
             )}
             <td colSpan={colSpan} className="fi-ta-group-header-cell">
                 <div

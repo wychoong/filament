@@ -593,6 +593,9 @@ trait SerializesToFrontend
         $label = $group->isTitlePrefixedWithLabel() ? $group->getLabel() : null;
         $description = $group->getDescription($record, $title);
 
+        // The group checkbox (`generateGroupCheckboxHtml()`) selects every selectable record of the group, on every page.
+        $hasCheckbox = $this->isRenderSelectionEnabled() && ($this->getMaxSelectableRecords() !== 1);
+
         return [
             'key' => $key,
             'title' => filled($title) ? (string) $title : null,
@@ -600,6 +603,11 @@ trait SerializesToFrontend
             'description' => filled($description) ? (string) $description : null,
             'isCollapsible' => $group->isCollapsible(),
             'headingTag' => $this->getHeadingTag($this->getHeading() ? 1 : 0),
+            'checkbox' => $hasCheckbox ? [
+                'label' => __('filament-tables::table.fields.bulk_select_group.label', ['title' => $title]),
+                'recordKeys' => array_values(array_map(strval(...), $this->getLivewire()->getGroupedSelectableTableRecordKeys($key))),
+                'isDisabled' => $this->isSelectionDisabled(),
+            ] : null,
         ];
     }
 
