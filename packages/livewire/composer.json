@@ -1,0 +1,21 @@
+{
+    "name": "filament/livewire",
+    "description": "The Livewire driver for Filament: serves panels with Livewire, Alpine.js and Blade.",
+    "license": "MIT",
+    "homepage": "https://github.com/filamentphp/filament",
+    "support": {
+        "issues": "https://github.com/filamentphp/filament/issues",
+        "source": "https://github.com/filamentphp/filament"
+    },
+    "require": {
+        "php": "^8.2",
+        "danharrin/livewire-rate-limiting": "^2.0",
+        "filament/filament": "self.version",
+        "livewire/livewire": "^4.4.9"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true
+}

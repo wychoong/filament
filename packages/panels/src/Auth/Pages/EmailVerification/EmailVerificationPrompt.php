@@ -2,8 +2,6 @@
 
 namespace Filament\Auth\Pages\EmailVerification;
 
-use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
-use DanHarrin\LivewireRateLimiting\WithRateLimiting;
 use Filament\Actions\Action;
 use Filament\Auth\Notifications\VerifyEmail;
 use Filament\Facades\Filament;
@@ -13,6 +11,8 @@ use Filament\Schemas\Components\Text;
 use Filament\Schemas\Concerns\RestrictsFileUploadsToSchemaComponents;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Hosts\Concerns\WithRateLimiting;
+use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Facades\RateLimiter;

@@ -24,6 +24,7 @@ use Filament\Support\Enums\GridDirection;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentColor;
 use Filament\Support\Frontend\IconRegistry;
+use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
 use Filament\Support\Hosts\HostResolver;
 use Filament\Support\Icons\IconManager;
 use Filament\Support\Livewire\MethodAccess;
@@ -75,6 +76,9 @@ class SupportServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
+        // Defines the rate limiting exception's alias before anything is type-checked against it.
+        class_exists(TooManyRequestsException::class);
+
         $this->app->scoped(IconRegistry::class);
 
         $this->app->scoped(

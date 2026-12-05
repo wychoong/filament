@@ -3,6 +3,7 @@
 namespace Filament\Infolists;
 
 use Filament\Infolists\Testing\TestsInfolistActions;
+use Filament\Support\Hosts\HostResolver;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
@@ -31,6 +32,8 @@ class InfolistsServiceProvider extends PackageServiceProvider
             }
         }
 
-        Testable::mixin(new TestsInfolistActions);
+        if (HostResolver::usesLivewireBase()) {
+            Testable::mixin(new TestsInfolistActions);
+        }
     }
 }

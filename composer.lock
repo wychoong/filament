@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "444be97c42356f69a63027d53a5c9448",
+    "content-hash": "e8c970cf319a6e2ce42f1124b57344ea",
     "packages": [],
     "packages-dev": [
         {
@@ -2975,19 +2975,17 @@
             "dist": {
                 "type": "path",
                 "url": "packages/support",
-                "reference": "676ecfc073ee8899b8952a2d493963324e383747"
+                "reference": "eac03810a223cb8ac83e928e12104c44017a7592"
             },
             "require": {
                 "blade-ui-kit/blade-heroicons": "^2.5",
                 "composer-runtime-api": "^2.1",
                 "composer/class-map-generator": "^1.6",
-                "danharrin/livewire-rate-limiting": "^2.0",
                 "ext-intl": "*",
                 "illuminate/contracts": "^11.28|^12.0|^13.0",
                 "kirschbaum-development/eloquent-power-joins": "^4.0",
                 "league/flysystem": "^3.0",
                 "league/uri-components": "^7.0",
-                "livewire/livewire": "^4.4.9",
                 "nette/php-generator": "^4.0",
                 "php": "^8.2",
                 "ryangjchandler/blade-capture-directive": "^1.0",

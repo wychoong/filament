@@ -2,8 +2,6 @@
 
 namespace Filament\Auth\Pages\PasswordReset;
 
-use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
-use DanHarrin\LivewireRateLimiting\WithRateLimiting;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Auth\Notifications\ResetPassword as ResetPasswordNotification;
@@ -22,6 +20,8 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Hosts\Concerns\WithRateLimiting;
+use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsIconAlias;
 use Filament\View\PanelsRenderHook;

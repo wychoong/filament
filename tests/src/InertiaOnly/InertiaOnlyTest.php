@@ -1,7 +1,9 @@
 <?php
 
+use Filament\Enums\FrontendFramework;
 use Filament\Inertia\Hosts\PlainHost;
 use Filament\Inertia\Http\Controllers\PageController;
+use Filament\Panel;
 use Filament\Support\Hosts\Host;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -27,6 +29,13 @@ it('runs without Livewire', function (): void {
     expect(class_exists('Livewire\\Component'))->toBeFalse()
         ->and(get_parent_class(Host::class))->toBeFalse()
         ->and(is_subclass_of(SpikePage::class, PlainHost::class))->toBeTrue();
+});
+
+it('serves a panel without a framework call with React, and names the package a Livewire panel needs', function (): void {
+    expect(Panel::make()->id('default-framework')->getFrontendFramework())->toBe(FrontendFramework::React);
+
+    expect(fn () => Panel::make()->id('classic')->livewire()->getFrontendDriver())
+        ->toThrow(LogicException::class, 'The [classic] panel needs the [livewire] front-end driver, which is not installed. Run `composer require filament/livewire`.');
 });
 
 it('renders a page without loading a `Livewire\` class', function (): void {

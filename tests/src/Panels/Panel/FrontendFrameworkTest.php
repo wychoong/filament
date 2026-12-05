@@ -29,3 +29,10 @@ it('throws a clear exception when the driver a panel needs is not installed', fu
 it('does not support Vue or Svelte yet', function (string $method): void {
     Panel::make()->{$method}();
 })->with(['vue', 'svelte'])->throws(LogicException::class, 'front end is not supported yet');
+
+it('can be served with Livewire explicitly', function (): void {
+    $panel = Panel::make()->id('frontend-framework')->livewire();
+
+    expect($panel->getFrontendFramework())->toBe(FrontendFramework::Livewire)
+        ->and($panel->getFrontendDriver())->toBeInstanceOf(LivewirePanelDriver::class);
+});

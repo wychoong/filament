@@ -3,8 +3,6 @@
 namespace Filament\Actions\Concerns;
 
 use Closure;
-use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
-use DanHarrin\LivewireRateLimiting\WithRateLimiting;
 use Filament\Actions\Action;
 use Filament\Actions\Enums\ActionStatus;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
@@ -18,6 +16,8 @@ use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Components\ViewComponent;
 use Filament\Support\Exceptions\Cancel;
 use Filament\Support\Exceptions\Halt;
+use Filament\Support\Hosts\Concerns\WithRateLimiting;
+use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
 use Filament\Support\Livewire\Partials\PartialsComponentHook;
 use Filament\Support\View\Concerns\InteractsWithLivewireRendering;
 use Filament\Tables\Columns\Column;

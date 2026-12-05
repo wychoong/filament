@@ -23,6 +23,14 @@ trait HasFrontendFramework
     }
 
     /**
+     * Serves this panel with Livewire, the default when `filament/livewire` is installed. Needs `filament/livewire`.
+     */
+    public function livewire(): static
+    {
+        return $this->frontendFramework(FrontendFramework::Livewire);
+    }
+
+    /**
      * Serves this panel with the Inertia driver's React front end. Needs `filament/inertia`.
      */
     public function react(): static

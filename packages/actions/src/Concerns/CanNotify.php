@@ -3,8 +3,8 @@
 namespace Filament\Actions\Concerns;
 
 use Closure;
-use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Notifications\Notification;
+use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
 use Illuminate\Auth\Access\Response;
 
 trait CanNotify

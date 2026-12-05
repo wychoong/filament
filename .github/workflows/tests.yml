@@ -28,6 +28,21 @@ jobs:
       - name: Test JavaScript
         run: npm run test:js
 
+  install-states:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: 8.5
+          extensions: mbstring, intl, pdo, pdo_sqlite
+          coverage: none
+      - name: Install the drivers alone and together in fresh applications
+        run: bin/check-install-states.sh
+
   run-tests:
     runs-on: ubuntu-latest
     strategy:

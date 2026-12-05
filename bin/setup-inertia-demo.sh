@@ -3,10 +3,11 @@
 # Creates a Laravel application outside the repository that serves a `->react()` Filament panel from this
 # checkout's packages, so the Inertia front end can be tried without building anything in the application.
 #
-#   bin/setup-inertia-demo.sh [--without-livewire] [--fresh] [directory]
+#   bin/setup-inertia-demo.sh [--without-livewire | --without-inertia] [--fresh] [directory]
 #
 #   directory           Where to create the application (default: ../filament-inertia-demo, next to the repository).
 #   --without-livewire  Install `filament/filament` and `filament/inertia` only, so `livewire/livewire` is not installed.
+#   --without-inertia   Install `filament/filament` and `filament/livewire` only, and serve the panel with Livewire.
 #   --fresh             Delete the directory first.
 #
 # Extra Composer flags can be given in `DEMO_COMPOSER_FLAGS` (for example `--prefer-source` where GitHub's archive
@@ -17,12 +18,13 @@ set -euo pipefail
 
 REPOSITORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIRECTORY=""
-WITHOUT_LIVEWIRE=0
+DRIVERS=both
 FRESH=0
 
 for argument in "$@"; do
     case "$argument" in
-        --without-livewire) WITHOUT_LIVEWIRE=1 ;;
+        --without-livewire) DRIVERS=inertia ;;
+        --without-inertia) DRIVERS=livewire ;;
         --fresh) FRESH=1 ;;
         -h|--help) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $argument" >&2; exit 1 ;;
@@ -56,24 +58,19 @@ composer config repositories.filament path "$REPOSITORY/packages/*"
 composer config minimum-stability dev
 composer config prefer-stable true
 
-PACKAGES=(filament/filament:@dev filament/inertia:@dev)
+# The drivers are separate packages: `filament/livewire` is the only one that requires `livewire/livewire`, and
+# `filament/inertia` the only one that requires `inertiajs/inertia-laravel`.
+case "$DRIVERS" in
+    inertia) PACKAGES=(filament/filament:@dev filament/inertia:@dev) UNWANTED=(filament/livewire livewire/livewire danharrin/livewire-rate-limiting) ;;
+    livewire) PACKAGES=(filament/filament:@dev filament/livewire:@dev) UNWANTED=(filament/inertia inertiajs/inertia-laravel) ;;
+    *) PACKAGES=(filament/filament:@dev filament/inertia:@dev filament/livewire:@dev) UNWANTED=() ;;
+esac
 
-if [ "$WITHOUT_LIVEWIRE" = 0 ]; then
-    PACKAGES+=(filament/livewire:@dev)
-fi
-
-if [ "$WITHOUT_LIVEWIRE" = 1 ] && composer show --locked filament/livewire &> /dev/null; then
-    composer remove filament/livewire livewire/livewire --no-update "${COMPOSER_FLAGS[@]}" || true
-fi
-
-if [ ! -d "$REPOSITORY/packages/livewire" ]; then
-    if [ "$WITHOUT_LIVEWIRE" = 1 ]; then
-        echo "This checkout has no filament/livewire package yet, so it cannot be installed without Livewire." >&2
-        exit 1
+for package in "${UNWANTED[@]}"; do
+    if grep -q "\"$package\"" composer.json; then
+        composer remove "$package" --no-update "${COMPOSER_FLAGS[@]}"
     fi
-
-    PACKAGES=(filament/filament:@dev filament/inertia:@dev)
-fi
+done
 
 composer require "${PACKAGES[@]}" --no-update "${COMPOSER_FLAGS[@]}"
 composer update "${COMPOSER_FLAGS[@]}"
@@ -136,7 +133,7 @@ class DemoPanelProvider extends PanelProvider
             ->default()
             ->id('admin')
             ->path('admin')
-            ->react()
+            ->__FRONTEND__()
             ->login()
             ->colors([
                 'primary' => Color::Indigo,
@@ -493,9 +490,24 @@ class DemoSeeder extends Seeder
 }
 PHP
 
+# Livewire-only installs serve the panel with Livewire; the others with React.
+if [ "$DRIVERS" = livewire ]; then FRONTEND=livewire; else FRONTEND=react; fi
+sed -i.bak "s/->__FRONTEND__()/->${FRONTEND}()/" app/Providers/Filament/DemoPanelProvider.php && rm -f app/Providers/Filament/DemoPanelProvider.php.bak
+
 if ! grep -q 'DemoPanelProvider' bootstrap/providers.php; then
     sed -i.bak 's|^];|    App\\Providers\\Filament\\DemoPanelProvider::class,\n];|' bootstrap/providers.php && rm -f bootstrap/providers.php.bak
 fi
+
+# Outside the `local` environment, Filament only lets users that implement `FilamentUser` into a panel.
+php -r '
+$path = "app/Models/User.php";
+$code = file_get_contents($path);
+if (! str_contains($code, "FilamentUser")) {
+    $code = preg_replace("/^class User extends Authenticatable$/m", "class User extends Authenticatable implements \\Filament\\Models\\Contracts\\FilamentUser", $code, 1);
+    $code = preg_replace("/\\}\\s*$/", "\n    public function canAccessPanel(\\Filament\\Panel \$panel): bool\n    {\n        return true;\n    }\n}\n", $code, 1);
+    file_put_contents($path, $code);
+}
+'
 
 touch database/database.sqlite
 
@@ -505,10 +517,11 @@ php artisan filament:assets --no-interaction
 php artisan optimize:clear --no-interaction > /dev/null
 
 if [ -d vendor/livewire ]; then LIVEWIRE="installed"; else LIVEWIRE="not installed"; fi
+if [ -d vendor/inertiajs ]; then INERTIA="installed"; else INERTIA="not installed"; fi
 
 cat <<EOF
 
-The demo application is ready in $DIRECTORY (Livewire $LIVEWIRE).
+The demo application is ready in $DIRECTORY (Livewire $LIVEWIRE, Inertia $INERTIA, panel served with ${FRONTEND}).
 
     cd "$DIRECTORY" && php artisan serve
 
