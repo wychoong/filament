@@ -1,0 +1,518 @@
+#!/usr/bin/env bash
+#
+# Creates a Laravel application outside the repository that serves a `->react()` Filament panel from this
+# checkout's packages, so the Inertia front end can be tried without building anything in the application.
+#
+#   bin/setup-inertia-demo.sh [--without-livewire] [--fresh] [directory]
+#
+#   directory           Where to create the application (default: ../filament-inertia-demo, next to the repository).
+#   --without-livewire  Install `filament/filament` and `filament/inertia` only, so `livewire/livewire` is not installed.
+#   --fresh             Delete the directory first.
+#
+# Extra Composer flags can be given in `DEMO_COMPOSER_FLAGS` (for example `--prefer-source` where GitHub's archive
+# downloads are not reachable). Re-running the script updates the packages, the demo files and the published assets,
+# and keeps the database unless `--fresh` is given.
+
+set -euo pipefail
+
+REPOSITORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIRECTORY=""
+WITHOUT_LIVEWIRE=0
+FRESH=0
+
+for argument in "$@"; do
+    case "$argument" in
+        --without-livewire) WITHOUT_LIVEWIRE=1 ;;
+        --fresh) FRESH=1 ;;
+        -h|--help) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -*) echo "Unknown option: $argument" >&2; exit 1 ;;
+        *) DIRECTORY="$argument" ;;
+    esac
+done
+
+DIRECTORY="${DIRECTORY:-$REPOSITORY/../filament-inertia-demo}"
+COMPOSER_FLAGS=(--no-interaction ${DEMO_COMPOSER_FLAGS:-})
+
+case "$(cd "$(dirname "$DIRECTORY")" 2>/dev/null && pwd)/" in
+    "$REPOSITORY"/*) echo "The demo application must be created outside the repository." >&2; exit 1 ;;
+esac
+
+if [ "$FRESH" = 1 ] && [ -d "$DIRECTORY" ]; then
+    echo "Deleting $DIRECTORY..."
+    rm -rf "$DIRECTORY"
+fi
+
+if [ ! -f "$DIRECTORY/artisan" ]; then
+    echo "Creating a Laravel application in $DIRECTORY..."
+    composer create-project laravel/laravel "$DIRECTORY" --no-install --no-scripts "${COMPOSER_FLAGS[@]}"
+fi
+
+DIRECTORY="$(cd "$DIRECTORY" && pwd)"
+cd "$DIRECTORY"
+
+echo "Requiring the packages from $REPOSITORY/packages..."
+
+composer config repositories.filament path "$REPOSITORY/packages/*"
+composer config minimum-stability dev
+composer config prefer-stable true
+
+PACKAGES=(filament/filament:@dev filament/inertia:@dev)
+
+if [ "$WITHOUT_LIVEWIRE" = 0 ]; then
+    PACKAGES+=(filament/livewire:@dev)
+fi
+
+if [ "$WITHOUT_LIVEWIRE" = 1 ] && composer show --locked filament/livewire &> /dev/null; then
+    composer remove filament/livewire livewire/livewire --no-update "${COMPOSER_FLAGS[@]}" || true
+fi
+
+if [ ! -d "$REPOSITORY/packages/livewire" ]; then
+    if [ "$WITHOUT_LIVEWIRE" = 1 ]; then
+        echo "This checkout has no filament/livewire package yet, so it cannot be installed without Livewire." >&2
+        exit 1
+    fi
+
+    PACKAGES=(filament/filament:@dev filament/inertia:@dev)
+fi
+
+composer require "${PACKAGES[@]}" --no-update "${COMPOSER_FLAGS[@]}"
+composer update "${COMPOSER_FLAGS[@]}"
+
+if [ ! -f .env ]; then
+    cp .env.example .env
+fi
+
+set_env() {
+    if grep -q "^#\? \?$1=" .env; then
+        sed -i.bak "s|^#\? \?$1=.*|$1=$2|" .env && rm -f .env.bak
+    else
+        echo "$1=$2" >> .env
+    fi
+}
+
+set_env APP_NAME '"Filament Inertia demo"'
+set_env APP_ENV local
+set_env APP_URL http://127.0.0.1:8000
+set_env DB_CONNECTION sqlite
+set_env DB_DATABASE "$DIRECTORY/database/database.sqlite"
+set_env SESSION_DRIVER file
+set_env CACHE_STORE file
+set_env QUEUE_CONNECTION sync
+
+if ! grep -q '^APP_KEY=base64' .env; then
+    php artisan key:generate --no-interaction
+fi
+
+echo "Writing the demo panel, model and resource..."
+
+mkdir -p app/Providers/Filament app/Filament/Resources/Tasks/Pages database/migrations
+
+cat > app/Providers/Filament/DemoPanelProvider.php <<'PHP'
+<?php
+
+namespace App\Providers\Filament;
+
+use App\Filament\Resources\Tasks\TaskResource;
+use Filament\Http\Middleware\Authenticate;
+use Filament\Http\Middleware\AuthenticateSession;
+use Filament\Http\Middleware\DisableBladeIconComponents;
+use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Panel;
+use Filament\PanelProvider;
+use Filament\Support\Colors\Color;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Session\Middleware\StartSession;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
+
+class DemoPanelProvider extends PanelProvider
+{
+    public function panel(Panel $panel): Panel
+    {
+        return $panel
+            ->default()
+            ->id('admin')
+            ->path('admin')
+            ->react()
+            ->login()
+            ->colors([
+                'primary' => Color::Indigo,
+            ])
+            ->resources([
+                TaskResource::class,
+            ])
+            ->middleware([
+                EncryptCookies::class,
+                AddQueuedCookiesToResponse::class,
+                StartSession::class,
+                AuthenticateSession::class,
+                ShareErrorsFromSession::class,
+                class_exists(PreventRequestForgery::class) ? PreventRequestForgery::class : VerifyCsrfToken::class,
+                SubstituteBindings::class,
+                DisableBladeIconComponents::class,
+                DispatchServingFilamentEvent::class,
+            ])
+            ->authMiddleware([
+                Authenticate::class,
+            ]);
+    }
+}
+PHP
+
+cat > app/Models/Task.php <<'PHP'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Task extends Model
+{
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'is_urgent' => 'boolean',
+            'due_on' => 'date',
+        ];
+    }
+}
+PHP
+
+cat > database/migrations/2026_01_01_000000_create_tasks_table.php <<'PHP'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('tasks', function (Blueprint $table): void {
+            $table->id();
+            $table->string('title');
+            $table->text('description')->nullable();
+            $table->string('status')->default('todo');
+            $table->text('completion_note')->nullable();
+            $table->unsignedTinyInteger('priority')->default(3);
+            $table->boolean('is_urgent')->default(false);
+            $table->date('due_on')->nullable();
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('tasks');
+    }
+};
+PHP
+
+cat > app/Filament/Resources/Tasks/TaskResource.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Tasks;
+
+use App\Filament\Resources\Tasks\Pages\CreateTask;
+use App\Filament\Resources\Tasks\Pages\EditTask;
+use App\Filament\Resources\Tasks\Pages\ListTasks;
+use App\Models\Task;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
+use Filament\Resources\Resource;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Expressions\When;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Collection;
+
+class TaskResource extends Resource
+{
+    protected static ?string $model = Task::class;
+
+    protected static string | \BackedEnum | null $navigationIcon = Heroicon::OutlinedCheckCircle;
+
+    /**
+     * @var array<string, string>
+     */
+    public const STATUSES = [
+        'todo' => 'To do',
+        'doing' => 'In progress',
+        'done' => 'Done',
+    ];
+
+    public static function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                Section::make('Task')
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('title')
+                            ->required()
+                            ->maxLength(255)
+                            ->columnSpanFull(),
+                        Select::make('status')
+                            ->options(static::STATUSES)
+                            ->default('todo')
+                            ->required()
+                            ->native()
+                            // A server-side reactive field: changing it re-renders the schema.
+                            ->live(),
+                        TextInput::make('priority')
+                            ->numeric()
+                            ->minValue(1)
+                            ->maxValue(5)
+                            ->default(3)
+                            ->suffix('/ 5'),
+                        Textarea::make('completion_note')
+                            ->helperText('Shown by a server refresh when the status is "Done".')
+                            ->visible(fn (Get $get): bool => $get('status') === 'done')
+                            ->columnSpanFull(),
+                        Toggle::make('is_urgent')
+                            ->label('Urgent'),
+                        DatePicker::make('due_on')
+                            ->helperText('Shown in the browser, without a request, when the task is urgent.')
+                            ->visible(When::field('is_urgent')->truthy()),
+                        Textarea::make('description')
+                            ->columnSpanFull(),
+                    ]),
+            ]);
+    }
+
+    public static function table(Table $table): Table
+    {
+        return $table
+            ->columns([
+                TextColumn::make('title')
+                    ->searchable()
+                    ->sortable(),
+                TextColumn::make('status')
+                    ->badge()
+                    ->formatStateUsing(fn (string $state): string => static::STATUSES[$state] ?? $state)
+                    ->color(fn (string $state): string => match ($state) {
+                        'done' => 'success',
+                        'doing' => 'warning',
+                        default => 'gray',
+                    }),
+                TextColumn::make('priority')
+                    ->sortable(),
+                IconColumn::make('is_urgent')
+                    ->label('Urgent')
+                    ->boolean(),
+                TextColumn::make('due_on')
+                    ->date()
+                    ->sortable(),
+            ])
+            ->defaultSort('id')
+            ->filters([
+                SelectFilter::make('status')
+                    ->options(static::STATUSES),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                static::getPostponeAction(),
+                DeleteAction::make(),
+            ])
+            ->toolbarActions([
+                static::getMarkDoneBulkAction(),
+                DeleteBulkAction::make(),
+            ]);
+    }
+
+    protected static function getPostponeAction(): Action
+    {
+        return Action::make('postpone')
+            ->icon(Heroicon::OutlinedClock)
+            ->color('gray')
+            ->modalHeading(fn (Task $record): string => "Postpone \"{$record->title}\"")
+            ->fillForm(['days' => 7])
+            ->schema([
+                TextInput::make('days')
+                    ->numeric()
+                    ->required()
+                    ->minValue(1)
+                    ->maxValue(30),
+            ])
+            ->action(function (Task $record, array $data): void {
+                $record->update([
+                    'due_on' => ($record->due_on ?? now())->addDays((int) $data['days']),
+                ]);
+
+                Notification::make()
+                    ->title("Postponed by {$data['days']} days")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    protected static function getMarkDoneBulkAction(): BulkAction
+    {
+        return BulkAction::make('markDone')
+            ->label('Mark as done')
+            ->icon(Heroicon::OutlinedCheck)
+            ->requiresConfirmation()
+            ->action(function (Collection $records): void {
+                $records->each->update(['status' => 'done']);
+
+                Notification::make()
+                    ->title("Marked {$records->count()} tasks as done")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListTasks::route('/'),
+            'create' => CreateTask::route('/create'),
+            'edit' => EditTask::route('/{record}/edit'),
+        ];
+    }
+}
+PHP
+
+cat > app/Filament/Resources/Tasks/Pages/ListTasks.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Tasks\Pages;
+
+use App\Filament\Resources\Tasks\TaskResource;
+use Filament\Actions\CreateAction;
+use Filament\Resources\Pages\ListRecords;
+
+class ListTasks extends ListRecords
+{
+    protected static string $resource = TaskResource::class;
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            CreateAction::make(),
+        ];
+    }
+}
+PHP
+
+cat > app/Filament/Resources/Tasks/Pages/CreateTask.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Tasks\Pages;
+
+use App\Filament\Resources\Tasks\TaskResource;
+use Filament\Resources\Pages\CreateRecord;
+
+class CreateTask extends CreateRecord
+{
+    protected static string $resource = TaskResource::class;
+}
+PHP
+
+cat > app/Filament/Resources/Tasks/Pages/EditTask.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Tasks\Pages;
+
+use App\Filament\Resources\Tasks\TaskResource;
+use Filament\Actions\DeleteAction;
+use Filament\Resources\Pages\EditRecord;
+
+class EditTask extends EditRecord
+{
+    protected static string $resource = TaskResource::class;
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            DeleteAction::make(),
+        ];
+    }
+}
+PHP
+
+cat > database/seeders/DemoSeeder.php <<'PHP'
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Task;
+use App\Models\User;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
+
+class DemoSeeder extends Seeder
+{
+    public function run(): void
+    {
+        User::query()->updateOrCreate(
+            ['email' => 'demo@example.com'],
+            ['name' => 'Demo User', 'password' => Hash::make('password')],
+        );
+
+        if (Task::query()->exists()) {
+            return;
+        }
+
+        $statuses = ['todo', 'doing', 'done'];
+        $verbs = ['Write', 'Review', 'Plan', 'Fix', 'Ship', 'Test'];
+        $subjects = ['the release notes', 'the login page', 'the invoice export', 'the onboarding email', 'the search index', 'the backup job'];
+
+        foreach (range(1, 32) as $number) {
+            Task::query()->create([
+                'title' => $verbs[$number % 6] . ' ' . $subjects[intdiv($number, 6) % 6] . " #{$number}",
+                'status' => $statuses[$number % 3],
+                'priority' => ($number % 5) + 1,
+                'is_urgent' => $number % 4 === 0,
+                'due_on' => now()->addDays($number)->toDateString(),
+            ]);
+        }
+    }
+}
+PHP
+
+if ! grep -q 'DemoPanelProvider' bootstrap/providers.php; then
+    sed -i.bak 's|^];|    App\\Providers\\Filament\\DemoPanelProvider::class,\n];|' bootstrap/providers.php && rm -f bootstrap/providers.php.bak
+fi
+
+touch database/database.sqlite
+
+php artisan migrate --force --no-interaction
+php artisan db:seed --class=DemoSeeder --force --no-interaction
+php artisan filament:assets --no-interaction
+php artisan optimize:clear --no-interaction > /dev/null
+
+if [ -d vendor/livewire ]; then LIVEWIRE="installed"; else LIVEWIRE="not installed"; fi
+
+cat <<EOF
+
+The demo application is ready in $DIRECTORY (Livewire $LIVEWIRE).
+
+    cd "$DIRECTORY" && php artisan serve
+
+Then open http://127.0.0.1:8000/admin and sign in with:
+
+    Email:    demo@example.com
+    Password: password
+EOF

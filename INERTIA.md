@@ -2,6 +2,15 @@
 
 Port Filament 5.x from Livewire + Alpine + Blade to Inertia with a JavaScript front end (React first, Vue and Svelte later), keeping the PHP configuration API.
 
+## Trying it
+
+```bash
+bin/setup-inertia-demo.sh                     # creates ../filament-inertia-demo
+cd ../filament-inertia-demo && php artisan serve
+```
+
+The script creates a Laravel application next to the repository (or in the directory given as its argument), requires this checkout's packages through a Composer path repository, uses SQLite, writes a `->react()` panel with a `Task` resource (search, sort, filter and pagination; create and edit with a `live()` field and a `When` condition; delete with confirmation; a record action with a modal form; a bulk action), seeds a user and publishes the prebuilt assets with `php artisan filament:assets`, so no npm build runs in the application. It prints the URL (`http://127.0.0.1:8000/admin`) and the login (`demo@example.com` / `password`). Re-running it updates the packages, the demo files and the assets and keeps the data; `--fresh` starts over; `--without-livewire` installs without `livewire/livewire`. Extra Composer flags go in `DEMO_COMPOSER_FLAGS` (`--prefer-source` where GitHub's archive downloads are blocked).
+
 ## Principles
 
 1. **The PHP fluent API stays.** Resources, schemas, forms, tables, actions, infolists and widgets are configured as they are today.
@@ -299,3 +308,9 @@ Also: 55 files `use Livewire\Component`, mostly as a type; 21 `Livewire\Componen
 - Copying matches `filamentCopyable`: inside a cell's link or button the message shows without waiting for the clipboard, so headless browsers that refuse clipboard writes still show it.
 - Not yet rendered in the table: filter indicators, table render hooks, column actions given as a closure or a page method name, and record actions that are page methods.
 - Server-rendered HTML elsewhere in the Inertia path: render hooks (`RenderHook::getFrontendProps()`), `Htmlable` text in `Frontend::text()` (a `View` given as text is rendered with Blade), modal content in actions (`Htmlable` modal content), and the root view.
+
+## Round 2
+
+### Demo application
+
+- `bin/setup-inertia-demo.sh` was run against a fresh `laravel/laravel` skeleton (Laravel 13) outside the repository, and login, the list (pagination, search, sort, filter), create (the `live()` field and the `When` condition), edit, delete through the confirmation modal, the record action's modal form (validation error, then success) and the bulk action were driven in Chromium. The fresh install needed no change to the packages: everything the slice uses resolved from the published assets and the packages' own service providers. What it did show: Composer needs `minimum-stability: dev` (with `prefer-stable`) for the path repository's branch versions, and a toast covers the page's header actions until it is closed, as in Blade.
