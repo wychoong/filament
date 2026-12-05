@@ -9,6 +9,7 @@ use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Notifications\Notification;
+use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Tests\Fixtures\Inertia\Pages\ActionsPage;
@@ -19,6 +20,8 @@ use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\UserResource;
+use Filament\Tests\Fixtures\Inertia\Widgets\LatestPosts;
+use Filament\Tests\Fixtures\Inertia\Widgets\PostsStats;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
@@ -51,7 +54,12 @@ class ReactPanelProvider extends PanelProvider
                 PostResource::class,
                 UserResource::class,
             ])
+            ->widgets([
+                PostsStats::class,
+                LatestPosts::class,
+            ])
             ->pages([
+                Dashboard::class,
                 ActionsPage::class,
                 ColumnsPage::class,
                 CustomViewsPage::class,

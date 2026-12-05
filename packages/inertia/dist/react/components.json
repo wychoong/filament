@@ -19,6 +19,7 @@
         "filament-schemas::components.livewire",
         "filament-schemas::components.section",
         "filament-schemas::components.text",
+        "filament-widgets::stats-overview-widget.stat",
         "filament::components.badge",
         "filament::components.button.group",
         "filament::components.button.index",

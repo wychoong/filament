@@ -289,3 +289,16 @@ it('renders and refreshes JS fields and components and submits them without load
     expect($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });
+
+it('renders dashboard widgets and a relation manager without loading a `Livewire\` class', function (): void {
+    $user = User::factory()->create();
+    Post::factory()->create(['author_id' => $user->getKey(), 'title' => 'Related post']);
+
+    $dashboard = json_encode($this->get('/react')->assertOk()->inertiaProps('page.content'));
+    $editUser = json_encode($this->get("/react/users/{$user->getKey()}/edit")->assertOk()->inertiaProps('page.content'));
+
+    expect($dashboard)->toContain('"widget":"posts-stats"')->toContain('"widget":"latest-posts"')
+        ->and($editUser)->toContain('"relationManager":"posts"')->toContain('Related post')
+        ->and($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});

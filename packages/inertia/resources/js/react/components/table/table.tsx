@@ -156,6 +156,27 @@ export function EmbeddedTable() {
 export function EmbeddedComponent({ node }: FilamentComponentProps) {
     const table = node.props.table as TableNode | undefined
 
+    // A widget: a stats overview is sent as its content schema, a table widget as its table.
+    if (node.props.widget) {
+        return (
+            <div
+                className={classNames(
+                    'fi-wi-widget',
+                    node.props.widgetClass as string,
+                )}
+            >
+                {table ? (
+                    <Table
+                        table={table}
+                        reloadProps={['page', 'filament', 'errors']}
+                    />
+                ) : (
+                    <Schema schema={node.props.content as SchemaNode | null} />
+                )}
+            </div>
+        )
+    }
+
     if (!table) {
         return <MissingView view={node.props.component as string} />
     }
@@ -164,6 +185,60 @@ export function EmbeddedComponent({ node }: FilamentComponentProps) {
         <div className="fi-resource-relation-manager">
             <Table table={table} reloadProps={['page', 'filament', 'errors']} />
         </div>
+    )
+}
+
+/**
+ * A stat of a stats overview widget, with the same markup as its Blade view (without the chart).
+ */
+export function Stat({ node }: FilamentComponentProps) {
+    const props = node.props
+    const Tag = props.url ? 'a' : 'div'
+
+    const descriptionIcon = props.descriptionIcon ? (
+        <Icon icon={props.descriptionIcon} />
+    ) : null
+
+    return (
+        <Tag
+            className={props.class ?? 'fi-wi-stats-overview-stat'}
+            href={props.url ?? undefined}
+            target={
+                props.url && props.shouldOpenUrlInNewTab ? '_blank' : undefined
+            }
+        >
+            <div className="fi-wi-stats-overview-stat-content">
+                <div className="fi-wi-stats-overview-stat-label-ctn">
+                    {props.icon && <Icon icon={props.icon} />}
+                    <span
+                        className="fi-wi-stats-overview-stat-label"
+                        {...textProps(props.label)}
+                    />
+                </div>
+
+                {isFilled(props.value) ? (
+                    <div
+                        className="fi-wi-stats-overview-stat-value"
+                        {...textProps(props.value)}
+                    />
+                ) : (
+                    <div
+                        className="fi-wi-stats-overview-stat-placeholder"
+                        {...textProps(props.placeholder)}
+                    />
+                )}
+
+                {isFilled(props.description) && (
+                    <div className={props.descriptionClass}>
+                        {props.descriptionIconPosition === 'before' &&
+                            descriptionIcon}
+                        <span {...textProps(props.description)} />
+                        {props.descriptionIconPosition !== 'before' &&
+                            descriptionIcon}
+                    </div>
+                )}
+            </div>
+        </Tag>
     )
 }
 
@@ -1083,5 +1158,6 @@ function PaginationItem({
 export const tableComponents = {
     'Filament\\Schemas\\Components\\EmbeddedTable': EmbeddedTable,
     'filament-schemas::components.livewire': EmbeddedComponent,
+    'filament-widgets::stats-overview-widget.stat': Stat,
     'Filament\\Schemas\\Components\\RenderHook': RenderHook,
 }

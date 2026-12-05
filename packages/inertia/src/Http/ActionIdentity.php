@@ -28,7 +28,7 @@ class ActionIdentity
      * items the Inertia driver resolves from the panel. Filament's own `mountedFromUrl` is never
      * accepted from a request.
      */
-    public const CONTEXT_KEYS = ['recordKey', 'table', 'bulk', 'schemaComponent', 'userMenu', 'relationManager'];
+    public const CONTEXT_KEYS = ['recordKey', 'table', 'bulk', 'schemaComponent', 'userMenu', 'relationManager', 'widget'];
 
     public const BOOLEAN_CONTEXT_KEYS = ['table', 'bulk', 'userMenu'];
 
@@ -185,6 +185,14 @@ class ActionIdentity
     public function getRelationManager(): ?string
     {
         return $this->levels[0]['context']['relationManager'] ?? null;
+    }
+
+    /**
+     * The key of the widget the action belongs to, from the root level's context.
+     */
+    public function getWidget(): ?string
+    {
+        return $this->levels[0]['context']['widget'] ?? null;
     }
 
     public function isUserMenuAction(): bool

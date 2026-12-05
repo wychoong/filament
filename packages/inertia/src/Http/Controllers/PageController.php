@@ -6,6 +6,7 @@ use Filament\Actions\Action;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Facades\Filament;
 use Filament\Inertia\Embedded\RelationManagers;
+use Filament\Inertia\Embedded\Widgets;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Http\ActionIdentity;
 use Filament\Inertia\Serializers\PageSerializer;
@@ -264,6 +265,14 @@ class PageController
      */
     protected function resolveActionHost(object $page, ActionIdentity $identity): object
     {
+        if (filled($key = $identity->getWidget())) {
+            $host = app(Widgets::class)->resolve($page, $key);
+
+            abort_unless($host !== null, 404, 'The widget does not exist.');
+
+            return $host;
+        }
+
         if (blank($key = $identity->getRelationManager())) {
             return $page;
         }

@@ -155,7 +155,8 @@ trait HasComponents
                 $this->pages[] = $page;
 
                 $this->queueLivewireComponentForRegistration($page);
-                $this->registerToCluster($page);
+                // A built-in page's older name is only loadable with `filament/livewire`.
+                $this->registerToCluster($this->resolveDriverPage($page));
             }
         }
 

@@ -11,6 +11,9 @@ use Filament\Schemas\Components\Concerns\HasLabel;
 use Filament\Support\Concerns\HasColor;
 use Filament\Support\Concerns\HasPlaceholder;
 use Filament\Support\Enums\IconPosition;
+use Filament\Support\Frontend\Frontend;
+use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
+use Filament\Widgets\View\Components\StatsOverviewWidgetComponent\StatComponent\DescriptionComponent;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Htmlable;
 
@@ -179,5 +182,30 @@ class Stat extends Component
     public function generateChartDataChecksum(): string
     {
         return md5(json_encode($this->getChart()));
+    }
+
+    /**
+     * The stat for a JavaScript front end, with the data and classes its Blade view renders. The chart is not
+     * sent yet.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $descriptionIconPosition = $this->getDescriptionIconPosition();
+
+        return [
+            'label' => Frontend::text($this->getLabel()),
+            'value' => Frontend::text(filled($value = $this->getValue()) ? (($value instanceof Htmlable) ? $value : (string) $value) : null),
+            'placeholder' => Frontend::text($this->getPlaceholder()),
+            'icon' => Frontend::icon($this->getIcon()),
+            'description' => Frontend::text($this->getDescription()),
+            'descriptionClass' => (new FilamentComponentAttributeBag)->color(DescriptionComponent::class, $this->getDescriptionColor() ?? 'gray')->class(['fi-wi-stats-overview-stat-description'])->get('class'),
+            'descriptionIcon' => Frontend::icon($this->getDescriptionIcon()),
+            'descriptionIconPosition' => ($descriptionIconPosition instanceof IconPosition) ? $descriptionIconPosition->value : $descriptionIconPosition,
+            'url' => $this->getUrl(),
+            'shouldOpenUrlInNewTab' => $this->shouldOpenUrlInNewTab(),
+            'class' => $this->getExtraAttributeBag()->class(['fi-wi-stats-overview-stat'])->get('class'),
+        ];
     }
 }

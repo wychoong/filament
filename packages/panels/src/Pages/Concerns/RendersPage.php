@@ -762,6 +762,12 @@ trait RendersPage
                 ->values()
                 ->all(),
             'headerActionsAlignment' => $headerActionsAlignment?->value,
+            'headerWidgets' => filled($headerWidgets = $this->getVisibleHeaderWidgets())
+                ? $this->makeSchema()->key('headerWidgets')->components($this->getWidgetsSchemaComponents($headerWidgets))->columns($this->getHeaderWidgetsColumns())->toFrontendArray()
+                : null,
+            'footerWidgets' => filled($footerWidgets = $this->getVisibleFooterWidgets())
+                ? $this->makeSchema()->key('footerWidgets')->components($this->getWidgetsSchemaComponents($footerWidgets))->columns($this->getFooterWidgetsColumns())->toFrontendArray()
+                : null,
             'breadcrumbs' => $breadcrumbs,
             'breadcrumbsLabel' => __('filament::components/breadcrumbs.label'),
             'breadcrumbsSeparatorIcon' => Frontend::icon(Heroicon::ChevronRight, SupportIconAlias::BREADCRUMBS_SEPARATOR),

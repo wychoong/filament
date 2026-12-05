@@ -553,7 +553,19 @@ function PageBody({
                 )}
 
                 <div className="fi-page-main">
-                    <div className="fi-page-content">{children}</div>
+                    <div className="fi-page-content">
+                        {page.headerWidgets && (
+                            <div className="fi-page-header-widgets">
+                                <Schema schema={page.headerWidgets} />
+                            </div>
+                        )}
+                        {children}
+                        {page.footerWidgets && (
+                            <div className="fi-page-footer-widgets">
+                                <Schema schema={page.footerWidgets} />
+                            </div>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

@@ -32,7 +32,7 @@ class RelationManagers
 
     public static function getQueryStringPrefix(string $key): string
     {
-        return Str::snake($key) . '_';
+        return Str::snake(Str::camel($key)) . '_';
     }
 
     /**
@@ -137,7 +137,7 @@ class RelationManagers
      * @param  array<mixed>  $node
      * @return array<mixed>
      */
-    public static function addContext(array $node, string $key): array
+    public static function addContext(array $node, string $key, string $contextKey = 'relationManager'): array
     {
         foreach ($node as $index => $value) {
             if (! is_array($value)) {
@@ -145,12 +145,12 @@ class RelationManagers
             }
 
             if (($index === 'mount') && array_key_exists('context', $value)) {
-                $value['context'] = [...$value['context'], 'relationManager' => $key];
+                $value['context'] = [...$value['context'], $contextKey => $key];
             } elseif (($index === 'action') && array_key_exists('context', $value) && array_key_exists('name', $value)) {
-                $value['context'] = [...$value['context'], 'relationManager' => $key];
+                $value['context'] = [...$value['context'], $contextKey => $key];
             }
 
-            $node[$index] = static::addContext($value, $key);
+            $node[$index] = static::addContext($value, $key, $contextKey);
         }
 
         return $node;
