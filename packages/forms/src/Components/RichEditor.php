@@ -29,6 +29,7 @@ use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
@@ -1786,6 +1787,84 @@ class RichEditor extends Field implements Contracts\CanBeLengthConstrained, HasE
     public function hasFileAttachmentsByDefault(): bool
     {
         return $this->hasToolbarButton('attachFiles');
+    }
+
+    /**
+     * What the rich editor's front end needs, as `toEmbeddedHtml()` passes it to its Alpine component: the toolbar's
+     * groups of tools (each tool's name, label, icon, the JavaScript its button runs and the expression that makes it
+     * active, as its Blade button binds them; a button group's tools are sent in its place), the editor's options
+     * (placeholder, link protocols, text colours, resizable images, heights, sticky toolbar) and its labels. The state
+     * stays the TipTap document the state cast gives the front end, and is sent back as such.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $tools = $this->getTools();
+        $isDisabled = $this->isDisabled();
+
+        $serializeTool = function (RichEditorTool $tool): array {
+            $label = $tool->getLabel();
+
+            return [
+                'name' => $tool->getName(),
+                'label' => filled($label) ? (string) $label : null,
+                'isLabelHidden' => $tool->isLabelHidden(),
+                'icon' => Frontend::icon($tool->getIcon(), $tool->getIconAlias()),
+                'jsHandler' => $tool->getJsHandler(),
+                'activeKey' => $tool->getActiveKey(),
+                'activeOptions' => (object) $tool->getActiveOptions(),
+                'activeJsExpression' => $tool->getActiveJsExpression(),
+                'isToggle' => $tool->isToggle(),
+                'hasActiveStyling' => $tool->hasActiveStyling(),
+                'isDisabledWhenNotActive' => $tool->isDisabledWhenNotActive(),
+                'attributes' => Frontend::attributes($tool->getExtraAttributeBag()->class([
+                    'fi-fo-rich-editor-tool',
+                    'fi-fo-rich-editor-tool-with-label' => ! $tool->isLabelHidden(),
+                ])),
+            ];
+        };
+
+        $toolbar = [];
+
+        if (! $isDisabled) {
+            foreach ($this->getToolbarButtons() as $group) {
+                $groupTools = [];
+
+                foreach ($group as $button) {
+                    $buttonTools = is_string($button) ? [$tools[$button] ?? null] : $button->getResolvedButtons();
+
+                    foreach ($buttonTools as $tool) {
+                        if ($tool instanceof RichEditorTool) {
+                            $groupTools[] = $serializeTool($tool);
+                        }
+                    }
+                }
+
+                $toolbar[] = $groupTools;
+            }
+        }
+
+        $minHeight = $this->getMinHeight();
+        $maxHeight = $this->getMaxHeight();
+
+        return [
+            ...parent::getFrontendProps(),
+            'toolbar' => $toolbar,
+            'toolbarLabel' => __('filament-forms::components.rich_editor.toolbar.label'),
+            'placeholder' => $this->getPlaceholder(),
+            'linkProtocols' => $this->getLinkProtocols(),
+            'textColors' => (object) $this->getTextColorsForJs(),
+            'hasResizableImages' => (! $isDisabled) && $this->hasResizableImages(),
+            'hasStickyToolbar' => $this->hasStickyToolbar(),
+            'wrapperAttributes' => Frontend::attributes($this->getExtraAttributeBag()
+                ->style(array_filter([
+                    filled($minHeight) ? ('--min-height: ' . e($minHeight)) : null,
+                    filled($maxHeight) ? ('--max-height: ' . e($maxHeight)) : null,
+                ]))
+                ->class(['fi-fo-rich-editor'])),
+            'mainClass' => $this->getExtraInputAttributeBag()->class(['fi-fo-rich-editor-main'])->get('class'),
+        ];
     }
 
     public function toEmbeddedHtml(): string

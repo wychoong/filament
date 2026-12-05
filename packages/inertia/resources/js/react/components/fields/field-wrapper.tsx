@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { ComponentNode } from '../../../core/types.ts'
 import { useFieldError } from '../../context.tsx'
 import { classNames, isFilled, textProps } from '../../utilities.tsx'
@@ -243,11 +243,7 @@ function AffixAction({
     const element = useRef<HTMLSpanElement>(null)
 
     const clientAction = action.clientAction as
-        | 'copy'
-        | 'showPassword'
-        | 'hidePassword'
-        | null
-        | undefined
+        'copy' | 'showPassword' | 'hidePassword' | null | undefined
 
     if (!clientAction) {
         return <Action node={action} />
@@ -300,10 +296,13 @@ export function InputWrapper({
     className,
     clientActions,
     isDisabled,
+    style,
 }: {
     node: ComponentNode
     children: ReactNode
     className?: string
+    /** Inline styles of the wrapper, such as an editor's `--min-height` and `--max-height`. */
+    style?: CSSProperties
     clientActions?: ClientActionHandlers
     /** Overrides the field's own disabled state, for fields whose wrapper follows their input. */
     isDisabled?: boolean
@@ -331,6 +330,7 @@ export function InputWrapper({
                 },
                 className,
             )}
+            style={style}
         >
             {hasPrefix && (
                 <div

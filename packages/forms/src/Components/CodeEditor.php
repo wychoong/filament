@@ -39,6 +39,25 @@ class CodeEditor extends Field implements HasEmbeddedView
         return $this->evaluate($this->language);
     }
 
+    /**
+     * What the code editor's front end needs, as `toEmbeddedHtml()` passes it to its Alpine component: the
+     * language (a CodeMirror language pack the front end loads), wrapping, and the wrapper's classes.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $language = $this->getLanguage();
+
+        return [
+            ...parent::getFrontendProps(),
+            ...$this->getFrontendAffixProps(),
+            'language' => ($language instanceof Language) ? $language->value : $language,
+            'canWrap' => $this->canWrap(),
+            'wrapperClass' => $this->getExtraAttributeBag()->class(['fi-fo-code-editor'])->get('class'),
+        ];
+    }
+
     public function toEmbeddedHtml(): string
     {
         $id = $this->getId();

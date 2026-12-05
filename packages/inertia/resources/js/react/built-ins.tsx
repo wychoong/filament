@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react'
 import { actionComponents } from './components/actions/action.tsx'
+import { editorComponents } from './components/fields/editors/index.tsx'
 import { fieldComponents } from './components/fields/inputs.tsx'
 import { entryComponents } from './components/infolists/entries.tsx'
 import { jsRendererComponents } from './components/js-renderer.tsx'
@@ -25,6 +26,7 @@ export const builtInComponents: Record<
     ...moreLayoutComponents,
     ...tabsComponents,
     ...fieldComponents,
+    ...editorComponents,
     ...actionComponents,
     ...tableComponents,
     ...columnComponents,

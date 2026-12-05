@@ -132,7 +132,7 @@ it('searches with the keyboard and reads database notifications in the browser',
         ->keys('.fi-global-search-field input', 'ArrowDown')
         ->assertScript('document.activeElement?.classList.contains("fi-global-search-result-link")', true)
         ->click('.fi-global-search-result-link')
-        ->assertPathIs("/react/posts/{$post->getKey()}/edit")
+        ->assertPathIs("/react/posts/{$post->getKey()}")
         ->click('.fi-topbar-database-notifications-btn')
         ->assertSee('Browser notification')
         ->click('Mark all as read')

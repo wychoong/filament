@@ -7,10 +7,14 @@ use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Embedded\Widgets;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Hosts\InertiaHostDriver;
+use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Schemas\Components\Livewire;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Hosts\Hosts;
+use Illuminate\Foundation\Http\Middleware\ConvertEmptyStringsToNull;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use Illuminate\Http\Request;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -34,6 +38,12 @@ class InertiaServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        // Form state posted to a page's endpoints is the browser's form state, as a Livewire update's is: like Livewire,
+        // leave its strings as they were typed (a rich editor's text nodes keep their spaces, an empty string stays one).
+        $isPageEndpointRequest = fn (Request $request): bool => $request->headers->has(PageController::ENDPOINT_HEADER) && (! $request->isMethod('GET'));
+        TrimStrings::skipWhen($isPageEndpointRequest);
+        ConvertEmptyStringsToNull::skipWhen($isPageEndpointRequest);
+
         Livewire::serializeEmbeddedComponentUsing(fn (Livewire $component): array => app(RelationManagers::class)->serialize($component) ?: app(Widgets::class)->serialize($component));
 
         FilamentAsset::register([

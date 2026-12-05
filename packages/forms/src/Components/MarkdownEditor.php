@@ -82,6 +82,30 @@ class MarkdownEditor extends Field implements Contracts\CanBeLengthConstrained, 
         return $this->hasToolbarButton('attachFiles');
     }
 
+    /**
+     * What the markdown editor's front end needs, as `toEmbeddedHtml()` passes it to its Alpine component: the
+     * toolbar buttons in their groups and their translations, the placeholder and heights, and, when disabled, the
+     * state rendered as sanitised HTML, as Blade shows it.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $state = $this->getState();
+
+        return [
+            ...parent::getFrontendProps(),
+            ...$this->getFrontendAffixProps(),
+            'toolbarButtons' => $this->getToolbarButtons(),
+            'translations' => __('filament-forms::components.markdown_editor'),
+            'placeholder' => $this->getPlaceholder(),
+            'minHeight' => $this->getMinHeight(),
+            'maxHeight' => $this->getMaxHeight(),
+            'wrapperClass' => $this->getExtraAttributeBag()->class(['fi-fo-markdown-editor'])->get('class'),
+            'disabledHtml' => ($this->isDisabled() && filled($state)) ? (string) str($state)->markdown($this->getCommonMarkOptions(), $this->getCommonMarkExtensions())->sanitizeHtml() : null,
+        ];
+    }
+
     public function toEmbeddedHtml(): string
     {
         $id = $this->getId();
