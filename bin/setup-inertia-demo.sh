@@ -108,6 +108,7 @@ cat > app/Providers/Filament/DemoPanelProvider.php <<'PHP'
 namespace App\Providers\Filament;
 
 use App\Filament\Resources\Tasks\TaskResource;
+use App\Filament\Widgets\TasksByPriority;
 use App\Filament\Widgets\TasksOverview;
 use App\Filament\Widgets\UrgentTasks;
 use Filament\Http\Middleware\Authenticate;
@@ -148,6 +149,7 @@ class DemoPanelProvider extends PanelProvider
             ->widgets([
                 TasksOverview::class,
                 UrgentTasks::class,
+                TasksByPriority::class,
             ])
             ->middleware([
                 EncryptCookies::class,
@@ -184,6 +186,11 @@ class Task extends Model
         return $this->hasMany(Comment::class);
     }
 
+    public function subtasks(): HasMany
+    {
+        return $this->hasMany(Subtask::class);
+    }
+
     protected function casts(): array
     {
         return [
@@ -205,6 +212,53 @@ class Comment extends Model
 {
     protected $guarded = [];
 }
+PHP
+
+cat > app/Models/Subtask.php <<'PHP'
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class Subtask extends Model
+{
+    protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return [
+            'is_done' => 'boolean',
+        ];
+    }
+}
+PHP
+
+cat > database/migrations/2026_01_01_000002_create_subtasks_table.php <<'PHP'
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('subtasks', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('task_id')->constrained()->cascadeOnDelete();
+            $table->string('title');
+            $table->boolean('is_done')->default(false);
+            $table->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('subtasks');
+    }
+};
 PHP
 
 cat > database/migrations/2026_01_01_000001_create_comments_table.php <<'PHP'
@@ -438,6 +492,7 @@ class TaskResource extends Resource
     {
         return [
             RelationManagers\CommentsRelationManager::class,
+            RelationManagers\SubtasksRelationManager::class,
         ];
     }
 
@@ -563,6 +618,125 @@ class CommentsRelationManager extends RelationManager
 }
 PHP
 
+cat > app/Filament/Resources/Tasks/RelationManagers/SubtasksRelationManager.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Tasks\RelationManagers;
+
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\EditAction;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use __DRIVER__\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Schema;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
+
+class SubtasksRelationManager extends RelationManager
+{
+    protected static string $relationship = 'subtasks';
+
+    protected static string | \BackedEnum | null $icon = Heroicon::OutlinedListBullet;
+
+    public static function getBadge(Model $ownerRecord, string $pageClass): ?string
+    {
+        return (string) $ownerRecord->subtasks()->where('is_done', false)->count();
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                TextInput::make('title')
+                    ->required(),
+                Toggle::make('is_done'),
+            ]);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->recordTitleAttribute('title')
+            ->columns([
+                TextColumn::make('title')
+                    ->searchable(),
+                IconColumn::make('is_done')
+                    ->boolean(),
+            ])
+            ->filters([
+                SelectFilter::make('is_done')
+                    ->label('Status')
+                    ->options([
+                        '0' => 'Open',
+                        '1' => 'Done',
+                    ]),
+            ])
+            ->headerActions([
+                CreateAction::make(),
+            ])
+            ->recordActions([
+                EditAction::make(),
+                DeleteAction::make(),
+            ]);
+    }
+}
+PHP
+
+cat > app/Filament/Widgets/TasksByPriority.php <<'PHP'
+<?php
+
+namespace App\Filament\Widgets;
+
+use App\Models\Task;
+use __DRIVER__\Widgets\ChartWidget;
+
+class TasksByPriority extends ChartWidget
+{
+    protected static ?int $sort = 3;
+
+    protected ?string $heading = 'Tasks by priority';
+
+    protected int | string | array $columnSpan = 'full';
+
+    protected ?string $maxHeight = '260px';
+
+    public ?string $filter = 'open';
+
+    protected function getFilters(): ?array
+    {
+        return [
+            'open' => 'Open tasks',
+            'all' => 'All tasks',
+        ];
+    }
+
+    protected function getData(): array
+    {
+        $query = Task::query()->when($this->filter === 'open', fn ($query) => $query->where('status', '!=', 'done'));
+
+        return [
+            'datasets' => [
+                [
+                    'label' => 'Tasks',
+                    'data' => collect(range(1, 5))->map(fn (int $priority): int => (clone $query)->where('priority', $priority)->count())->all(),
+                ],
+            ],
+            'labels' => ['P1', 'P2', 'P3', 'P4', 'P5'],
+        ];
+    }
+
+    protected function getType(): string
+    {
+        return 'bar';
+    }
+}
+PHP
+
 cat > app/Filament/Widgets/TasksOverview.php <<'PHP'
 <?php
 
@@ -580,7 +754,9 @@ class TasksOverview extends StatsOverviewWidget
     {
         return [
             Stat::make('Open tasks', Task::query()->where('status', '!=', 'done')->count())
-                ->description('To do and in progress'),
+                ->description('To do and in progress')
+                ->chart([7, 4, 6, 3, 5, Task::query()->where('status', '!=', 'done')->count()])
+                ->chartColor('primary'),
             Stat::make('Urgent', Task::query()->where('is_urgent', true)->count())
                 ->descriptionColor('danger'),
             Stat::make('Done', Task::query()->where('status', 'done')->count()),
@@ -658,6 +834,8 @@ class DemoSeeder extends Seeder
             ]);
 
             $task->comments()->create(['body' => "First comment on task #{$number}"]);
+            $task->subtasks()->create(['title' => "Draft task #{$number}", 'is_done' => true]);
+            $task->subtasks()->create(['title' => "Finish task #{$number}"]);
         }
     }
 }

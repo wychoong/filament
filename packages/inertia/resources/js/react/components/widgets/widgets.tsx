@@ -2,7 +2,7 @@ import { usePage as useInertiaPage, usePoll } from '@inertiajs/react'
 import { useEffect, useRef, useState } from 'react'
 import { tableUrl } from '../../../core/table.ts'
 import type { SchemaNode } from '../../../core/types.ts'
-import { usePage } from '../../context.tsx'
+import { PageContext, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import {
     classNames,
@@ -24,6 +24,7 @@ type WidgetContent = {
     table?: TableNode
     content?: SchemaNode | null
     chart?: ChartNode
+    icons?: Record<string, unknown>
 }
 
 type ChartNode = {
@@ -70,6 +71,7 @@ export function Widget({ node }: FilamentComponentProps) {
     )
 
     const gridColumn = node.props.widgetGridColumn
+    const page = usePage()
 
     if (content === undefined) {
         return (
@@ -85,23 +87,31 @@ export function Widget({ node }: FilamentComponentProps) {
         return null
     }
 
+    // The icons of a widget's content come with it, as it is a prop of its own.
+    const context = {
+        ...page,
+        icons: { ...page.icons, ...(content.icons as typeof page.icons) },
+    }
+
     return (
-        <div
-            className={classNames(
-                'fi-wi-widget',
-                content.widgetClass,
-                gridColumn?.class,
-            )}
-            style={parseStyle(gridColumn?.style)}
-        >
-            {content.table ? (
-                <Table table={content.table} isEmbedded />
-            ) : content.chart ? (
-                <ChartWidget chart={content.chart} />
-            ) : (
-                <Schema schema={content.content ?? null} />
-            )}
-        </div>
+        <PageContext.Provider value={context}>
+            <div
+                className={classNames(
+                    'fi-wi-widget',
+                    content.widgetClass,
+                    gridColumn?.class,
+                )}
+                style={parseStyle(gridColumn?.style)}
+            >
+                {content.table ? (
+                    <Table table={content.table} isEmbedded />
+                ) : content.chart ? (
+                    <ChartWidget chart={content.chart} />
+                ) : (
+                    <Schema schema={content.content ?? null} />
+                )}
+            </div>
+        </PageContext.Provider>
     )
 }
 

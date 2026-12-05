@@ -11,6 +11,7 @@ use Filament\Inertia\Widgets\StatsOverviewWidget;
 use Filament\Inertia\Widgets\TableWidget;
 use Filament\Inertia\Widgets\Widget;
 use Filament\Schemas\Components\Livewire;
+use Filament\Support\Frontend\IconRegistry;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Widgets\WidgetConfiguration;
 use Illuminate\Support\Str;
@@ -109,7 +110,8 @@ class Widgets
                     return null;
                 }
 
-                $content = $this->serializeContent($host, $key);
+                // The icons the content uses, as the widget is not serialised with the page whose icon map it would share.
+                $content = [...$this->serializeContent($host, $key), 'icons' => app(IconRegistry::class)->all()];
 
                 ComponentRegistry::ensureViewsAreAvailable($content);
 

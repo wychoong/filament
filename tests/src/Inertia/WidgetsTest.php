@@ -140,7 +140,9 @@ it('defers lazy widgets and sends each widget\'s polling interval', function ():
 
     expect($widgets['posts-stats'])->toMatchArray(['isLazy' => true, 'pollingInterval' => 5000])
         ->and($widgets['posts-chart'])->toMatchArray(['isLazy' => true, 'pollingInterval' => 2000])
-        ->and($widgets['latest-posts'])->toMatchArray(['isLazy' => false, 'pollingInterval' => null]);
+        ->and($widgets['latest-posts'])->toMatchArray(['isLazy' => false, 'pollingInterval' => null])
+        // A widget's content carries the icons it uses, as it is not part of the page's prop.
+        ->and($widgets['latest-posts']['icons'])->toHaveKey($widgets['latest-posts']['table']['search']['icon']);
 
     // One widget is reloaded alone, as polling does.
     $this->get('/react', [
