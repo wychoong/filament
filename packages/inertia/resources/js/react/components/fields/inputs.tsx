@@ -9,6 +9,7 @@ import { Icon } from '../icon.tsx'
 import { CheckboxList, Hidden, Radio, ToggleButtons } from './choice.tsx'
 import { ColorPicker } from './color-picker.tsx'
 import { DateTimePicker } from './date-time-picker.tsx'
+import { fileUploadComponents } from './file-upload.tsx'
 import { itemsFieldComponents } from './items.tsx'
 import { KeyValue } from './key-value.tsx'
 import { Select } from './select.tsx'
@@ -283,6 +284,7 @@ export function Toggle({ node }: FilamentComponentProps) {
 }
 
 export const fieldComponents = {
+    ...fileUploadComponents,
     ...itemsFieldComponents,
     'filament-forms::components.checkbox-list': CheckboxList,
     'filament-forms::components.color-picker': ColorPicker,

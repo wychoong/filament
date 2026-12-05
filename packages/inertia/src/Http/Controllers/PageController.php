@@ -5,6 +5,7 @@ namespace Filament\Inertia\Http\Controllers;
 use Filament\Actions\Action;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\BaseFileUpload;
 use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Embedded\Widgets;
 use Filament\Inertia\Hosts\HostLifecycle;
@@ -12,6 +13,7 @@ use Filament\Inertia\Http\ActionIdentity;
 use Filament\Inertia\Serializers\DatabaseNotificationsSerializer;
 use Filament\Inertia\Serializers\GlobalSearchSerializer;
 use Filament\Inertia\Serializers\PageSerializer;
+use Filament\Inertia\Uploads\TemporaryUploads;
 use Filament\Notifications\NotificationMailbox;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Schema;
@@ -22,7 +24,9 @@ use Illuminate\Contracts\Support\Responsable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -85,6 +89,7 @@ class PageController
             'schema' => $this->refreshSchema($page, $request),
             'action' => $this->runAction($page, $request),
             'component' => $this->callComponentMethod($page, $request),
+            'upload' => $this->upload($page, $request),
             'database-notifications' => $this->databaseNotifications($request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
@@ -155,6 +160,71 @@ class PageController
         return response()->json([
             'result' => Frontend::value($result),
             'events' => array_map(fn ($event): array => $event->toArray(), $context?->getDispatchedEvents() ?? []),
+        ]);
+    }
+
+    /**
+     * Receives a file chosen in a file upload field (multipart `file`, with `_component` naming the field, and `_state`
+     * and `_action` as JSON, as for the component endpoint). The field is resolved from the rebuilt page, or from an
+     * open action's modal, and must be a visible, enabled file upload; the file is validated with the field's own file
+     * rules (`getUploadedFileValidationRules()`: accepted types, sizes, aspect ratios, custom rules), resolved on the
+     * server, then stored temporarily. The answer is the file's reference, which the browser puts in the field's state;
+     * saving the form moves the file to the field's disk and directory.
+     */
+    protected function upload(object $page, Request $request): JsonResponse
+    {
+        $componentKey = $request->input('_component');
+
+        abort_unless(is_string($componentKey) && filled($componentKey) && ($request->file('file') instanceof UploadedFile), 400, 'The file cannot be uploaded.');
+
+        foreach (['_state', '_action'] as $jsonInput) {
+            if (is_string($request->input($jsonInput))) {
+                $request->merge([$jsonInput => json_decode($request->input($jsonInput), associative: true) ?? []]);
+            }
+        }
+
+        $this->fillState($page, $request);
+
+        $host = $page;
+
+        if (ActionIdentity::hasIdentity($request)) {
+            abort_unless(method_exists($page, 'mountAction'), 403, 'The file cannot be uploaded.');
+
+            $identity = ActionIdentity::fromRequest($request);
+            $host = $this->resolveActionHost($page, $identity);
+
+            $this->prepareUserMenuAction($host, $identity);
+
+            abort_unless($this->restoreMountedActions($host, $identity->getLevels()), 403, 'The file cannot be uploaded.');
+        }
+
+        abort_unless(method_exists($host, 'getSchemaComponent'), 404);
+
+        $component = $host->getSchemaComponent($componentKey);
+
+        abort_unless($component instanceof BaseFileUpload, 404, 'The file upload field was not found.');
+        abort_if($component->isDisabled(), 403, 'The file upload field is disabled.');
+
+        $file = $request->file('file');
+
+        $validator = Validator::make(
+            ['file' => $file],
+            ['file' => $component->getUploadedFileValidationRules()],
+            $component->getValidationMessages() ? ['file' => $component->getValidationMessages()] : [],
+            ['file' => $component->getValidationAttribute()],
+        );
+
+        if ($validator->fails()) {
+            return response()->json(['errors' => [$component->getStatePath() => $validator->errors()->get('file')]], 422);
+        }
+
+        $temporaryFile = app(TemporaryUploads::class)->store($file, $componentKey);
+
+        return response()->json([
+            'reference' => $temporaryFile->getReference(),
+            'name' => $temporaryFile->getClientOriginalName(),
+            'size' => $temporaryFile->getSize(),
+            'type' => $temporaryFile->getMimeType(),
         ]);
     }
 
@@ -340,7 +410,8 @@ class PageController
      */
     protected function restoreMountedActions(object $page, array $levels): bool
     {
-        $page->mountedActions = $levels;
+        // Modal forms can hold uploaded files too (references, turned back into the files they name).
+        $page->mountedActions = app(TemporaryUploads::class)->hydrate($levels);
         $page->updatedInteractsWithActions('mountedActions');
 
         if (blank($levels)) {
@@ -559,12 +630,15 @@ class PageController
 
         $page->getHostContext()?->markAsUpdateRequest();
 
+        $temporaryUploads = app(TemporaryUploads::class);
+
         foreach ($this->getArrayInput($request, '_state') as $property => $state) {
             if (! $this->isFillableStateProperty($page, (string) $property)) {
                 continue;
             }
 
-            $page->{$property} = $state;
+            // References to files uploaded to the upload endpoint become those files again; others are dropped.
+            $page->{$property} = is_array($state) ? $temporaryUploads->hydrate($state) : $state;
         }
     }
 

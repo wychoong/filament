@@ -197,3 +197,78 @@
         }
     }
 }
+
+/* The default upload interface of `react()` panels (UI SDK's file input), beside FilePond's. */
+.fi-fo-file-upload {
+    & .fi-fo-file-upload-dropzone {
+        @apply flex flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-lg bg-white px-3 py-4 text-sm text-gray-600 shadow-sm ring-1 ring-gray-950/10 transition duration-75 dark:bg-white/5 dark:text-gray-400 dark:ring-white/20;
+
+        &.fi-dragging {
+            @apply ring-primary-600 dark:ring-primary-500 bg-gray-50 ring-2 dark:bg-white/10;
+        }
+
+        &.fi-invalid {
+            @apply ring-danger-600 dark:ring-danger-500;
+        }
+
+        &.fi-disabled {
+            @apply bg-gray-50 dark:bg-transparent dark:ring-white/10;
+        }
+
+        & .fi-fo-file-upload-dropzone-icon {
+            @apply size-5 text-gray-400 dark:text-gray-500;
+        }
+    }
+
+    & .fi-fo-file-upload-items {
+        @apply mt-2 flex flex-col gap-y-2;
+    }
+
+    & .fi-fo-file-upload-item {
+        @apply flex items-center gap-x-3 rounded-lg bg-white px-3 py-2 shadow-sm ring-1 ring-gray-950/10 dark:bg-white/5 dark:ring-white/20;
+
+        &[draggable='true'] {
+            @apply cursor-move;
+        }
+
+        &.fi-invalid {
+            @apply ring-danger-600 dark:ring-danger-500;
+
+            & .fi-fo-file-upload-item-details {
+                @apply text-danger-600 dark:text-danger-400;
+            }
+        }
+    }
+
+    & .fi-fo-file-upload-item-preview {
+        @apply size-10 shrink-0 rounded-md object-cover;
+    }
+
+    & .fi-fo-file-upload-item-icon {
+        @apply size-6 shrink-0 text-gray-400 dark:text-gray-500;
+    }
+
+    & .fi-fo-file-upload-item-info {
+        @apply flex min-w-0 flex-1 flex-col;
+    }
+
+    & .fi-fo-file-upload-item-name {
+        @apply truncate text-sm font-medium text-gray-950 dark:text-white;
+    }
+
+    & .fi-fo-file-upload-item-details {
+        @apply text-xs text-gray-500 dark:text-gray-400;
+    }
+
+    & .fi-fo-file-upload-item-progress {
+        @apply mt-1 h-1 overflow-hidden rounded-full bg-gray-100 dark:bg-white/10;
+
+        & > div {
+            @apply bg-primary-600 dark:bg-primary-500 h-full transition-all;
+        }
+    }
+
+    & .fi-fo-file-upload-item-actions {
+        @apply flex shrink-0 items-center gap-x-1;
+    }
+}

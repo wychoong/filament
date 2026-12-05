@@ -8,7 +8,9 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasAlignment;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\IconSize;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\ButtonComponent;
@@ -1218,5 +1220,198 @@ class FileUpload extends BaseFileUpload implements HasEmbeddedView
             $this->wrapAsyncComponentHtml(ob_get_clean(), key: $wireKey),
             labelTag: 'div',
         );
+    }
+
+    /**
+     * Whether a front end that offers more than one upload interface should use FilePond. The shared field never
+     * asks for it; the Inertia driver's field (`Filament\Inertia\Forms\Components\FileUpload::filepond()`) can.
+     */
+    public function isFilePond(): bool
+    {
+        return false;
+    }
+
+    /**
+     * The field's files: the stored ones with their URLs (and open and download URLs), and the temporary ones (uploaded
+     * but not saved yet) with their name, size and type. Keys are the state's keys; values the state's values, so the
+     * browser can tell which file a state entry is.
+     *
+     * @return array<array<string, mixed>>
+     */
+    protected function getFrontendFiles(): array
+    {
+        $rawState = $this->getRawState() ?? [];
+        $uploadedFiles = $this->getUploadedFiles() ?? [];
+        $files = [];
+
+        foreach ($rawState as $fileKey => $file) {
+            if (static::isTemporaryUploadedFile($file)) {
+                $files[] = [
+                    'key' => (string) $fileKey,
+                    'value' => Frontend::value($file),
+                    'name' => $file->getClientOriginalName(),
+                    'size' => rescue(fn () => $file->getSize(), 0, report: false),
+                    'type' => $file->getMimeType(),
+                    'url' => null,
+                    'isTemporary' => true,
+                ];
+
+                continue;
+            }
+
+            $info = $uploadedFiles[$fileKey] ?? null;
+
+            $files[] = [
+                'key' => (string) $fileKey,
+                'value' => is_string($file) ? $file : null,
+                'name' => $info['name'] ?? (is_string($file) ? basename($file) : null),
+                'size' => $info['size'] ?? null,
+                'type' => $info['type'] ?? null,
+                'url' => $info['url'] ?? null,
+                'openableUrl' => $info['openableUrl'] ?? null,
+                'downloadableUrl' => $info['downloadableUrl'] ?? null,
+                'isTemporary' => false,
+                'isMissing' => $info === null,
+            ];
+        }
+
+        return $files;
+    }
+
+    /**
+     * The options only FilePond supports, when they are configured, so a front end without FilePond can name them.
+     *
+     * @return array<string>
+     */
+    protected function getFrontendFilePondOnlyOptions(): array
+    {
+        return array_keys(array_filter([
+            'automaticallyResizeImagesMode' => filled($this->getAutomaticallyResizeImagesMode()),
+            'automaticallyResizeImagesWidth' => filled($this->getAutomaticallyResizeImagesWidth()),
+            'automaticallyResizeImagesHeight' => filled($this->getAutomaticallyResizeImagesHeight()),
+            'automaticallyCropImagesToAspectRatio' => filled($this->getAutomaticallyCropImagesAspectRatio()),
+            'imagePreviewHeight' => filled($this->getImagePreviewHeight()),
+            'itemPanelAspectRatio' => filled($this->getItemPanelAspectRatio()),
+            'panelAspectRatio' => filled($this->getPanelAspectRatio()),
+            'panelLayout' => ! in_array($this->getPanelLayout(), [null, 'compact'], strict: true),
+            'loadingIndicatorPosition' => $this->getLoadingIndicatorPosition() !== 'right',
+            'removeUploadedFileButtonPosition' => $this->getRemoveUploadedFileButtonPosition() !== 'left',
+            'uploadButtonPosition' => $this->getUploadButtonPosition() !== 'right',
+            'uploadProgressIndicatorPosition' => $this->getUploadProgressIndicatorPosition() !== 'right',
+            'appendFiles' => $this->shouldAppendFiles(),
+            'orientImagesFromExif' => ! $this->shouldOrientImagesFromExif(),
+            'maxParallelUploads' => filled($this->getMaxParallelUploads()),
+        ]));
+    }
+
+    /**
+     * The FilePond configuration, the same the Blade view passes to the Alpine component.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendFilePondConfiguration(): array
+    {
+        $maxFiles = $this->getMaxFiles();
+        $maxSize = $this->getMaxSize();
+        $minSize = $this->getMinSize();
+        $automaticallyCropImagesAspectRatio = $this->getAutomaticallyCropImagesAspectRatio();
+        $automaticallyResizeImagesHeight = $this->getAutomaticallyResizeImagesHeight();
+        $automaticallyResizeImagesWidth = $this->getAutomaticallyResizeImagesWidth();
+
+        return [
+            'acceptedFileTypes' => $this->getAcceptedFileTypes(),
+            'automaticallyCropImagesAspectRatio' => $automaticallyCropImagesAspectRatio,
+            'automaticallyOpenImageEditorForAspectRatio' => $this->getAutomaticallyOpenImageEditorForAspectRatio(),
+            'automaticallyResizeImagesMode' => $this->getAutomaticallyResizeImagesMode(),
+            'automaticallyResizeImagesHeight' => $automaticallyResizeImagesHeight,
+            'automaticallyResizeImagesWidth' => $automaticallyResizeImagesWidth,
+            'imagePreviewHeight' => $this->getImagePreviewHeight(),
+            'itemPanelAspectRatio' => $this->getItemPanelAspectRatio(),
+            'loadingIndicatorPosition' => $this->getLoadingIndicatorPosition(),
+            'locale' => app()->getLocale(),
+            'maxFilesValidationMessage' => $maxFiles ? trans_choice('validation.max.array', $maxFiles, ['attribute' => $this->getValidationAttribute(), 'max' => $maxFiles]) : null,
+            'maxParallelUploads' => $this->getMaxParallelUploads(),
+            'maxSize' => $maxSize ? "{$maxSize}KB" : null,
+            'minSize' => $minSize ? "{$minSize}KB" : null,
+            'mimeTypeMap' => $this->getMimeTypeMap(),
+            'panelAspectRatio' => $this->getPanelAspectRatio(),
+            'panelLayout' => $this->getPanelLayout(),
+            'removeUploadedFileButtonPosition' => $this->getRemoveUploadedFileButtonPosition(),
+            'shouldAppendFiles' => $this->shouldAppendFiles(),
+            'shouldAutomaticallyUpscaleImagesWhenResizing' => $this->shouldAutomaticallyUpscaleImagesWhenResizing(),
+            'shouldOrientImageFromExif' => $this->shouldOrientImagesFromExif(),
+            'shouldTransformImage' => $automaticallyCropImagesAspectRatio || $automaticallyResizeImagesHeight || $automaticallyResizeImagesWidth,
+            'uploadButtonPosition' => $this->getUploadButtonPosition(),
+            'uploadProgressIndicatorPosition' => $this->getUploadProgressIndicatorPosition(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $alignment = $this->getAlignment() ?? Alignment::Start;
+
+        if (! $alignment instanceof Alignment) {
+            $alignment = filled($alignment) ? (Alignment::tryFrom($alignment) ?? $alignment) : null;
+        }
+
+        $isFilePond = $this->isFilePond();
+
+        return [
+            ...parent::getFrontendProps(),
+            'isFilePond' => $isFilePond,
+            'files' => $this->getFrontendFiles(),
+            'acceptedFileTypes' => $this->getAcceptedFileTypes(),
+            'maxSize' => $this->getMaxSize(),
+            'minSize' => $this->getMinSize(),
+            'maxFiles' => $this->getMaxFiles(),
+            'minFiles' => $this->getMinFiles(),
+            'isMultiple' => $this->isMultiple(),
+            'isAvatar' => $this->isAvatar(),
+            'isDeletable' => $this->isDeletable(),
+            'isDownloadable' => $this->isDownloadable(),
+            'isOpenable' => $this->isOpenable(),
+            'isPasteable' => $this->isPasteable(),
+            'isPreviewable' => $this->isPreviewable(),
+            'isReorderable' => $this->isReorderable(),
+            'hasImageEditor' => $this->hasImageEditor(),
+            'hasCircleCropper' => $this->hasCircleCropper(),
+            'imageEditorAspectRatios' => $this->getImageEditorAspectRatioOptionsForJs(),
+            'imageEditorMode' => $this->getImageEditorMode(),
+            'imageEditorEmptyFillColor' => $this->getImageEditorEmptyFillColor(),
+            'imageEditorViewportWidth' => $this->getImageEditorViewportWidth(),
+            'imageEditorViewportHeight' => $this->getImageEditorViewportHeight(),
+            'canEditSvgs' => $this->canEditSvgs(),
+            'placeholder' => $this->getPlaceholder(),
+            'uploadingMessage' => $this->getUploadingMessage(),
+            'alignment' => ($alignment instanceof Alignment) ? $alignment->value : $alignment,
+            // Named in a console warning in development only; the default interface ignores them.
+            'filePondOnlyOptions' => ($isFilePond || (! config('app.debug'))) ? [] : $this->getFrontendFilePondOnlyOptions(),
+            'icons' => [
+                'upload' => Frontend::icon(Heroicon::OutlinedArrowUpTray),
+                'file' => Frontend::icon(Heroicon::OutlinedDocument),
+                'remove' => Frontend::icon(Heroicon::XMark, size: IconSize::Small),
+                'open' => Frontend::icon(Heroicon::ArrowTopRightOnSquare, size: IconSize::Small),
+                'download' => Frontend::icon(Heroicon::ArrowDownTray, size: IconSize::Small),
+                'edit' => Frontend::icon(Heroicon::PencilSquare, size: IconSize::Small),
+                'reorder' => Frontend::icon(Heroicon::ArrowsUpDown, size: IconSize::Small),
+            ],
+            'filePond' => $isFilePond ? $this->getFrontendFilePondConfiguration() : null,
+            'labels' => [
+                'open' => __('filament-forms::components.file_upload.actions.open.label'),
+                'download' => __('filament-forms::components.file_upload.actions.download.label'),
+                'editor' => __('filament-forms::components.file_upload.editor.label'),
+                'cancel' => __('filament-forms::components.file_upload.editor.actions.cancel.label'),
+                'save' => __('filament-forms::components.file_upload.editor.actions.save.label'),
+                'reset' => __('filament-forms::components.file_upload.editor.actions.reset.label'),
+                'rotateLeft' => __('filament-forms::components.file_upload.editor.actions.rotate_left.label'),
+                'rotateRight' => __('filament-forms::components.file_upload.editor.actions.rotate_right.label'),
+                'flipHorizontal' => __('filament-forms::components.file_upload.editor.actions.flip_horizontal.label'),
+                'flipVertical' => __('filament-forms::components.file_upload.editor.actions.flip_vertical.label'),
+                'maxFiles' => ($maxFiles = $this->getMaxFiles()) ? trans_choice('validation.max.array', $maxFiles, ['attribute' => $this->getValidationAttribute(), 'max' => $maxFiles]) : null,
+            ],
+        ];
     }
 }

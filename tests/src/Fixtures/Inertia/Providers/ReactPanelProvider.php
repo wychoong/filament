@@ -22,6 +22,7 @@ use Filament\Tests\Fixtures\Inertia\Pages\LayoutPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
 use Filament\Tests\Fixtures\Inertia\Pages\TabsPage;
+use Filament\Tests\Fixtures\Inertia\Pages\UploadsPage;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\UserResource;
 use Filament\Tests\Fixtures\Inertia\Widgets\LatestPosts;
@@ -78,6 +79,7 @@ class ReactPanelProvider extends PanelProvider
                 ReactivityPage::class,
                 SpikePage::class,
                 TabsPage::class,
+                UploadsPage::class,
             ])
             ->middleware([
                 EncryptCookies::class,

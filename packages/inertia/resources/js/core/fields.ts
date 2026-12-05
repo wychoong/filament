@@ -86,3 +86,51 @@ export function normalizeSearchText(text: string): string {
         .toLowerCase()
         .trim()
 }
+
+/**
+ * Whether a file matches accepted types given as MIME types (`image/png`), wildcards (`image/*`) or extensions
+ * (`.pdf`), as `acceptedFileTypes()` lists them. Without accepted types, any file.
+ */
+export function acceptsFile(
+    file: { name: string; type: string },
+    acceptedTypes: string[] | null | undefined,
+): boolean {
+    if (!acceptedTypes || acceptedTypes.length === 0) {
+        return true
+    }
+
+    const name = file.name.toLowerCase()
+    const type = (file.type || '').toLowerCase()
+
+    return acceptedTypes.some((accepted) => {
+        const candidate = accepted.trim().toLowerCase()
+
+        if (candidate.startsWith('.')) {
+            return name.endsWith(candidate)
+        }
+
+        if (candidate.endsWith('/*')) {
+            return type.startsWith(candidate.slice(0, -1))
+        }
+
+        return type === candidate
+    })
+}
+
+/** A file size for people: bytes, KB, MB or GB, as FilePond shows it. */
+export function formatFileSize(bytes: number): string {
+    if (bytes < 1000) {
+        return `${bytes} bytes`
+    }
+
+    const units = ['KB', 'MB', 'GB']
+    let size = bytes / 1000
+    let unit = 0
+
+    while (size >= 1000 && unit < units.length - 1) {
+        size /= 1000
+        unit++
+    }
+
+    return `${size.toFixed(size >= 100 ? 0 : 1)} ${units[unit]}`
+}

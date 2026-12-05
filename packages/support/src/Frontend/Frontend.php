@@ -5,6 +5,7 @@ namespace Filament\Support\Frontend;
 use BackedEnum;
 use Filament\Support\Contracts\HasLabel;
 use Filament\Support\Enums\IconSize;
+use Filament\Support\Uploads\TemporaryUploadedFile;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\View\ComponentAttributeBag;
 use JsonSerializable;
@@ -92,6 +93,11 @@ class Frontend
 
         if (is_scalar($value) || ($value === null)) {
             return $value;
+        }
+
+        // A temporary upload is a file (`Stringable` as its path), but is sent as the reference its driver gives it.
+        if (($value instanceof TemporaryUploadedFile) && ($value instanceof JsonSerializable)) {
+            return $value->jsonSerialize();
         }
 
         if ($value instanceof Stringable) {

@@ -6,10 +6,12 @@ use Closure;
 use Filament\Schemas\Components\StateCasts\FileUploadStateCast;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Services\FilesystemPathResolver;
+use Filament\Support\Uploads\TemporaryUploadedFile as TemporaryUploadedFileContract;
 use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\FilesystemAdapter;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -138,11 +140,11 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
             return $component->getUploadedFile($file, $storedFileNames);
         });
 
-        $this->getUploadedFileNameForStorageUsing(static function (BaseFileUpload $component, TemporaryUploadedFile $file) {
+        $this->getUploadedFileNameForStorageUsing(static function (BaseFileUpload $component, UploadedFile $file) {
             return $component->shouldPreserveFilenames() ? $file->getClientOriginalName() : $file->hashName();
         });
 
-        $this->saveUploadedFileUsing(static function (BaseFileUpload $component, TemporaryUploadedFile $file): ?string {
+        $this->saveUploadedFileUsing(static function (BaseFileUpload $component, UploadedFile $file): ?string {
             return $component->saveUploadedFile($file);
         });
     }
@@ -216,7 +218,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         ];
     }
 
-    public function saveUploadedFile(TemporaryUploadedFile $file): ?string
+    public function saveUploadedFile(UploadedFile $file): ?string
     {
         try {
             if (! $file->exists()) {
@@ -231,16 +233,23 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
             $this->getUploadedFileNameForStorage($file),
         );
 
-        if (
-            $this->shouldMoveFiles() &&
-            ($this->getDiskName() === (function (): string {
-                return $this->disk;
-            })->call($file))
-        ) {
-            $hasMoved = $this->getDisk()->move(
+        [$temporaryDiskName, $temporaryPath] = ($file instanceof TemporaryUploadedFileContract)
+            ? [$file->getTemporaryDiskName(), $file->getTemporaryPath()]
+            : [
+                (function (): string {
+                    return $this->disk;
+                })->call($file),
                 (function (): string {
                     return $this->path;
                 })->call($file),
+            ];
+
+        if (
+            $this->shouldMoveFiles() &&
+            ($this->getDiskName() === $temporaryDiskName)
+        ) {
+            $hasMoved = $this->getDisk()->move(
+                $temporaryPath,
                 $newPath,
             );
 
@@ -751,7 +760,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
                 $originalPaths = $this->getOriginalFilePaths();
 
                 foreach (Arr::wrap($value) as $file) {
-                    if ($file instanceof TemporaryUploadedFile) {
+                    if (static::isTemporaryUploadedFile($file)) {
                         continue;
                     }
 
@@ -770,7 +779,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         }
 
         $rules[] = function (string $attribute, array $value, Closure $fail) use ($fileRules): void {
-            $files = array_filter($value, fn (TemporaryUploadedFile | string $file): bool => $file instanceof TemporaryUploadedFile);
+            $files = array_filter($value, fn (mixed $file): bool => static::isTemporaryUploadedFile($file));
 
             $name = Str::afterLast($this->getName(), '.');
 
@@ -829,7 +838,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
 
     #[Exposed]
     #[Renderless]
-    public function removeUploadedFile(string $fileKey): string | TemporaryUploadedFile | null
+    public function removeUploadedFile(string $fileKey): string | UploadedFile | null
     {
         if ($this->isDisabled()) {
             return null;
@@ -851,7 +860,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         // Other values are not passed to the `deleteUploadedFileUsing` callback or removed
         // from state.
         if (
-            (! $file instanceof TemporaryUploadedFile) &&
+            (! static::isTemporaryUploadedFile($file)) &&
             $this->shouldPreventFilePathTampering() &&
             ((! is_string($file)) || (! $this->isFilePathAuthorized($file)))
         ) {
@@ -860,7 +869,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
 
         if (is_string($file)) {
             $this->removeStoredFileName($file);
-        } elseif ($file instanceof TemporaryUploadedFile) {
+        } elseif (static::isTemporaryUploadedFile($file)) {
             $file->delete();
         }
 
@@ -941,7 +950,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         $downloadableFileUrlCallback = $this->isDownloadable() ? $this->getDownloadableFileUrlUsing : null;
 
         foreach ($this->getRawState() ?? [] as $fileKey => $file) {
-            if ($file instanceof TemporaryUploadedFile) {
+            if (static::isTemporaryUploadedFile($file)) {
                 $urls[$fileKey] = null;
 
                 continue;
@@ -1010,14 +1019,14 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
             return;
         }
 
-        $rawState = array_filter(array_map(function (TemporaryUploadedFile | string $file) {
+        $rawState = array_filter(array_map(function (mixed $file) {
             // String values represent paths to files that already exist on the disk, and
             // are passed through unchanged. Like any Livewire form field value, this
             // string is client-controllable, so applications that serve files from
             // per-user or otherwise restricted locations must authorize the submitted
             // path at the application level. See the "Authorizing existing file paths"
             // section of the file upload documentation.
-            if (! $file instanceof TemporaryUploadedFile) {
+            if (! static::isTemporaryUploadedFile($file)) {
                 return $file;
             }
 
@@ -1165,7 +1174,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         return $this;
     }
 
-    public function getUploadedFileNameForStorage(TemporaryUploadedFile $file): string
+    public function getUploadedFileNameForStorage(UploadedFile $file): string
     {
         return $this->evaluate($this->getUploadedFileNameForStorageUsing, [
             'file' => $file,
@@ -1319,6 +1328,33 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         return [
             ...parent::getDefaultStateCasts(),
             app(FileUploadStateCast::class, ['isMultiple' => $this->isMultiple()]),
+        ];
+    }
+
+    /**
+     * Whether a state value is a file uploaded by the browser and stored temporarily: Livewire's
+     * `TemporaryUploadedFile`, or another driver's (`Filament\Support\Uploads\TemporaryUploadedFile`).
+     */
+    public static function isTemporaryUploadedFile(mixed $file): bool
+    {
+        return ($file instanceof TemporaryUploadedFile) || (($file instanceof TemporaryUploadedFileContract) && ($file instanceof UploadedFile));
+    }
+
+    /**
+     * The rules each uploaded file is validated with (accepted types, sizes, image aspect ratios and custom rules), as
+     * opposed to the rules of the field's array of files. The Inertia driver validates an upload with them when it
+     * is received, before it is stored temporarily.
+     *
+     * @return array<mixed>
+     */
+    public function getUploadedFileValidationRules(): array
+    {
+        return [
+            'file',
+            ...array_values(array_filter(
+                parent::getValidationRules(),
+                fn (mixed $rule): bool => ! $this->isArrayValidationRule($rule),
+            )),
         ];
     }
 }

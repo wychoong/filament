@@ -14,6 +14,8 @@ import {
     withTime,
 } from '../../packages/inertia/resources/js/core/dates.ts'
 import {
+    acceptsFile,
+    formatFileSize,
     moveItem,
     normalizeSearchText,
     rowsFromState,
@@ -85,4 +87,17 @@ test('key-value rows round-trip to state, leaving out rows without a key', () =>
 
 test('checkbox list search ignores case and accents', () => {
     assert.equal(normalizeSearchText('  Crème Brûlée '), 'creme brulee')
+})
+
+test('uploads are checked against accepted types as `acceptedFileTypes()` lists them', () => {
+    const png = { name: 'Photo.PNG', type: 'image/png' }
+
+    assert.equal(acceptsFile(png, null), true)
+    assert.equal(acceptsFile(png, ['image/*']), true)
+    assert.equal(acceptsFile(png, ['image/png']), true)
+    assert.equal(acceptsFile(png, ['.png']), true)
+    assert.equal(acceptsFile(png, ['application/pdf', '.pdf']), false)
+    assert.equal(formatFileSize(512), '512 bytes')
+    assert.equal(formatFileSize(1500), '1.5 KB')
+    assert.equal(formatFileSize(2_500_000), '2.5 MB')
 })
