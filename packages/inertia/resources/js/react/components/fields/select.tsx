@@ -27,6 +27,7 @@ import {
     useAccessibilityAttributes,
 } from './field-wrapper.tsx'
 import { useLiveUpdates } from './live.ts'
+import { useSortable } from '../../sortable.ts'
 
 export type SelectOption = {
     value: string
@@ -311,8 +312,7 @@ function CustomSelect({ node }: FilamentComponentProps) {
         }, props.searchDebounce ?? 1000)
     }
 
-    const isSearchingOnServer =
-        hasDynamicSearchResults && query.trim() !== ''
+    const isSearchingOnServer = hasDynamicSearchResults && query.trim() !== ''
     const visibleOptions = (
         isSearchingOnServer ? (searchResults ?? []) : staticOptions
     ).slice(0, props.optionsLimit ?? undefined)
@@ -334,6 +334,19 @@ function CustomSelect({ node }: FilamentComponentProps) {
     const removeValue = (candidate: string) => {
         commit(values.filter((existing) => existing !== candidate))
     }
+
+    // Badges reorder by dragging when `reorderable()`, as the JavaScript select sets SortableJS up on them.
+    const badgesRef = useRef<HTMLDivElement>(null)
+
+    useSortable(badgesRef, {
+        isEnabled:
+            isMultiple &&
+            Boolean(props.isReorderable) &&
+            !isDisabled &&
+            values.length > 1,
+        itemAttribute: 'data-value',
+        onReorder: (keys) => commit(keys.filter((key) => values.includes(key))),
+    })
 
     const renderOption = (option: SelectOption) => (
         <SelectItem
@@ -378,8 +391,10 @@ function CustomSelect({ node }: FilamentComponentProps) {
 
     const badges = isMultiple && values.length > 0 && (
         <div
+            ref={badgesRef}
             className="fi-select-input-value-badges-ctn"
             onClick={stopPropagation}
+            onMouseDown={stopPropagation}
         >
             {values.map((candidate) => (
                 <span

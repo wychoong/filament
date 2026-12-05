@@ -10,6 +10,7 @@ use Filament\Schemas\Components\Concerns\HasName;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Concerns\CanBeContained;
+use Filament\Support\Frontend\Frontend;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -359,5 +360,22 @@ class MorphToSelect extends Component
         }
 
         return $this;
+    }
+
+    /**
+     * What the fieldset view renders it with: its label, whether the label is hidden, its container and required mark.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()),
+            'isLabelHidden' => $this->isLabelHidden(),
+            'isContained' => $this->isContained(),
+            'isMarkedAsRequired' => $this->isMarkedAsRequired(),
+            'requiredMarkLabel' => __('filament::components/required-mark.label'),
+        ];
     }
 }

@@ -661,47 +661,51 @@ function DefaultFileUpload({ node }: FilamentComponentProps) {
                             )
                         }
                     >
-                        <FileInputDropzone
-                            className={(dropzone: {
-                                dragging: boolean
-                                dragReject: boolean
-                            }) =>
-                                classNames('fi-fo-file-upload-dropzone', {
-                                    'fi-dragging': dropzone.dragging,
-                                    'fi-invalid':
-                                        dropzone.dragReject || Boolean(error),
-                                    'fi-disabled': isDisabled,
-                                })
-                            }
-                            pasteTarget={
-                                props.isPasteable && !isDisabled
-                                    ? 'document'
-                                    : undefined
-                            }
-                        >
-                            <Icon
-                                icon={props.icons?.upload}
-                                className="fi-fo-file-upload-dropzone-icon"
-                            />
-                            <span className="fi-fo-file-upload-dropzone-label">
-                                {isFilled(props.placeholder)
-                                    ? plainText(props.placeholder)
-                                    : null}
-                            </span>
-                            {!isDisabled && (
-                                <FileInputTrigger
-                                    {...accessibilityAttributes}
-                                    aria-labelledby={`${props.id}-label`}
-                                    className="fi-link fi-size-sm fi-fo-file-upload-trigger"
-                                >
-                                    <span className="fi-link-label">
-                                        {props.labels?.browse ??
-                                            localeLabels?.browse ??
-                                            'Browse'}
-                                    </span>
-                                </FileInputTrigger>
-                            )}
-                        </FileInputDropzone>
+                        {/* The avatar layout's round panel shows the image once there is one, as FilePond's circle does. */}
+                        {!(props.isAvatar && entries.length > 0) && (
+                            <FileInputDropzone
+                                className={(dropzone: {
+                                    dragging: boolean
+                                    dragReject: boolean
+                                }) =>
+                                    classNames('fi-fo-file-upload-dropzone', {
+                                        'fi-dragging': dropzone.dragging,
+                                        'fi-invalid':
+                                            dropzone.dragReject ||
+                                            Boolean(error),
+                                        'fi-disabled': isDisabled,
+                                    })
+                                }
+                                pasteTarget={
+                                    props.isPasteable && !isDisabled
+                                        ? 'document'
+                                        : undefined
+                                }
+                            >
+                                <Icon
+                                    icon={props.icons?.upload}
+                                    className="fi-fo-file-upload-dropzone-icon"
+                                />
+                                <span className="fi-fo-file-upload-dropzone-label">
+                                    {isFilled(props.placeholder)
+                                        ? plainText(props.placeholder)
+                                        : null}
+                                </span>
+                                {!isDisabled && (
+                                    <FileInputTrigger
+                                        {...accessibilityAttributes}
+                                        aria-labelledby={`${props.id}-label`}
+                                        className="fi-link fi-size-sm fi-fo-file-upload-trigger"
+                                    >
+                                        <span className="fi-link-label">
+                                            {props.labels?.browse ??
+                                                localeLabels?.browse ??
+                                                'Browse'}
+                                        </span>
+                                    </FileInputTrigger>
+                                )}
+                            </FileInputDropzone>
+                        )}
                     </FileInput>
 
                     {entries.length > 0 && (

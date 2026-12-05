@@ -310,3 +310,34 @@
         @apply flex shrink-0 items-center gap-x-1;
     }
 }
+
+/* The avatar layout of the default interface: a round panel, holding the dropzone or the image. */
+.fi-fo-file-upload.fi-fo-file-upload-avatar {
+    & .fi-fo-file-upload-dropzone {
+        @apply aspect-square flex-col rounded-full px-2 text-center;
+    }
+
+    & .fi-fo-file-upload-items {
+        @apply mt-0;
+    }
+
+    & .fi-fo-file-upload-item {
+        @apply relative aspect-square justify-center overflow-hidden rounded-full p-0;
+
+        &:not(.fi-uploading):not(.fi-invalid) .fi-fo-file-upload-item-info {
+            @apply sr-only;
+        }
+    }
+
+    & .fi-fo-file-upload-item-preview {
+        @apply absolute inset-0 size-full rounded-none;
+    }
+
+    & .fi-fo-file-upload-item-info {
+        @apply absolute inset-x-3 top-1/2 -translate-y-1/2 rounded-md bg-white/90 px-2 py-1 text-center dark:bg-gray-900/90;
+    }
+
+    & .fi-fo-file-upload-item-actions {
+        @apply absolute bottom-2 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-1 shadow-sm dark:bg-gray-900/90;
+    }
+}

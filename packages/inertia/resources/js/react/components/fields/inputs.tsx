@@ -12,6 +12,7 @@ import { DateTimePicker } from './date-time-picker.tsx'
 import { fileUploadComponents } from './file-upload.tsx'
 import { itemsFieldComponents } from './items.tsx'
 import { KeyValue } from './key-value.tsx'
+import { OneTimeCodeInput } from './one-time-code-input.tsx'
 import { Select } from './select.tsx'
 import { Slider } from './slider.tsx'
 import { TagsInput } from './tags-input.tsx'
@@ -291,6 +292,7 @@ export const fieldComponents = {
     'filament-forms::components.date-time-picker': DateTimePicker,
     'filament-forms::components.hidden': Hidden,
     'filament-forms::components.key-value': KeyValue,
+    'filament-forms::components.one-time-code-input': OneTimeCodeInput,
     'filament-forms::components.radio': Radio,
     'filament-forms::components.select': Select,
     'filament-forms::components.slider': Slider,

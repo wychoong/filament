@@ -5,6 +5,7 @@ namespace Filament\Forms\Components;
 use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasExtraAlpineAttributes;
+use Filament\Support\Frontend\Frontend;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Js;
 
@@ -132,5 +133,20 @@ class OneTimeCodeInput extends Field implements HasEmbeddedView
         </div>
 
         <?php return $this->wrapEmbeddedHtml(ob_get_clean());
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            'length' => $this->getLength(),
+            'shouldSubmitOnCompletion' => $this->shouldSubmitOnCompletion(),
+            'isAutofocused' => $this->isAutofocused(),
+            'isReadOnly' => $this->isReadOnly(),
+            'containerAttributes' => Frontend::attributes($this->getExtraAttributeBag()->class(['fi-one-time-code-input-ctn'])),
+        ];
     }
 }

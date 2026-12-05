@@ -4,4 +4,21 @@
     & > .fi-one-time-code-input-digit {
         @apply focus:border-primary-600 focus:ring-primary-600 dark:focus:border-primary-500 dark:focus:ring-primary-500 h-11 w-10 rounded-lg border border-gray-950/10 bg-white text-center font-mono text-base font-medium text-gray-950 transition duration-75 focus:ring-1 focus:outline-none disabled:pointer-events-none disabled:text-gray-500 disabled:opacity-70 dark:border-white/20 dark:bg-white/5 dark:text-white;
     }
+
+    /* The digits of React panels, drawn as the slots of one input: the active slot takes the focus styles. */
+    & > div.fi-one-time-code-input-digit {
+        @apply relative flex items-center justify-center;
+
+        &[data-active] {
+            @apply border-primary-600 ring-primary-600 dark:border-primary-500 dark:ring-primary-500 ring-1;
+        }
+
+        &[data-fake-caret]::after {
+            @apply h-5 w-px animate-pulse bg-current content-[''];
+        }
+
+        &[data-disabled] {
+            @apply text-gray-500 opacity-70;
+        }
+    }
 }
