@@ -171,6 +171,44 @@
             @apply bg-gray-100/50 opacity-100 dark:bg-gray-900/80;
         }
 
+        /* UI SDK's image cropper, the editor of the default upload interface of `react()` panels. */
+        & .fi-fo-file-upload-editor-cropper {
+            @apply flex h-full min-h-64 w-full min-w-0 items-center justify-center overflow-hidden;
+            container-type: size;
+        }
+
+        & .fi-fo-file-upload-editor-cropper-viewport {
+            @apply touch-none bg-gray-100 select-none dark:bg-gray-900;
+            aspect-ratio: var(--image-cropper-aspect-ratio, 1);
+            width: min(100cqw, 100cqh * var(--image-cropper-aspect-ratio, 1));
+        }
+
+        & .fi-fo-file-upload-editor-cropper-image {
+            @apply pointer-events-none max-w-none;
+        }
+
+        & .fi-fo-file-upload-editor-cropper-selection {
+            @apply cursor-move outline-2 outline-white;
+            box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
+
+            &[data-shape='circle'] {
+                @apply rounded-full;
+            }
+
+            &:focus-visible {
+                @apply outline-primary-500;
+            }
+        }
+
+        & .fi-fo-file-upload-editor-cropper-grid {
+            @apply hidden;
+        }
+
+        & .fi-fo-file-upload-editor-cropper-handle {
+            @apply size-3 rounded-full bg-white ring-1 ring-gray-950/30;
+            translate: -50% -50%;
+        }
+
         &.fi-fo-file-upload-editor-circle-cropper {
             & .cropper-view-box,
             & .cropper-face {

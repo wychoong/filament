@@ -15,6 +15,11 @@ import type { FilamentComponentProps } from '../../registry.tsx'
 import { classNames } from '../../utilities.tsx'
 import { FieldWrapper, useAccessibilityAttributes } from './field-wrapper.tsx'
 import { type ServerFile, useUploadContext } from './file-upload.tsx'
+import ImageEditor, {
+    canOpenImageEditor,
+    hasAspectRatio,
+    type ImageEditorConfig,
+} from './file-upload-editor.tsx'
 import { filePondLocales } from './file-upload-locales.ts'
 
 FilePond.registerPlugin(FilePondPluginFileValidateSize)
@@ -41,10 +46,53 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
     const configuration = props.filePond ?? {}
     const error = useFieldError(node.statePath)
     const accessibilityAttributes = useAccessibilityAttributes(node)
-    const { files, commit, upload, deleteStoredFile, readLatest } = useUploadContext(node)
+    const { files, commit, upload, deleteStoredFile, readLatest } =
+        useUploadContext(node)
     const input = useRef<HTMLInputElement>(null)
     const pond = useRef<FilePond.FilePond | null>(null)
     const [uploadError, setUploadError] = useState<string | null>(null)
+    const editor: ImageEditorConfig | null = props.imageEditor ?? null
+    // The image open in Filament's Cropper.js editor, and the FilePond item it replaces when saved.
+    const [editing, setEditing] = useState<{
+        file: File
+        fileId: string | null
+        isForAspectRatio: boolean
+    } | null>(null)
+
+    const openEditor = (file: File, isForAspectRatio: boolean) => {
+        if (
+            !editor ||
+            props.isDisabled ||
+            !canOpenImageEditor(file, editor, Boolean(props.canEditSvgs))
+        ) {
+            return false
+        }
+
+        const fileId =
+            pond.current?.getFiles().find((item) => item.file === file)?.id ??
+            null
+
+        setEditing({ file, fileId, isForAspectRatio })
+
+        return true
+    }
+
+    const closeEditor = () => {
+        if (editing?.isForAspectRatio && editing.fileId) {
+            pond.current?.removeFile(editing.fileId, { revert: true })
+        }
+
+        setEditing(null)
+    }
+
+    const saveEditor = (file: File) => {
+        if (editing?.fileId) {
+            pond.current?.removeFile(editing.fileId, { revert: true })
+        }
+
+        setEditing(null)
+        void pond.current?.addFile(file)
+    }
 
     // Which state key each FilePond item stands for: its server id (a stored path's key or an upload's key).
     const keysBySource = useRef(new Map<string, string>())
@@ -60,7 +108,10 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
         }
 
         const initialFiles = Object.entries(files).map(([key, value]) => {
-            const serverFile = serverFiles.find((candidate) => candidate.key === key || candidate.value === value)
+            const serverFile = serverFiles.find(
+                (candidate) =>
+                    candidate.key === key || candidate.value === value,
+            )
             const source = serverFile?.url ?? value
 
             keysBySource.current.set(source, key)
@@ -71,7 +122,11 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
                     type: 'local' as const,
                     file: serverFile?.url
                         ? undefined
-                        : { name: serverFile?.name ?? value, size: serverFile?.size ?? 0, type: serverFile?.type ?? '' },
+                        : {
+                              name: serverFile?.name ?? value,
+                              size: serverFile?.size ?? 0,
+                              type: serverFile?.type ?? '',
+                          },
                 },
             }
         })
@@ -79,7 +134,9 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
         const readFiles = (): Record<string, string> => {
             const latest = readLatest()
 
-            return latest && typeof latest === 'object' ? { ...(latest as Record<string, string>) } : {}
+            return latest && typeof latest === 'object'
+                ? { ...(latest as Record<string, string>) }
+                : {}
         }
 
         pond.current = FilePond.create(input.current, {
@@ -93,58 +150,125 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
             allowVideoPreview: props.isPreviewable,
             allowAudioPreview: props.isPreviewable,
             allowImageTransform: configuration.shouldTransformImage,
-            allowImageEdit: false,
+            allowImageEdit:
+                Boolean(editor?.isExplicitlyEnabled) && !props.isDisabled,
+            imageEditEditor: {
+                open: (file: File) => openEditor(file, false),
+                onconfirm: () => {},
+                oncancel: () => setEditing(null),
+                onclose: () => setEditing(null),
+            },
+            // An image without the aspect ratio the field asks for opens the editor instead of being added, as Blade's
+            // `beforeAddFile` does.
+            beforeAddFile: async (item: FilePond.FilePondFile) => {
+                const ratio = editor?.automaticallyOpenForAspectRatio ?? null
+
+                if (
+                    !ratio ||
+                    !(item.file instanceof File) ||
+                    !item.file.type.startsWith('image/')
+                ) {
+                    return true
+                }
+
+                if (await hasAspectRatio(item.file, ratio)) {
+                    return true
+                }
+
+                openEditor(item.file, true)
+
+                return false
+            },
             allowMultiple: props.isMultiple,
             credits: false,
             disabled: props.isDisabled,
             files: initialFiles,
-            imageCropAspectRatio: configuration.automaticallyCropImagesAspectRatio,
+            imageCropAspectRatio:
+                configuration.automaticallyCropImagesAspectRatio,
             imagePreviewHeight: configuration.imagePreviewHeight,
-            imageResizeTargetHeight: configuration.automaticallyResizeImagesHeight,
-            imageResizeTargetWidth: configuration.automaticallyResizeImagesWidth,
+            imageResizeTargetHeight:
+                configuration.automaticallyResizeImagesHeight,
+            imageResizeTargetWidth:
+                configuration.automaticallyResizeImagesWidth,
             imageResizeMode: configuration.automaticallyResizeImagesMode,
-            imageResizeUpscale: configuration.shouldAutomaticallyUpscaleImagesWhenResizing,
+            imageResizeUpscale:
+                configuration.shouldAutomaticallyUpscaleImagesWhenResizing,
             imageTransformOutputStripImageHead: false,
-            itemInsertLocation: configuration.shouldAppendFiles ? 'after' : 'before',
-            ...(props.placeholder !== null && props.placeholder !== undefined && { labelIdle: props.placeholder }),
+            itemInsertLocation: configuration.shouldAppendFiles
+                ? 'after'
+                : 'before',
+            ...(props.placeholder !== null &&
+                props.placeholder !== undefined && {
+                    labelIdle: props.placeholder,
+                }),
             maxFiles: props.maxFiles ?? null,
             maxFileSize: configuration.maxSize,
             mediaPreviewHeight: configuration.imagePreviewHeight,
             minFileSize: configuration.minSize,
-            ...(configuration.maxParallelUploads && { maxParallelUploads: configuration.maxParallelUploads }),
+            ...(configuration.maxParallelUploads && {
+                maxParallelUploads: configuration.maxParallelUploads,
+            }),
             styleButtonProcessItemPosition: configuration.uploadButtonPosition,
-            styleButtonRemoveItemPosition: configuration.removeUploadedFileButtonPosition,
+            styleButtonRemoveItemPosition:
+                configuration.removeUploadedFileButtonPosition,
             styleItemPanelAspectRatio: configuration.itemPanelAspectRatio,
             styleLoadIndicatorPosition: configuration.loadingIndicatorPosition,
             stylePanelAspectRatio: configuration.panelAspectRatio,
             stylePanelLayout: configuration.panelLayout,
-            styleProgressIndicatorPosition: configuration.uploadProgressIndicatorPosition,
+            styleProgressIndicatorPosition:
+                configuration.uploadProgressIndicatorPosition,
             server: {
-                load: async (source: string, load: (file: Blob) => void, error: (message: string) => void) => {
+                load: async (
+                    source: string,
+                    load: (file: Blob) => void,
+                    error: (message: string) => void,
+                ) => {
                     try {
-                        const response = await fetch(source, { cache: 'no-store' })
+                        const response = await fetch(source, {
+                            cache: 'no-store',
+                        })
                         const blob = await response.blob()
-                        const serverFile = serverFiles.find((candidate) => candidate.url === source)
+                        const serverFile = serverFiles.find(
+                            (candidate) => candidate.url === source,
+                        )
 
-                        ;(blob as Blob & { name?: string }).name = serverFile?.name ?? source.split('/').pop()
+                        ;(blob as Blob & { name?: string }).name =
+                            serverFile?.name ?? source.split('/').pop()
 
                         load(blob)
                     } catch {
                         error('')
                     }
                 },
-                process: (_fieldName, file, _metadata, load, error, progress, abort) => {
+                process: (
+                    _fieldName,
+                    file,
+                    _metadata,
+                    load,
+                    error,
+                    progress,
+                    abort,
+                ) => {
                     const controller = new AbortController()
-                    const key = window.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+                    const key =
+                        window.crypto?.randomUUID?.() ??
+                        `${Date.now()}-${Math.random()}`
 
                     setUploadError(null)
 
-                    upload(file as File, (fraction) => progress(true, fraction * 100, 100), controller.signal)
+                    upload(
+                        file as File,
+                        (fraction) => progress(true, fraction * 100, 100),
+                        controller.signal,
+                    )
                         .then((response) => {
                             keysBySource.current.set(key, key)
                             commit(
                                 props.isMultiple
-                                    ? { ...readFiles(), [key]: response.reference }
+                                    ? {
+                                          ...readFiles(),
+                                          [key]: response.reference,
+                                      }
                                     : { [key]: response.reference },
                             )
                             load(key)
@@ -185,7 +309,9 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
                 const ordered: Record<string, string> = {}
 
                 for (const item of items) {
-                    const key = keysBySource.current.get(String(item.serverId ?? item.source))
+                    const key = keysBySource.current.get(
+                        String(item.serverId ?? item.source),
+                    )
 
                     if (key && key in current) {
                         ordered[key] = current[key]
@@ -194,24 +320,36 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
 
                 commit({
                     ...ordered,
-                    ...Object.fromEntries(Object.entries(current).filter(([key]) => !(key in ordered))),
+                    ...Object.fromEntries(
+                        Object.entries(current).filter(
+                            ([key]) => !(key in ordered),
+                        ),
+                    ),
                 })
             },
             fileValidateTypeDetectType: (source: File, detectedType: string) =>
                 new Promise((resolve, reject) => {
-                    const extension = source.name.split('.').pop()?.toLowerCase() ?? ''
-                    const mimeType = configuration.mimeTypeMap?.[extension] || detectedType || mime.getType(extension)
+                    const extension =
+                        source.name.split('.').pop()?.toLowerCase() ?? ''
+                    const mimeType =
+                        configuration.mimeTypeMap?.[extension] ||
+                        detectedType ||
+                        mime.getType(extension)
 
                     mimeType ? resolve(mimeType) : reject()
                 }),
         } as FilePond.FilePondOptions)
 
-        const browser = pond.current.element?.querySelector('.filepond--browser')
+        const browser =
+            pond.current.element?.querySelector('.filepond--browser')
 
         browser?.setAttribute('aria-labelledby', `${props.id}-label`)
 
         if (accessibilityAttributes['aria-describedby']) {
-            browser?.setAttribute('aria-describedby', accessibilityAttributes['aria-describedby'])
+            browser?.setAttribute(
+                'aria-describedby',
+                accessibilityAttributes['aria-describedby'],
+            )
         }
 
         return () => {
@@ -233,13 +371,40 @@ export default function FilePondUpload({ node }: FilamentComponentProps) {
                 })}
             >
                 <div className="fi-fo-file-upload-input-ctn">
-                    <input ref={input} type="file" disabled={props.isDisabled} multiple={props.isMultiple} />
+                    <input
+                        ref={input}
+                        type="file"
+                        disabled={props.isDisabled}
+                        multiple={props.isMultiple}
+                    />
                 </div>
 
                 {uploadError && (
                     <p role="alert" className="fi-fo-file-upload-error-message">
                         {uploadError}
                     </p>
+                )}
+
+                {editing && editor && (
+                    <ImageEditor
+                        file={editing.file}
+                        engine="cropper"
+                        config={editor}
+                        aspectRatios={props.imageEditorAspectRatios ?? {}}
+                        hasCircleCropper={Boolean(props.hasCircleCropper)}
+                        isAvatar={Boolean(props.isAvatar)}
+                        viewportWidth={props.imageEditorViewportWidth ?? null}
+                        viewportHeight={props.imageEditorViewportHeight ?? null}
+                        mode={props.imageEditorMode ?? 1}
+                        emptyFillColor={props.imageEditorEmptyFillColor ?? null}
+                        labels={{
+                            save: props.labels?.save,
+                            cancel: props.labels?.cancel,
+                            reset: props.labels?.reset,
+                        }}
+                        onSave={saveEditor}
+                        onCancel={closeEditor}
+                    />
                 )}
             </div>
         </FieldWrapper>

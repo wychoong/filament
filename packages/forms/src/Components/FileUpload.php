@@ -1399,6 +1399,9 @@ class FileUpload extends BaseFileUpload implements HasEmbeddedView
                 'reorder' => Frontend::icon(Heroicon::ArrowsUpDown, size: IconSize::Small),
             ],
             'filePond' => $isFilePond ? $this->getFrontendFilePondConfiguration() : null,
+            'imageEditor' => $this->hasImageEditor() ? $this->getFrontendImageEditorProps() : null,
+            'maxParallelUploads' => $this->getMaxParallelUploads(),
+            'locale' => app()->getLocale(),
             'labels' => [
                 'open' => __('filament-forms::components.file_upload.actions.open.label'),
                 'download' => __('filament-forms::components.file_upload.actions.download.label'),
@@ -1412,6 +1415,52 @@ class FileUpload extends BaseFileUpload implements HasEmbeddedView
                 'flipVertical' => __('filament-forms::components.file_upload.editor.actions.flip_vertical.label'),
                 'maxFiles' => ($maxFiles = $this->getMaxFiles()) ? trans_choice('validation.max.array', $maxFiles, ['attribute' => $this->getValidationAttribute(), 'max' => $maxFiles]) : null,
             ],
+        ];
+    }
+
+    /**
+     * The image editor's configuration and labels, for the editor of both upload interfaces: whether it was enabled
+     * explicitly (with its control panel) or only opens to fix an aspect ratio, the size the saved image is resized
+     * to, the SVG rules, the control panel's fields, and its actions in their groups, each with the Cropper.js call
+     * Blade binds to it (`editor.rotate(90)`), which the FilePond interface runs on its Cropper and the default
+     * interface maps onto its cropper.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendImageEditorProps(): array
+    {
+        $fields = [];
+
+        foreach (['x_position' => 'x', 'y_position' => 'y', 'width' => 'width', 'height' => 'height', 'rotation' => 'rotate'] as $field => $key) {
+            $fields[] = [
+                'key' => $key,
+                'label' => __("filament-forms::components.file_upload.editor.fields.{$field}.label"),
+                'unit' => __("filament-forms::components.file_upload.editor.fields.{$field}.unit"),
+            ];
+        }
+
+        return [
+            'isExplicitlyEnabled' => $this->isImageEditorExplicitlyEnabled(),
+            'automaticallyOpenForAspectRatio' => $this->getAutomaticallyOpenImageEditorForAspectRatio(),
+            'resizeWidth' => $this->getAutomaticallyResizeImagesWidth(),
+            'resizeHeight' => $this->getAutomaticallyResizeImagesHeight(),
+            'shouldConfirmSvgEditing' => $this->shouldConfirmSvgEditing(),
+            'confirmSvgEditingMessage' => __('filament-forms::components.file_upload.editor.svg.messages.confirmation'),
+            'disabledSvgEditingMessage' => __('filament-forms::components.file_upload.editor.svg.messages.disabled'),
+            'fields' => $fields,
+            'actions' => array_values(array_map(
+                fn (array $group): array => array_values(array_map(fn (array $action): array => [
+                    'label' => $action['label'],
+                    'icon' => Frontend::icon($action['iconHtml'] ?? null),
+                    'handler' => $action['alpineClickHandler'],
+                ], $group)),
+                $this->getImageEditorActions(),
+            )),
+            'aspectRatiosLabel' => __('filament-forms::components.file_upload.editor.aspect_ratios.label'),
+            'setAspectRatioLabel' => __('filament-forms::components.file_upload.editor.actions.set_aspect_ratio.label'),
+            'resetClass' => (new FilamentComponentAttributeBag)->color(LinkComponent::class, 'danger')->class(['fi-link fi-size-sm fi-fo-file-upload-editor-control-panel-reset-action'])->get('class'),
+            'saveClass' => (new FilamentComponentAttributeBag)->color(ButtonComponent::class, 'success')->class(['fi-btn'])->get('class'),
+            'editLabel' => __('filament-forms::components.file_upload.editor.label'),
         ];
     }
 }

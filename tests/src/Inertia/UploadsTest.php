@@ -228,3 +228,72 @@ it('uploads a file in each interface in the browser and saves them', function ()
     expect(Storage::disk('public')->allFiles('avatars'))->toHaveCount(1)
         ->and(Storage::disk('public')->allFiles('docs'))->toHaveCount(2);
 })->group('browser');
+
+it('sends the image editor\'s configuration, parallel upload limit and locale', function (): void {
+    $photo = findUploadsPageField('data.photo');
+
+    expect($photo['props']['imageEditor']['isExplicitlyEnabled'])->toBeTrue()
+        ->and($photo['props']['imageEditor']['automaticallyOpenForAspectRatio'])->toBeNull()
+        ->and($photo['props']['imageEditor']['fields'])->toHaveCount(5)
+        ->and(collect($photo['props']['imageEditor']['actions'])->flatten(1)->pluck('handler')->all())->toContain('editor.rotate(90)', 'editor.zoom(0.1)')
+        ->and(collect($photo['props']['imageEditor']['actions'])->flatten(1)->pluck('icon')->filter()->count())->toBeGreaterThan(5)
+        ->and($photo['props']['imageEditorAspectRatios'])->toHaveKeys(['1:1', '16:9'])
+        ->and($photo['props']['locale'])->toBe('en')
+        ->and(findUploadsPageField('data.avatar')['props']['imageEditor'])->toBeNull()
+        ->and(findUploadsPageField('data.cover')['props']['hasCircleCropper'])->toBeTrue();
+});
+
+it('edits an image in both interfaces in the browser and saves the edited files', function (): void {
+    Artisan::call('filament:assets');
+
+    app(Kernel::class)->prependMiddleware(ParseMultipartBody::class);
+
+    $giveFile = fn (string $selector, string $name, string $type, string $base64): string => <<<JS
+        (() => {
+            const input = document.querySelector('{$selector}')
+            const bytes = Uint8Array.from(atob('{$base64}'), (character) => character.charCodeAt(0))
+            const transfer = new DataTransfer()
+            transfer.items.add(new File([bytes], '{$name}', { type: '{$type}' }))
+            input.files = transfer.files
+            input.dispatchEvent(new Event('change', { bubbles: true }))
+        })()
+        JS;
+
+    $png = base64_encode(UploadedFile::fake()->image('photo.png', 120, 80)->getContent());
+
+    $page = visit('/react/uploads')->assertSee('Uploads');
+
+    $page->script($giveFile('[id="form.avatar"] input[type="file"]', 'avatar.png', 'image/png', base64_encode(UploadedFile::fake()->image('avatar.png', 40, 40)->getContent())));
+    $page->script($giveFile('[id="form.photo"] input[type="file"]', 'photo.png', 'image/png', $png));
+
+    $page->assertSee('photo.png')
+        ->click('[id="form.photo"] .fi-fo-file-upload-item-actions button[aria-label^="Image editor"]')
+        ->assertPresent('.fi-fo-file-upload-editor .fi-fo-file-upload-editor-cropper-selection')
+        ->click('.fi-fo-file-upload-editor button:has-text("1:1")')
+        ->screenshot(filename: 'inertia-uploads-editor')
+        ->click('.fi-fo-file-upload-editor-control-panel-footer button:has-text("Save")')
+        ->assertNotPresent('.fi-fo-file-upload-editor')
+        ->assertSee('photo-v1.png');
+
+    $page->script($giveFile('[id="form.cover"] input[type="file"]', 'cover.png', 'image/png', $png));
+
+    $page->assertPresent('[id="form.cover"] .filepond--action-edit-item')
+        ->wait(1)
+        ->click('[id="form.cover"] .filepond--action-edit-item')
+        ->assertPresent('.fi-fo-file-upload-editor.fi-fo-file-upload-editor-circle-cropper .cropper-container')
+        ->screenshot(filename: 'inertia-uploads-editor-filepond')
+        ->click('.fi-fo-file-upload-editor-control-panel-footer button:has-text("Save")')
+        ->assertNotPresent('.fi-fo-file-upload-editor')
+        ->assertSee('cover-v1.png')
+        ->assertPresent('[id="form.cover"] .filepond--item[data-filepond-item-state="processing-complete"]')
+        ->click('Save')
+        ->assertSee('Saved uploads');
+
+    expect(Storage::disk('public')->allFiles('photos'))->toHaveCount(1)
+        ->and(Storage::disk('public')->allFiles('photos')[0])->toEndWith('.png')
+        ->and(Storage::disk('public')->allFiles('covers'))->toHaveCount(1);
+
+    [$width, $height] = getimagesizefromstring(Storage::disk('public')->get(Storage::disk('public')->allFiles('photos')[0]));
+
+    expect($width)->toBe($height);
+})->group('browser');

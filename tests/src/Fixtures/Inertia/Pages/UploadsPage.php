@@ -54,6 +54,19 @@ class UploadsPage extends Page
                 FileUpload::make('locked')
                     ->disk('public')
                     ->disabled(),
+                FileUpload::make('photo')
+                    ->image()
+                    ->imageEditor()
+                    ->imageEditorAspectRatioOptions([null, '1:1', '16:9'])
+                    ->disk('public')
+                    ->directory('photos'),
+                InertiaFileUpload::make('cover')
+                    ->filepond()
+                    ->image()
+                    ->imageEditor()
+                    ->circleCropper()
+                    ->disk('public')
+                    ->directory('covers'),
             ])
             ->statePath('data');
     }
