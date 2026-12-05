@@ -135,6 +135,7 @@ class PageSerializer
             'filters' => $queryString['tableFilters'] ?? null,
             'perPage' => $queryString['tableRecordsPerPage'] ?? null,
             'group' => $queryString['tableGrouping'] ?? null,
+            'reordering' => $queryString['isTableReordering'] ?? null,
             'page' => $queryStringPrefix . $page->getTablePaginationPageName(),
         ]);
 

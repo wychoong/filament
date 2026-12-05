@@ -83,6 +83,7 @@ trait SerializesToFrontend
             'grouping' => $this->getFrontendGrouping(),
             'columnManager' => $this->getFrontendColumnManager(),
             'columnsLayout' => $this->getFrontendColumnsLayout(),
+            'reordering' => $this->getFrontendReordering(),
             'hasRecordActions' => $this->hasRenderRecordActions(),
             'recordActionsAlignment' => match ($this->getRenderRecordActionsAlignment()) {
                 Alignment::Center => 'fi-align-center',
@@ -271,6 +272,7 @@ trait SerializesToFrontend
             ])),
             'isSelectable' => $isSelectionEnabled && $this->isRecordSelectable($record),
             'checkboxLabel' => __('filament-tables::table.fields.bulk_select_record.label', ['key' => $recordKey]),
+            'reorderLabel' => $this->getFrontendReorderLabel($record, $recordKey),
             'cells' => $cells,
             'actions' => collect($this->getVisibleRenderRecordActions($record))
                 ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
@@ -306,6 +308,7 @@ trait SerializesToFrontend
             ])),
             'isSelectable' => $isSelectionEnabled && $this->isRecordSelectable($record),
             'checkboxLabel' => __('filament-tables::table.fields.bulk_select_record.label', ['key' => $recordKey]),
+            'reorderLabel' => $this->getFrontendReorderLabel($record, $recordKey),
             'cells' => [],
             'layout' => $layout,
             'collapsible' => ($collapsibleLayout && $collapsibleLayout->isVisible()) ? [
@@ -377,6 +380,56 @@ trait SerializesToFrontend
                 ...$this->getFrontendCellTarget($component, $record, $recordKey, null, null),
             ],
         ];
+    }
+
+    /**
+     * Record reordering, when the table is reorderable (`isReorderable()`, which includes `authorizeReorder()`): whether
+     * the records are being reordered (`reordering=1` in the URL), the trigger action that turns it on and off, which
+     * the browser handles by visiting the table with or without that parameter, the handle's icon, the indicator and
+     * the labels of each record's keyboard controls. While reordering, the browser posts the new order of the
+     * records' keys to the page's `reorder` endpoint.
+     *
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendReordering(): ?array
+    {
+        if (! $this->isReorderable()) {
+            return null;
+        }
+
+        $isReordering = $this->isReordering();
+
+        return [
+            'isReordering' => $isReordering,
+            'triggerAction' => $this->getReorderRecordsTriggerAction($isReordering)->toFrontendArray(),
+            'animationDuration' => $this->getReorderAnimationDuration(),
+            'indicator' => __('filament-tables::table.reorder_indicator'),
+            'handleIcon' => Frontend::icon(Heroicon::Bars2, TablesIconAlias::REORDER_HANDLE),
+            'labels' => [
+                // `:label`, `:position` and `:count` are replaced in the browser.
+                'position' => __('filament-tables::table.reordering.position'),
+                'moved' => __('filament-tables::table.reordering.moved'),
+                'up' => __('filament-tables::table.actions.move_record_up.label'),
+                'down' => __('filament-tables::table.actions.move_record_down.label'),
+            ],
+        ];
+    }
+
+    /**
+     * The name of a record in the reordering announcements and its keyboard controls, while reordering: its title, as
+     * `generateRecordReorderControlsHtml()` names it, or its key.
+     *
+     * @param  Model | array<string, mixed>  $record
+     */
+    protected function getFrontendReorderLabel(Model | array $record, string $recordKey): ?string
+    {
+        if (! $this->isReordering()) {
+            return null;
+        }
+
+        return (($record instanceof Model) && ($this->hasCustomRecordTitle() || filled($this->getRecordTitleAttribute())))
+            ? $this->getRecordTitle($record)
+            : $recordKey;
     }
 
     /**

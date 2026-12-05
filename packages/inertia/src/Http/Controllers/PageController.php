@@ -94,6 +94,7 @@ class PageController
             'upload' => $this->upload($page, $request),
             'column' => $this->updateColumnState($page, $request),
             'column-manager' => $this->applyColumnManager($page, $request),
+            'reorder' => $this->reorderRecords($page, $request),
             'database-notifications' => $this->databaseNotifications($request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
@@ -289,6 +290,54 @@ class PageController
         }
 
         return response()->json(['error' => null]);
+    }
+
+    /**
+     * Saves a new order of a reorderable table's records: JSON `{_order: [key, …], _dragged?: key, _table?}`, where
+     * `_table` may name the relation manager or table widget whose table it is, as for the `column` endpoint.
+     *
+     * The host is rebuilt for the request and its table must be reorderable for the current user (`isReorderable()`:
+     * a reorder column, not read-only, `reorderable()`'s condition and `authorizeReorder()`), as a Livewire table
+     * checks before reordering. The order must be a list of distinct keys, each of them the key of a record that the
+     * table's own query returns while reordering (with its filters, search and scopes), so no other record can be
+     * moved. The order is then saved by the same `reorderTable()` a Livewire table calls (the before and after hooks,
+     * relationships and pivot columns included), and the browser reloads the table.
+     */
+    protected function reorderRecords(object $page, Request $request): JsonResponse
+    {
+        $order = $request->input('_order');
+        $draggedRecordKey = $request->input('_dragged');
+
+        abort_unless(
+            is_array($order) && filled($order) && array_is_list($order) &&
+            collect($order)->every(fn (mixed $key): bool => (is_string($key) || is_int($key)) && filled($key)) &&
+            (($draggedRecordKey === null) || is_string($draggedRecordKey) || is_int($draggedRecordKey)),
+            400,
+            'The records cannot be reordered.',
+        );
+
+        $order = array_map(strval(...), $order);
+
+        abort_unless(count($order) === count(array_unique($order)), 400, 'The records cannot be reordered.');
+
+        $host = $this->resolveTableHost($page, $this->getArrayInput($request, '_table'));
+
+        abort_unless(method_exists($host, 'reorderTable') && property_exists($host, 'isTableReordering'), 404, 'The table cannot be reordered.');
+        abort_unless($host->getTable()->isReorderable(), 403, 'The table cannot be reordered.');
+
+        // The records the table shows while reordering: every record its query returns, in the reorder column's order.
+        $host->isTableReordering = true;
+
+        $recordKeys = collect($host->getTableRecords()->all())
+            ->map(fn (mixed $record): string => (string) $host->getTableRecordKey($record))
+            ->all();
+
+        abort_unless(blank(array_diff($order, $recordKeys)), 403, 'The records cannot be reordered.');
+        abort_if(filled($draggedRecordKey) && (! in_array((string) $draggedRecordKey, $order, true)), 400, 'The records cannot be reordered.');
+
+        $host->reorderTable($order, filled($draggedRecordKey) ? (string) $draggedRecordKey : null);
+
+        return response()->json(['order' => $order]);
     }
 
     /**

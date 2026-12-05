@@ -14,8 +14,9 @@ use ReflectionUnionType;
  * names (`?search=…&sort=title:asc&filters[…]`). The attribute is read by name, so this works without
  * Livewire installed.
  *
- * The Inertia driver also keeps the table's records per page (`perPage`) and grouping (`group=status:desc`, or
- * `none` for no grouping) in the URL, which Livewire keeps in the component's state.
+ * The Inertia driver also keeps the table's records per page (`perPage`), grouping (`group=status:desc`, or
+ * `none` for no grouping) and whether its records are being reordered (`reordering=1`) in the URL, which Livewire
+ * keeps in the component's state (a list page's Livewire table keeps the last one in the URL too).
  */
 class QueryStringState
 {
@@ -29,6 +30,7 @@ class QueryStringState
     public const EXTRA_PROPERTIES = [
         'tableRecordsPerPage' => 'perPage',
         'tableGrouping' => 'group',
+        'isTableReordering' => 'reordering',
     ];
 
     /**
@@ -41,6 +43,7 @@ class QueryStringState
         'tableSort' => 'sort',
         'tableFilters' => 'filters',
         'tableGrouping' => 'group',
+        'isTableReordering' => 'reordering',
     ];
 
     /**

@@ -23,6 +23,7 @@ use Filament\Tests\Fixtures\Inertia\Pages\JsRendererPage;
 use Filament\Tests\Fixtures\Inertia\Pages\LayoutColumnsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\LayoutPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
+use Filament\Tests\Fixtures\Inertia\Pages\ReorderingPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SmallFieldsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
 use Filament\Tests\Fixtures\Inertia\Pages\TabsPage;
@@ -84,6 +85,7 @@ class ReactPanelProvider extends PanelProvider
                 LayoutColumnsPage::class,
                 LayoutPage::class,
                 ReactivityPage::class,
+                ReorderingPage::class,
                 SmallFieldsPage::class,
                 SpikePage::class,
                 TabsPage::class,

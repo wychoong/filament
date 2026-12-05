@@ -11,8 +11,8 @@ type SortableOptions = {
     handle?: string
     /** The animation duration in milliseconds, as `data-sortable-animation-duration` sets it in Blade. */
     animationDuration?: number
-    /** Called with the keys in their new order after an item was dropped in a new place. */
-    onReorder: (keys: string[]) => void
+    /** Called with the keys in their new order, and the dropped item's key, after an item was dropped in a new place. */
+    onReorder: (keys: string[], draggedKey: string | null) => void
 }
 
 /**
@@ -78,7 +78,10 @@ export function useSortable(
                         return
                     }
 
-                    onReorder.current(keys)
+                    onReorder.current(
+                        keys,
+                        event.item.getAttribute(options.itemAttribute),
+                    )
                 },
             })
         })

@@ -35,6 +35,11 @@ import { StatChart, Widget } from '../widgets/widgets.tsx'
 import { TableContext, type TableContextValue } from './table-context.tsx'
 import { Cell } from './cell.tsx'
 import {
+    ReorderControls,
+    useRecordReordering,
+    type ReorderingNode,
+} from './table-reordering.tsx'
+import {
     ContentHeader,
     GridRecords,
     layoutColumnComponents,
@@ -62,6 +67,7 @@ type Attributes = { class: string | null; style: string | null }
 
 type RecordNode = {
     key: string
+    reorderLabel?: string | null
     class: string
     isSelectable: boolean
     checkboxLabel: string
@@ -110,6 +116,7 @@ export type TableNode = {
         perPage: string | null
         page: string
         group?: string | null
+        reordering?: string | null
     }
     columns: ColumnNode[]
     columnGroups?: ColumnGroupCell[] | null
@@ -118,6 +125,7 @@ export type TableNode = {
     grouping?: GroupingNode | null
     columnManager?: ColumnManagerNode | null
     columnsLayout?: ColumnsLayoutNode | null
+    reordering?: ReorderingNode | null
     hasRecordActions: boolean
     recordActionsAlignment: string | null
     recordActionsColumnLabel: Text
@@ -348,7 +356,11 @@ export function Table({
                 : [...new Set([...selected, ...selectableKeys])],
         )
 
-    const isSelectionEnabled = table.selection.isEnabled
+    const reordering = table.reordering ?? null
+    const isReordering = Boolean(reordering?.isReordering)
+    // While reordering, records are neither selected nor acted on, as in Blade.
+    const isSelectionEnabled = table.selection.isEnabled && !isReordering
+    const hasRecordActions = table.hasRecordActions && !isReordering
 
     const pageCheckbox = (
         <input
@@ -367,13 +379,13 @@ export function Table({
         table.search.isSearchable ||
         table.filters !== null ||
         Boolean(grouping?.isSettingsVisible) ||
-        columnManager !== null
+        columnManager !== null ||
+        reordering !== null
     const collapsedGroups = useCollapsedGroups(
         grouping,
         table.records.map((record) => record.groupTitle ?? null),
     )
-    const rowColumnsCount =
-        table.columns.length + (table.hasRecordActions ? 1 : 0)
+    const rowColumnsCount = table.columns.length + (hasRecordActions ? 1 : 0)
     const headerActions = table.headerActions ?? []
     const hasHeading =
         isFilled(table.heading) ||
@@ -394,9 +406,45 @@ export function Table({
         },
     }
 
+    const recordsRef = useRef<HTMLTableSectionElement>(null)
+    const gridRecordsRef = useRef<HTMLDivElement>(null)
+    const reorder = useRecordReordering({
+        reordering,
+        records: table.records,
+        host: table.host ?? {},
+        containerRef: table.columnsLayout ? gridRecordsRef : recordsRef,
+        reload: tableContext.reload,
+    })
+    const records = reorder.orderedRecords
+
+    const renderReorderControls = (
+        record: { key: string; reorderLabel?: string | null },
+        index: number,
+    ) =>
+        reordering && (
+            <ReorderControls
+                reordering={reordering}
+                record={record}
+                position={index + 1}
+                count={records.length}
+                isSaving={reorder.isSaving}
+                onMove={(direction) => reorder.move(record.key, direction)}
+            />
+        )
+
     return (
         <TableContext.Provider value={tableContext}>
             <div className="fi-ta">
+                {reordering && (
+                    <span
+                        role="status"
+                        aria-live="polite"
+                        aria-atomic="true"
+                        className="fi-sr-only"
+                    >
+                        {reorder.announcement}
+                    </span>
+                )}
                 <div
                     className={classNames('fi-ta-ctn', {
                         'fi-ta-ctn-with-header': hasHeading || hasHeaderToolbar,
@@ -441,7 +489,24 @@ export function Table({
                             <div className="fi-ta-header-ctn">
                                 <div className="fi-ta-header-toolbar">
                                     <div className="fi-ta-actions fi-align-start fi-wrapped">
+                                        {reordering && (
+                                            <Action
+                                                node={reordering.triggerAction}
+                                                onClick={() =>
+                                                    visit({
+                                                        [table.queryString
+                                                            .reordering ??
+                                                        'reordering']:
+                                                            isReordering
+                                                                ? null
+                                                                : 1,
+                                                    })
+                                                }
+                                            />
+                                        )}
+
                                         {selected.length > 0 &&
+                                            !isReordering &&
                                             table.bulkActions.map((action) => (
                                                 <Action
                                                     key={
@@ -515,7 +580,38 @@ export function Table({
                             </div>
                         )}
 
-                        {selected.length > 0 && (
+                        {isReordering && reordering && (
+                            <div
+                                role="status"
+                                aria-live="polite"
+                                className="fi-ta-reorder-indicator"
+                            >
+                                {reorder.isSaving && (
+                                    <svg
+                                        fill="none"
+                                        viewBox="0 0 24 24"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        className="fi-icon fi-loading-indicator"
+                                        aria-hidden="true"
+                                    >
+                                        <path
+                                            clipRule="evenodd"
+                                            d="M12 19C15.866 19 19 15.866 19 12C19 8.13401 15.866 5 12 5C8.13401 5 5 8.13401 5 12C5 15.866 8.13401 19 12 19ZM12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z"
+                                            fill="currentColor"
+                                            fillRule="evenodd"
+                                            opacity="0.2"
+                                        />
+                                        <path
+                                            d="M2 12C2 6.47715 6.47715 2 12 2V5C8.13401 5 5 8.13401 5 12H2Z"
+                                            fill="currentColor"
+                                        />
+                                    </svg>
+                                )}
+                                {reordering.indicator}
+                            </div>
+                        )}
+
+                        {selected.length > 0 && !isReordering && (
                             <div
                                 role="status"
                                 aria-live="polite"
@@ -578,9 +674,7 @@ export function Table({
                                     />
                                     <GridRecords
                                         layout={table.columnsLayout}
-                                        records={
-                                            table.records as LayoutRecordNode[]
-                                        }
+                                        records={records as LayoutRecordNode[]}
                                         columns={table.columns}
                                         selected={selected}
                                         collapsedGroups={collapsedGroups}
@@ -593,7 +687,11 @@ export function Table({
                                         isGroupCollapsible={Boolean(
                                             grouping?.isCollapsible,
                                         )}
-                                        isReordering={false}
+                                        isReordering={isReordering}
+                                        renderReorderControls={
+                                            renderReorderControls
+                                        }
+                                        listRef={gridRecordsRef}
                                         onToggleRecord={toggleRecord}
                                     />
                                 </>
@@ -607,14 +705,16 @@ export function Table({
                                             <ColumnGroupsRow
                                                 cells={table.columnGroups}
                                                 hasSelection={
-                                                    isSelectionEnabled
+                                                    isSelectionEnabled ||
+                                                    isReordering
                                                 }
                                                 hasRecordActions={
-                                                    table.hasRecordActions
+                                                    hasRecordActions
                                                 }
                                             />
                                         )}
                                         <tr>
+                                            {isReordering && <th />}
                                             {isSelectionEnabled && (
                                                 <th
                                                     scope="col"
@@ -639,7 +739,7 @@ export function Table({
                                                 />
                                             ))}
 
-                                            {table.hasRecordActions &&
+                                            {hasRecordActions &&
                                                 (isFilled(
                                                     table.recordActionsColumnLabel,
                                                 ) ? (
@@ -662,8 +762,11 @@ export function Table({
                                         </tr>
                                     </thead>
 
-                                    <tbody className="fi-ta-records">
-                                        {table.records.map((record) => (
+                                    <tbody
+                                        ref={recordsRef}
+                                        className="fi-ta-records"
+                                    >
+                                        {records.map((record, index) => (
                                             <Fragment key={record.key}>
                                                 {record.groupSummaryBefore && (
                                                     <SummaryRow
@@ -671,10 +774,11 @@ export function Table({
                                                             record.groupSummaryBefore
                                                         }
                                                         hasSelection={
-                                                            isSelectionEnabled
+                                                            isSelectionEnabled ||
+                                                            isReordering
                                                         }
                                                         hasRecordActions={
-                                                            table.hasRecordActions
+                                                            hasRecordActions
                                                         }
                                                     />
                                                 )}
@@ -687,7 +791,8 @@ export function Table({
                                                             rowColumnsCount
                                                         }
                                                         hasSelection={
-                                                            isSelectionEnabled
+                                                            isSelectionEnabled ||
+                                                            isReordering
                                                         }
                                                         collapseIcon={
                                                             grouping?.collapseIcon ??
@@ -724,7 +829,20 @@ export function Table({
                                                                     ),
                                                             },
                                                         )}
+                                                        data-sortable-item={
+                                                            isReordering
+                                                                ? record.key
+                                                                : undefined
+                                                        }
                                                     >
+                                                        {isReordering && (
+                                                            <td className="fi-ta-cell">
+                                                                {renderReorderControls(
+                                                                    record,
+                                                                    index,
+                                                                )}
+                                                            </td>
+                                                        )}
                                                         {isSelectionEnabled && (
                                                             <td className="fi-ta-cell fi-ta-selection-cell">
                                                                 {record.isSelectable && (
@@ -780,7 +898,7 @@ export function Table({
                                                             ),
                                                         )}
 
-                                                        {table.hasRecordActions && (
+                                                        {hasRecordActions && (
                                                             <td className="fi-ta-cell">
                                                                 <div
                                                                     className={classNames(
@@ -816,10 +934,11 @@ export function Table({
                                                     key={`summary-${index}`}
                                                     row={row}
                                                     hasSelection={
-                                                        isSelectionEnabled
+                                                        isSelectionEnabled ||
+                                                        isReordering
                                                     }
                                                     hasRecordActions={
-                                                        table.hasRecordActions
+                                                        hasRecordActions
                                                     }
                                                 />
                                             ),

@@ -1,5 +1,11 @@
 import { Link } from '@inertiajs/react'
-import { Fragment, useState, type ComponentType, type ReactNode } from 'react'
+import {
+    Fragment,
+    useState,
+    type ComponentType,
+    type ReactNode,
+    type RefObject,
+} from 'react'
 import type { ComponentNode } from '../../../core/types.ts'
 import { usePage } from '../../context.tsx'
 import {
@@ -395,7 +401,7 @@ export function GridRecord({
     return (
         <div
             role="listitem"
-            data-record-key={isReordering ? record.key : undefined}
+            data-sortable-item={isReordering ? record.key : undefined}
             className={classNames(record.class, {
                 'fi-ta-record-with-content-prefix':
                     isReordering || record.isSelectable,
@@ -494,7 +500,7 @@ export function GridRecords({
     ) => ReactNode
     renderGroupCheckbox?: (record: LayoutRecordNode) => ReactNode
     onToggleRecord: (key: string) => void
-    listRef?: (element: HTMLDivElement | null) => void
+    listRef?: RefObject<HTMLDivElement | null>
 }) {
     const columnsByName = Object.fromEntries(
         columns.map((column) => [column.name, column]),
