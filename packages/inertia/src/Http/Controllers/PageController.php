@@ -372,11 +372,11 @@ class PageController
         $column = $host->getTable()->getColumn($columnName);
 
         abort_unless($column instanceof Column, 404, 'The column was not found.');
-        abort_unless(
-            method_exists($column, $method) && filled(($methodReflection = new ReflectionMethod($column, $method))->getAttributes(Exposed::class, ReflectionAttribute::IS_INSTANCEOF)),
-            403,
-            'The column method cannot be called.',
-        );
+        abort_unless(method_exists($column, $method), 403, 'The column method cannot be called.');
+
+        $methodReflection = new ReflectionMethod($column, $method);
+
+        abort_unless(filled($methodReflection->getAttributes(Exposed::class, ReflectionAttribute::IS_INSTANCEOF)), 403, 'The column method cannot be called.');
 
         $parameterNames = array_map(fn (ReflectionParameter $parameter): string => $parameter->getName(), $methodReflection->getParameters());
 
