@@ -3,7 +3,7 @@
 namespace Filament\Tables\Filters;
 
 use Filament\Support\Components\Component;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Hosts\HostClosureDependency;
 use LogicException;
 
 class BaseFilter extends Component
@@ -59,8 +59,9 @@ class BaseFilter extends Component
     protected function resolveDefaultClosureDependencyForEvaluationByName(string $parameterName): array
     {
         return match ($parameterName) {
-            'livewire' => [$this->getLivewire()],
-            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
+            'host' => HostClosureDependency::host($this->getLivewire()),
+            'livewire' => HostClosureDependency::livewire($this->getLivewire()),
+            'inertia' => HostClosureDependency::inertia($this->getLivewire()),
             'table' => [$this->getTable()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),
         };

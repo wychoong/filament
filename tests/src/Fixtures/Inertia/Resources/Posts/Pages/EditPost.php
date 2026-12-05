@@ -3,7 +3,7 @@
 namespace Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages;
 
 use Filament\Actions\DeleteAction;
-use Filament\Resources\Pages\EditRecord;
+use Filament\Inertia\Resources\Pages\EditRecord;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
 
 class EditPost extends EditRecord

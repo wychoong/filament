@@ -3,7 +3,7 @@
 namespace Filament\Panel\Concerns;
 
 use Filament\Http\Middleware\IdentifyTenant;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Drivers\InstalledDrivers;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
@@ -127,7 +127,7 @@ trait HasMiddleware
     protected function registerLivewirePersistentMiddleware(): void
     {
         app()->booted(function (): void {
-            if ((! HostResolver::usesLivewireBase()) || $this->usesInertia()) {
+            if ((! InstalledDrivers::hasLivewire()) || $this->usesInertia()) {
                 return;
             }
 

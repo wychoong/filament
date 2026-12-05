@@ -61,6 +61,7 @@
             "Filament\\FontProviders\\": "packages/spatie-laravel-google-fonts-plugin/src",
             "Filament\\Inertia\\": "packages/inertia/src",
             "Filament\\Infolists\\": "packages/infolists/src",
+            "Filament\\Livewire\\": "packages/livewire/src",
             "Filament\\Notifications\\": "packages/notifications/src",
             "Filament\\QueryBuilder\\": "packages/query-builder/src",
             "Filament\\Schemas\\": "packages/schemas/src",

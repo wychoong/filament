@@ -2,7 +2,7 @@
 
 namespace Filament\Tests\Fixtures\Inertia\Pages;
 
-use Filament\Pages\Page;
+use Filament\Inertia\Pages\Page;
 use Filament\Schemas\Schema;
 use Filament\Tests\Fixtures\Inertia\Components\Rating;
 

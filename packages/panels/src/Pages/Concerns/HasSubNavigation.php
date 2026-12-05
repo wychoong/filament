@@ -9,6 +9,7 @@ use Filament\Pages\Enums\SubNavigationPosition;
 use Filament\Pages\Page;
 use Filament\Resources\Pages\Page as ResourcePage;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Drivers\DriverClasses;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Collection;
 use UnitEnum;
@@ -174,7 +175,7 @@ trait HasSubNavigation
         $items = [];
 
         foreach ($components as $component) {
-            $isResourcePage = is_subclass_of($component, ResourcePage::class);
+            $isResourcePage = DriverClasses::isSubclassOf($component, ResourcePage::class);
 
             $shouldRegisterNavigation = $isResourcePage ?
                 $component::shouldRegisterNavigation($parameters) :

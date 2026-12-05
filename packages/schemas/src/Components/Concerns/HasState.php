@@ -11,8 +11,8 @@ use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Hosts\HostContext;
-use Filament\Support\Hosts\HostResolver;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
@@ -767,7 +767,7 @@ trait HasState
             return $hostContext->isUpdateRequest();
         }
 
-        return HostResolver::usesLivewireBase() && Livewire::isLivewireRequest();
+        return InstalledDrivers::hasLivewire() && Livewire::isLivewireRequest();
     }
 
     /**

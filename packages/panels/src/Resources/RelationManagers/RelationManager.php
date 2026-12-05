@@ -38,6 +38,7 @@ use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Concerns\CanBeLazyLoaded;
+use Filament\Support\Drivers\DriverClasses;
 use Filament\Support\Enums\IconPosition;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
@@ -264,7 +265,7 @@ class RelationManager extends Component implements HasActions, HasRenderHookScop
             return false;
         }
 
-        return is_subclass_of($this->getPageClass(), ViewRecord::class);
+        return DriverClasses::isSubclassOf($this->getPageClass(), ViewRecord::class);
     }
 
     /**

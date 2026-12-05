@@ -3,7 +3,7 @@
 namespace Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages;
 
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
+use Filament\Inertia\Resources\Pages\ListRecords;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
 
 class ListPosts extends ListRecords

@@ -4,7 +4,7 @@ namespace Filament\Notifications\Http\Middleware;
 
 use Closure;
 use Filament\Notifications\NotificationMailbox;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Drivers\InstalledDrivers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Livewire\Livewire;
@@ -17,7 +17,7 @@ class PublishNotifications
         $response = $next($request);
 
         $mailbox = app(NotificationMailbox::class);
-        $payload = (HostResolver::usesLivewireBase() && Livewire::isLivewireRequest())
+        $payload = (InstalledDrivers::hasLivewire() && Livewire::isLivewireRequest())
             ? (($response instanceof JsonResponse) ? $response->getData() : json_decode($response->getContent() ?: ''))
             : null;
         $isLivewireResponse = is_object($payload) && is_array($payload->components ?? null);

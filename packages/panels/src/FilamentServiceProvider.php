@@ -40,8 +40,8 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Assets\Font;
 use Filament\Support\Assets\Js;
 use Filament\Support\Assets\Theme;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Hosts\HostResolver;
 use Filament\View\LegacyComponents;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Filesystem\Filesystem;
@@ -101,7 +101,7 @@ class FilamentServiceProvider extends PackageServiceProvider
         $this->app->bind(PasswordResetResponseContract::class, PasswordResetResponse::class);
         $this->app->bind(RegistrationResponseContract::class, RegistrationResponse::class);
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             FilamentManager::registerFrontendDriverBinding('livewire', LivewirePanelDriver::class);
         }
 
@@ -109,7 +109,7 @@ class FilamentServiceProvider extends PackageServiceProvider
         app(Router::class)->aliasMiddleware('resource-configuration', IdentifyResourceConfiguration::class);
         app(Router::class)->aliasMiddleware('page-configuration', IdentifyPageConfiguration::class);
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             $this->app->booting(static function (): void {
                 app('livewire')->componentHook(app(ScopedModelPropertiesComponentHook::class));
             });
@@ -143,7 +143,7 @@ class FilamentServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             $this->bootLivewire();
         }
 

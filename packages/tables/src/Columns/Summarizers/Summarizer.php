@@ -6,7 +6,7 @@ use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Components\ViewComponent;
 use Filament\Support\Concerns\HasExtraAttributes;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Hosts\HostClosureDependency;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\Grammars\SqlServerGrammar;
@@ -212,8 +212,9 @@ class Summarizer extends ViewComponent implements HasEmbeddedView
     protected function resolveDefaultClosureDependencyForEvaluationByName(string $parameterName): array
     {
         return match ($parameterName) {
-            'livewire' => [$this->getLivewire()],
-            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
+            'host' => HostClosureDependency::host($this->getLivewire()),
+            'livewire' => HostClosureDependency::livewire($this->getLivewire()),
+            'inertia' => HostClosureDependency::inertia($this->getLivewire()),
             'table' => [$this->getTable()],
             'query' => [$this->getQuery()],
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),

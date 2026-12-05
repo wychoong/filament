@@ -7,8 +7,8 @@ use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Testing\TestsSchemas;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Js;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Hosts\HostResolver;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
@@ -49,7 +49,7 @@ class SchemasServiceProvider extends PackageServiceProvider
             }
         }
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             $this->bootLivewire();
         }
     }

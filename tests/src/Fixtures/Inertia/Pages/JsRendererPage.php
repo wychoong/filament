@@ -4,8 +4,8 @@ namespace Filament\Tests\Fixtures\Inertia\Pages;
 
 use Filament\Actions\Action;
 use Filament\Forms\Components\JsField;
+use Filament\Inertia\Pages\Page;
 use Filament\Notifications\Notification;
-use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;

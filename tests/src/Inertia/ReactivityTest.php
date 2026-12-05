@@ -63,11 +63,11 @@ it('sends a `When` disabled condition', function (): void {
         ->and($nickname['props']['isDisabled'])->toBeFalse();
 });
 
-it('injects the page into closures as `$inertia`, and still as `$livewire`', function (): void {
+it('injects the page into closures as `$host` and `$inertia`, but not as `$livewire`', function (): void {
     $page = $this->get('/react/reactivity')->assertOk()->viewData('page');
 
     expect(findReactivityField($page, 'data.slug')['schemas']['below_content']['components'][0]['props']['content'])
-        ->toBe('inertia / livewire');
+        ->toBe('host / inertia / no livewire');
 });
 
 it('does not validate a field hidden by a `When` condition', function (): void {

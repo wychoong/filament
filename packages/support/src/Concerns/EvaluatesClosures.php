@@ -6,8 +6,10 @@ use Closure;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Database\Eloquent\Model;
 use ReflectionFunction;
+use ReflectionIntersectionType;
 use ReflectionNamedType;
 use ReflectionParameter;
+use Throwable;
 
 trait EvaluatesClosures
 {
@@ -72,6 +74,10 @@ trait EvaluatesClosures
             }
         }
 
+        if ($this->isHostOfClosureParameterType($parameter)) {
+            return $this->getHost();
+        }
+
         if (
             (
                 isset($this->evaluationIdentifier) &&
@@ -131,6 +137,55 @@ trait EvaluatesClosures
     protected function resolveDefaultClosureDependencyForEvaluationByType(string $parameterType): array
     {
         return [];
+    }
+
+    /**
+     * Whether the component that owns this object (`getHost()`, a Livewire component or a page of the
+     * Inertia driver) satisfies the parameter's class or interface type, including intersection types such
+     * as `HasActions & HasSchemas`. Closures shared by both drivers inject their host by contract this way,
+     * since the `$livewire` and `$inertia` names each resolve under one driver only.
+     */
+    protected function isHostOfClosureParameterType(ReflectionParameter $parameter): bool
+    {
+        if (! method_exists($this, 'getHost')) {
+            return false;
+        }
+
+        $type = $parameter->getType();
+
+        $types = match (true) {
+            $type instanceof ReflectionNamedType => [$type],
+            $type instanceof ReflectionIntersectionType => $type->getTypes(),
+            default => [],
+        };
+
+        if (blank($types)) {
+            return false;
+        }
+
+        foreach ($types as $namedType) {
+            if ((! $namedType instanceof ReflectionNamedType) || $namedType->isBuiltin() || is_subclass_of($namedType->getName(), Model::class)) {
+                return false;
+            }
+        }
+
+        try {
+            $host = $this->getHost();
+        } catch (Throwable) {
+            return false;
+        }
+
+        if (! is_object($host)) {
+            return false;
+        }
+
+        foreach ($types as $namedType) {
+            if (! ($host instanceof ($namedType->getName()))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function getTypedReflectionParameterClassName(ReflectionParameter $parameter): ?string

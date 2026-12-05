@@ -16,7 +16,8 @@ use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Resources\RelationManagers\RelationManagerConfiguration;
 use Filament\Resources\Resource;
 use Filament\Resources\ResourceConfiguration;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Drivers\DriverClasses;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Widgets\Widget;
 use Filament\Widgets\WidgetConfiguration;
 use Illuminate\Database\Eloquent\Model;
@@ -442,7 +443,7 @@ trait HasComponents
      */
     public function getPages(): array
     {
-        return array_unique($this->pages);
+        return array_values(array_unique(array_map($this->resolveDriverPage(...), $this->pages)));
     }
 
     /**
@@ -541,7 +542,7 @@ trait HasComponents
                 $this->queueLivewireComponentForRegistration($class);
             }
 
-            if (! is_subclass_of($class, $baseClass)) { /** @phpstan-ignore function.alreadyNarrowedType */
+            if (! DriverClasses::isSubclassOf($class, $baseClass)) { /** @phpstan-ignore function.alreadyNarrowedType */
                 continue;
             }
 
@@ -575,7 +576,7 @@ trait HasComponents
 
     protected function registerLivewireComponents(): void
     {
-        if ((! HostResolver::usesLivewireBase()) || $this->usesInertia()) {
+        if ((! InstalledDrivers::hasLivewire()) || $this->usesInertia()) {
             return;
         }
 
@@ -681,7 +682,7 @@ trait HasComponents
             return;
         }
 
-        if (is_subclass_of($component, ResourcePage::class)) {
+        if (DriverClasses::isSubclassOf($component, ResourcePage::class)) {
             return;
         }
 
@@ -696,13 +697,22 @@ trait HasComponents
 
     protected function queueLivewireComponentForRegistration(string $component): void
     {
-        if ((! HostResolver::usesLivewireBase()) || $this->usesInertia()) {
+        if ((! InstalledDrivers::hasLivewire()) || $this->usesInertia()) {
             return;
         }
 
         [$namespace, $componentName] = app(Finder::class)->parseNamespaceAndName($component);
 
-        $this->livewireComponents[$componentName] = $component;
+        $class = class_exists($component) ? (new ReflectionClass($component))->getName() : $component;
+
+        // The older name of a Filament page (`Filament\\Auth\\Pages\\EditProfile`) is an alias of its Livewire class.
+        // Livewire looks components up by their real class, and names a component given by the alias the way it
+        // names any unregistered class, so the alias is registered under that name.
+        if ($class !== $component) {
+            $componentName = app('livewire.finder')->normalizeName($component);
+        }
+
+        $this->livewireComponents[$componentName] = $class;
     }
 
     public function readOnlyRelationManagersOnResourceViewPagesByDefault(bool | Closure $condition = true): static

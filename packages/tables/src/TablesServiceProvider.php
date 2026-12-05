@@ -4,8 +4,8 @@ namespace Filament\Tables;
 
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Js;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Hosts\HostResolver;
 use Filament\Tables\Testing\TestsActions;
 use Filament\Tables\Testing\TestsBulkActions;
 use Filament\Tables\Testing\TestsColumns;
@@ -50,7 +50,7 @@ class TablesServiceProvider extends PackageServiceProvider
             }
         }
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             Testable::mixin(new TestsActions);
             Testable::mixin(new TestsBulkActions);
             Testable::mixin(new TestsColumns);

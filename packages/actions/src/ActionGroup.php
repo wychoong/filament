@@ -21,7 +21,7 @@ use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Width;
 use Filament\Support\Facades\FilamentIcon;
 use Filament\Support\Frontend\Contracts\SerializesToFrontend as SerializesToFrontendContract;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Hosts\HostClosureDependency;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Concerns\CanGenerateBadgeHtml;
@@ -401,8 +401,9 @@ class ActionGroup extends ViewComponent implements Arrayable, HasEmbeddedView, S
     protected function resolveDefaultClosureDependencyForEvaluationByName(string $parameterName): array
     {
         return match ($parameterName) {
-            'livewire' => [$this->getLivewire()],
-            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
+            'host' => HostClosureDependency::host($this->getLivewire()),
+            'livewire' => HostClosureDependency::livewire($this->getLivewire()),
+            'inertia' => HostClosureDependency::inertia($this->getLivewire()),
             'model' => [$this->getModel()],
             'mountedActions' => [$this->getLivewire()->getMountedActions()],
             'record' => [$this->getRecord()],

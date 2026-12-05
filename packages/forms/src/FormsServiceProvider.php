@@ -7,8 +7,8 @@ use Filament\Forms\Components\TableSelect\Livewire\TableSelectLivewireComponent;
 use Filament\Forms\Testing\TestsFormComponentActions;
 use Filament\Forms\Testing\TestsForms;
 use Filament\Support\Assets\AlpineComponent;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Hosts\HostResolver;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -96,7 +96,7 @@ class FormsServiceProvider extends PackageServiceProvider
             }
         }
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             Livewire::component('table-select', TableSelectLivewireComponent::class);
 
             Testable::mixin(new TestsForms);

@@ -649,3 +649,13 @@ it('cannot resolve `$inertia` in closures while Livewire drives the host', funct
 
     expect(fn () => $component->getLabel())->toThrow(BindingResolutionException::class);
 });
+
+it('injects the Livewire component into closures as `$host` and `$livewire`, but not as `$inertia`', function (): void {
+    $component = Livewire::make();
+
+    $schema = Schema::make($component);
+
+    expect($schema->evaluate(fn (object $host, ?object $livewire, ?object $inertia): array => [$host, $livewire, $inertia]))
+        ->toBe([$component, $component, null])
+        ->and($schema->getHost())->toBe($component);
+});

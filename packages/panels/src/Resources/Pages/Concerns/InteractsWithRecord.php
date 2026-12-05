@@ -5,6 +5,7 @@ namespace Filament\Resources\Pages\Concerns;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ForceDeleteAction;
+use Filament\Resources\Pages\Page;
 use Filament\Support\Components\Attributes\Unexposed;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
@@ -123,6 +124,12 @@ trait InteractsWithRecord
     #[Unexposed]
     public function getSubNavigation(): array
     {
+        // `Resource::getRecordSubNavigation()` takes the Livewire driver's resource page, under its older name,
+        // which applications override with that type, so a page of the Inertia driver has no record sub-navigation yet.
+        if (! $this instanceof Page) {
+            return [];
+        }
+
         return static::getResource()::getRecordSubNavigation($this);
     }
 

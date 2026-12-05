@@ -2,13 +2,15 @@
 
 namespace Filament\Support\Hosts\Concerns;
 
-use Filament\Support\Hosts\HostResolver;
-
 /*
- * Resolves to `Livewire\WithFileUploads` on the Livewire host, and to the Inertia driver's
- * plain trait otherwise. See `HostResolver`.
+ * Resolves to `Livewire\WithFileUploads` when Livewire is installed, and to the Inertia driver's plain trait otherwise.
+ * Filament's shared table and schema traits use it, and so do application Livewire components that use them,
+ * so it cannot move into one driver's classes without breaking those components.
  */
-class_alias(HostResolver::getTraitClass('WithFileUploads'), WithFileUploads::class);
+class_alias(
+    trait_exists('Livewire\WithFileUploads') ? 'Livewire\WithFileUploads' : 'Filament\Inertia\Hosts\Concerns\WithFileUploads',
+    WithFileUploads::class,
+);
 
 if (false) { /** @phpstan-ignore if.alwaysFalse */
     trait WithFileUploads

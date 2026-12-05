@@ -100,7 +100,7 @@ write_classic_panel() {
 
 namespace App\Providers\Filament;
 
-use App\Filament\Resources\Tasks\TaskResource;
+use App\Filament\Resources\Tasks\ClassicTaskResource;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -124,7 +124,7 @@ class ClassicPanelProvider extends PanelProvider
             ->path('classic')
             ->login()
             ->resources([
-                TaskResource::class,
+                ClassicTaskResource::class,
             ])
             ->middleware([
                 EncryptCookies::class,
@@ -143,6 +143,48 @@ class ClassicPanelProvider extends PanelProvider
     }
 }
 PHP
+
+    # A page class belongs to one driver, so the Livewire panel gets the same resource with Livewire pages: the
+    # schema and table are shared, only `getPages()` differs.
+    mkdir -p app/Filament/Resources/Tasks/Pages/Classic
+
+    cat > app/Filament/Resources/Tasks/ClassicTaskResource.php <<'PHP'
+<?php
+
+namespace App\Filament\Resources\Tasks;
+
+use App\Filament\Resources\Tasks\Pages\Classic;
+
+class ClassicTaskResource extends TaskResource
+{
+    protected static ?string $slug = 'tasks';
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => Classic\ListTasks::route('/'),
+            'create' => Classic\CreateTask::route('/create'),
+            'edit' => Classic\EditTask::route('/{record}/edit'),
+        ];
+    }
+}
+PHP
+
+    for page in ListTasks:ListRecords CreateTask:CreateRecord EditTask:EditRecord; do
+        cat > "app/Filament/Resources/Tasks/Pages/Classic/${page%%:*}.php" <<PHP
+<?php
+
+namespace App\Filament\Resources\Tasks\Pages\Classic;
+
+use App\Filament\Resources\Tasks\ClassicTaskResource;
+use Filament\Resources\Pages\\${page##*:};
+
+class ${page%%:*} extends ${page##*:}
+{
+    protected static string \$resource = ClassicTaskResource::class;
+}
+PHP
+    done
 
     if ! grep -q 'ClassicPanelProvider' bootstrap/providers.php; then
         sed -i.bak 's|^];|    App\\Providers\\Filament\\ClassicPanelProvider::class,\n];|' bootstrap/providers.php && rm -f bootstrap/providers.php.bak

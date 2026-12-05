@@ -1,6 +1,6 @@
 <?php
 
-namespace Filament\Inertia\Hosts;
+namespace Filament\Inertia;
 
 use BadMethodCallException;
 use Filament\Support\Components\Attributes\Unexposed;
@@ -11,7 +11,8 @@ use Illuminate\Support\MessageBag;
 use Throwable;
 
 /**
- * The host base when Livewire is not installed. It is a plain PHP object.
+ * The base of the Inertia driver's components (`Filament\Inertia\Pages\BasePage` and the classes below
+ * it), as `Livewire\Component` is the base of the Livewire driver's. It is a plain PHP object.
  *
  * It provides the Livewire method names that Filament's page traits call, each mapped to the
  * driver-neutral host contract in `InteractsWithHostContext`. Methods that only make sense in a
@@ -19,7 +20,7 @@ use Throwable;
  * `Livewire\Component`'s, which have no return types, so the Filament traits that override these
  * methods are compatible with both host bases.
  */
-abstract class PlainHost
+abstract class Component
 {
     use AuthorizesRequests;
     use InteractsWithHostContext;

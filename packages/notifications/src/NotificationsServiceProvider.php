@@ -8,8 +8,8 @@ use Filament\Notifications\Livewire\DatabaseNotifications;
 use Filament\Notifications\Livewire\Notifications;
 use Filament\Notifications\Testing\TestsNotifications;
 use Filament\Support\Assets\Js;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Hosts\HostResolver;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Contracts\Http\Kernel;
@@ -41,7 +41,7 @@ class NotificationsServiceProvider extends PackageServiceProvider
             Js::make('notifications', __DIR__ . '/../dist/index.js'),
         ], 'filament/notifications');
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             Livewire::component('database-notifications', DatabaseNotifications::class);
 
             Livewire::component('notifications', Notifications::class);

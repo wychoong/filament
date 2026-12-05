@@ -4,8 +4,8 @@ namespace Filament\Actions;
 
 use Filament\Actions\Testing\TestsActions;
 use Filament\Support\Assets\Js;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Hosts\HostResolver;
 use Illuminate\Routing\Router;
 use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
@@ -42,7 +42,7 @@ class ActionsServiceProvider extends PackageServiceProvider
             Js::make('actions', __DIR__ . '/../dist/index.js'),
         ], 'filament/actions');
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             Testable::mixin(new TestsActions);
         }
     }

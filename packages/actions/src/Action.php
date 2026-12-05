@@ -21,7 +21,7 @@ use Filament\Support\Exceptions\Cancel;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Facades\FilamentColor;
 use Filament\Support\Frontend\Contracts\SerializesToFrontend as SerializesToFrontendContract;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Hosts\HostClosureDependency;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\DropdownComponent\ItemComponent;
 use Filament\Support\View\Components\DropdownComponent\ItemComponent\IconComponent;
@@ -572,8 +572,9 @@ class Action extends ViewComponent implements Arrayable, SerializesToFrontendCon
         return match ($parameterName) {
             'arguments' => [$this->getArguments()],
             'data' => [$this->getData()],
-            'livewire' => [$this->getLivewire()],
-            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
+            'host' => HostClosureDependency::host($this->getLivewire()),
+            'livewire' => HostClosureDependency::livewire($this->getLivewire()),
+            'inertia' => HostClosureDependency::inertia($this->getLivewire()),
             'model' => [$this->getModel()],
             'mountedActions' => [$this->getLivewire()->getMountedActions()],
             'parentAction' => [$this->mountedParentAction ?? $this->getParentAction()],

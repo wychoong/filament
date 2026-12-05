@@ -2,49 +2,15 @@
 
 namespace Filament\Pages;
 
-use Filament\Support\Components\Attributes\Unexposed;
-use Filament\Support\Enums\Width;
+use Filament\Support\Drivers\LivewireAliases;
 
-abstract class SimplePage extends BasePage
-{
-    use Concerns\HasMaxWidth;
-    use Concerns\HasTopbar;
+/*
+ * `Filament\Pages\SimplePage` is the Livewire driver's `Filament\Livewire\Pages\SimplePage`, under the name existing applications
+ * use. Without `filament/livewire` it throws an exception naming the package. A page served by the
+ * Inertia driver extends `Filament\Inertia\Pages\SimplePage` instead.
+ */
+LivewireAliases::alias(SimplePage::class);
 
-    protected string $view = 'filament-panels::pages.simple';
-
-    protected static string $layout = 'filament-panels::components.layout.simple';
-
-    protected function getLayoutData(): array
-    {
-        return [
-            'hasTopbar' => $this->hasTopbar(),
-            'maxContentWidth' => $maxContentWidth = $this->getMaxWidth() ?? $this->getMaxContentWidth(),
-            'maxWidth' => $maxContentWidth,
-        ];
-    }
-
-    #[Unexposed]
-    public function hasLogo(): bool
-    {
-        return true;
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    #[Unexposed]
-    public function toFrontendArray(): array
-    {
-        $maxWidth = $this->getMaxWidth() ?? $this->getMaxContentWidth() ?? filament()->getSimplePageMaxContentWidth() ?? Width::Large;
-
-        if (is_string($maxWidth)) {
-            $maxWidth = Width::tryFrom($maxWidth) ?? $maxWidth;
-        }
-
-        return [
-            ...parent::toFrontendArray(),
-            'hasLogo' => $this->hasLogo(),
-            'maxWidthClass' => ($maxWidth instanceof Width) ? "fi-width-{$maxWidth->value}" : $maxWidth,
-        ];
-    }
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    abstract class SimplePage extends \Filament\Livewire\Pages\SimplePage {}
 }

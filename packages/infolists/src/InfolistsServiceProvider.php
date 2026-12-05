@@ -3,7 +3,7 @@
 namespace Filament\Infolists;
 
 use Filament\Infolists\Testing\TestsInfolistActions;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Drivers\InstalledDrivers;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
@@ -32,7 +32,7 @@ class InfolistsServiceProvider extends PackageServiceProvider
             }
         }
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             Testable::mixin(new TestsInfolistActions);
         }
     }

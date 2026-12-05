@@ -3,8 +3,8 @@
 namespace Filament\Widgets;
 
 use Filament\Support\Assets\AlpineComponent;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Support\Hosts\HostResolver;
 use Illuminate\Filesystem\Filesystem;
 use Livewire\Component;
 use Livewire\Livewire;
@@ -26,7 +26,7 @@ class WidgetsServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             Livewire::listen('hydrate', static function (Component $component, array $memo): void {
                 // Livewire skips lifecycle hooks for lazy components that have not mounted yet.
                 if (($component instanceof Widget) && (($memo['lazyLoaded'] ?? null) === false)) {

@@ -7,7 +7,6 @@ use Filament\Auth\Http\Controllers\LogoutController;
 use Filament\Facades\Filament;
 use Filament\Http\Controllers\RedirectToHomeController;
 use Filament\Http\Controllers\RedirectToTenantController;
-use Filament\Pages\BasePage;
 use Filament\Panel;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\RouteUri;
@@ -38,10 +37,7 @@ Route::name('filament.')
                             if ($panel->hasLogin()) {
                                 $loginRouteAction = $panel->getLoginRouteAction();
 
-                                // A login page is served by the panel's front-end driver, as every other page is.
-                                ((is_string($loginRouteAction) && is_subclass_of($loginRouteAction, BasePage::class))
-                                    ? $panel->getFrontendDriver()->registerPageRoute($panel, $panel->getLoginRouteSlug(), $loginRouteAction)
-                                    : Route::get($panel->getLoginRouteSlug(), $loginRouteAction))
+                                Panel::registerAuthRoute($panel, $panel->getLoginRouteSlug(), $loginRouteAction)
                                     ->name('login');
                             }
 
@@ -49,16 +45,16 @@ Route::name('filament.')
                                 Route::name('password-reset.')
                                     ->prefix($panel->getPasswordResetRoutePrefix())
                                     ->group(function () use ($panel): void {
-                                        Route::get($panel->getRequestPasswordResetRouteSlug(), $panel->getRequestPasswordResetRouteAction())
+                                        Panel::registerAuthRoute($panel, $panel->getRequestPasswordResetRouteSlug(), $panel->getRequestPasswordResetRouteAction())
                                             ->name('request');
-                                        Route::get($panel->getResetPasswordRouteSlug(), $panel->getResetPasswordRouteAction())
+                                        Panel::registerAuthRoute($panel, $panel->getResetPasswordRouteSlug(), $panel->getResetPasswordRouteAction())
                                             ->middleware(['signed'])
                                             ->name('reset');
                                     });
                             }
 
                             if ($panel->hasRegistration()) {
-                                Route::get($panel->getRegistrationRouteSlug(), $panel->getRegistrationRouteAction())
+                                Panel::registerAuthRoute($panel, $panel->getRegistrationRouteSlug(), $panel->getRegistrationRouteAction())
                                     ->name('register');
                             }
                         });
@@ -82,7 +78,7 @@ Route::name('filament.')
                                     Route::name('auth.email-verification.')
                                         ->prefix($panel->getEmailVerificationRoutePrefix())
                                         ->group(function () use ($panel): void {
-                                            Route::get($panel->getEmailVerificationPromptRouteSlug(), $panel->getEmailVerificationPromptRouteAction())
+                                            Panel::registerAuthRoute($panel, $panel->getEmailVerificationPromptRouteSlug(), $panel->getEmailVerificationPromptRouteAction())
                                                 ->name('prompt');
                                             Route::get($panel->getEmailVerificationRouteSlug('/{id}/{hash}'), EmailVerificationController::class)
                                                 ->middleware(['signed', 'throttle:filament:auth'])
@@ -109,7 +105,7 @@ Route::name('filament.')
                                         ->prefix($panel->getMultiFactorAuthenticationRoutePrefix())
                                         ->group(function () use ($panel): void {
                                             if ($panel->isMultiFactorAuthenticationRequired()) {
-                                                Route::get($panel->getSetUpRequiredMultiFactorAuthenticationRouteSlug(), $panel->getSetUpRequiredMultiFactorAuthenticationRouteAction())
+                                                Panel::registerAuthRoute($panel, $panel->getSetUpRequiredMultiFactorAuthenticationRouteSlug(), $panel->getSetUpRequiredMultiFactorAuthenticationRouteAction())
                                                     ->middleware($panel->isEmailVerificationRequired() ? [$panel->getEmailVerifiedMiddleware()] : [])
                                                     ->name('set-up-required');
                                             }

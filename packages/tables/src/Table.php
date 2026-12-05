@@ -7,7 +7,7 @@ use Filament\Support\Components\ViewComponent;
 use Filament\Support\Concerns\HasDefaultDataFormattingSettings;
 use Filament\Support\Concerns\HasExtraAttributes;
 use Filament\Support\Concerns\HasLoadingPlaceholder;
-use Filament\Support\Hosts\HostResolver;
+use Filament\Support\Hosts\HostClosureDependency;
 use Filament\Tables\Contracts\HasTable;
 
 class Table extends ViewComponent implements HasEmbeddedView
@@ -117,8 +117,9 @@ class Table extends ViewComponent implements HasEmbeddedView
     protected function resolveDefaultClosureDependencyForEvaluationByName(string $parameterName): array
     {
         return match ($parameterName) {
-            'livewire' => [$this->getLivewire()],
-            'inertia' => HostResolver::resolveInertiaClosureDependency($this->getLivewire()),
+            'host' => HostClosureDependency::host($this->getLivewire()),
+            'livewire' => HostClosureDependency::livewire($this->getLivewire()),
+            'inertia' => HostClosureDependency::inertia($this->getLivewire()),
             default => parent::resolveDefaultClosureDependencyForEvaluationByName($parameterName),
         };
     }

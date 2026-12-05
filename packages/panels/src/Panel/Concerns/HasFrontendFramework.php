@@ -2,9 +2,15 @@
 
 namespace Filament\Panel\Concerns;
 
+use Closure;
 use Filament\Drivers\Contracts\PanelDriver;
 use Filament\Enums\FrontendFramework;
 use Filament\Facades\Filament;
+use Filament\Pages\BasePage;
+use Filament\Panel;
+use Filament\Support\Drivers\DriverClasses;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use LogicException;
 
 trait HasFrontendFramework
@@ -68,6 +74,46 @@ trait HasFrontendFramework
     public function usesInertia(): bool
     {
         return $this->getFrontendFramework()->usesInertia();
+    }
+
+    /**
+     * Filament's built-in pages are given to panels by their older names (`Login::class`, `Dashboard::class`),
+     * which are the Livewire driver's classes. A `->react()` panel uses their Inertia classes instead
+     * (`Filament\\Inertia\\Auth\\Pages\\Login`). The older name is never loaded here, so this works without
+     * `filament/livewire`.
+     */
+    public function resolveDriverPage(mixed $page): mixed
+    {
+        // A Livewire panel keeps the older names, which are aliases of the Livewire classes, so Livewire names the
+        // components as before.
+        if (
+            (! $this->usesInertia()) ||
+            (! is_string($page)) ||
+            (! str_starts_with($page, 'Filament\\')) ||
+            str_starts_with($page, 'Filament\\Livewire\\') ||
+            str_starts_with($page, 'Filament\\Inertia\\')
+        ) {
+            return $page;
+        }
+
+        $driverPage = 'Filament\\Inertia\\' . substr($page, strlen('Filament\\'));
+
+        return class_exists($driverPage) ? $driverPage : $page;
+    }
+
+    /**
+     * Registers the route of an authentication page (login, registration, password reset…): a page class is
+     * served by the panel's front-end driver, as every other page is; any other action is a plain route.
+     *
+     * @param  string | Closure | array<mixed> | null  $action
+     */
+    public static function registerAuthRoute(Panel $panel, string $slug, string | Closure | array | null $action): Route
+    {
+        if (is_string($action) && DriverClasses::isSubclassOf($action, BasePage::class)) {
+            return $panel->getFrontendDriver()->registerPageRoute($panel, $slug, $action);
+        }
+
+        return RouteFacade::get($slug, $action);
     }
 
     public function getFrontendDriver(): PanelDriver

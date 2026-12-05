@@ -1,10 +1,9 @@
 <?php
 
 use Filament\Enums\FrontendFramework;
-use Filament\Inertia\Hosts\PlainHost;
+use Filament\Inertia\Component;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Panel;
-use Filament\Support\Hosts\Host;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingIconColumn;
@@ -27,8 +26,13 @@ beforeEach(function (): void {
 
 it('runs without Livewire', function (): void {
     expect(class_exists('Livewire\\Component'))->toBeFalse()
-        ->and(get_parent_class(Host::class))->toBeFalse()
-        ->and(is_subclass_of(SpikePage::class, PlainHost::class))->toBeTrue();
+        ->and(get_parent_class(Component::class))->toBeFalse()
+        ->and(is_subclass_of(SpikePage::class, Component::class))->toBeTrue();
+});
+
+it('names `filament/livewire` when a Livewire page is used by its older name without Livewire', function (): void {
+    expect(fn () => class_exists('Filament\\Pages\\Dashboard'))
+        ->toThrow(LogicException::class, '[Filament\\Pages\\Dashboard] is a Livewire component, provided by `filament/livewire`, which is not installed. Run `composer require filament/livewire`, or extend [Filament\\Inertia\\Pages\\Dashboard] to serve the page with the Inertia driver.');
 });
 
 it('serves a panel without a framework call with React, and names the package a Livewire panel needs', function (): void {

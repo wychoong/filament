@@ -3,7 +3,7 @@
 namespace Filament\Tests\Fixtures\Inertia\Pages;
 
 use Filament\Actions\Action;
-use Filament\Pages\Page;
+use Filament\Inertia\Pages\Page;
 use Filament\Schemas\Components\EmbeddedTable;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;

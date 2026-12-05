@@ -338,7 +338,7 @@ trait HasAuth
 
     public function getProfilePage(): ?string
     {
-        return $this->profilePage;
+        return $this->resolveDriverPage($this->profilePage);
     }
 
     public function isProfilePageSimple(): bool
@@ -525,7 +525,7 @@ trait HasAuth
      */
     public function getEmailVerificationPromptRouteAction(): string | Closure | array | null
     {
-        return $this->emailVerificationPromptRouteAction;
+        return $this->resolveDriverPage($this->emailVerificationPromptRouteAction);
     }
 
     /**
@@ -533,7 +533,7 @@ trait HasAuth
      */
     public function getSetUpRequiredMultiFactorAuthenticationRouteAction(): string | Closure | array | null
     {
-        return $this->setUpRequiredMultiFactorAuthenticationRouteAction;
+        return $this->resolveDriverPage($this->setUpRequiredMultiFactorAuthenticationRouteAction);
     }
 
     public function getEmailVerificationPromptRouteSlug(): string
@@ -576,7 +576,7 @@ trait HasAuth
      */
     public function getLoginRouteAction(): string | Closure | array | null
     {
-        return $this->loginRouteAction;
+        return $this->resolveDriverPage($this->loginRouteAction);
     }
 
     public function getLoginRouteSlug(): string
@@ -589,7 +589,7 @@ trait HasAuth
      */
     public function getRegistrationRouteAction(): string | Closure | array | null
     {
-        return $this->registrationRouteAction;
+        return $this->resolveDriverPage($this->registrationRouteAction);
     }
 
     public function getRegistrationRouteSlug(): string
@@ -602,7 +602,7 @@ trait HasAuth
      */
     public function getRequestPasswordResetRouteAction(): string | Closure | array | null
     {
-        return $this->requestPasswordResetRouteAction;
+        return $this->resolveDriverPage($this->requestPasswordResetRouteAction);
     }
 
     public function getRequestPasswordResetRouteSlug(): string
@@ -615,7 +615,7 @@ trait HasAuth
      */
     public function getResetPasswordRouteAction(): string | Closure | array | null
     {
-        return $this->resetPasswordRouteAction;
+        return $this->resolveDriverPage($this->resetPasswordRouteAction);
     }
 
     public function getResetPasswordRouteSlug(): string

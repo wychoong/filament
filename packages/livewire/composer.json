@@ -13,6 +13,11 @@
         "filament/filament": "self.version",
         "livewire/livewire": "^4.4.9"
     },
+    "autoload": {
+        "psr-4": {
+            "Filament\\Livewire\\": "src"
+        }
+    },
     "config": {
         "sort-packages": true
     },

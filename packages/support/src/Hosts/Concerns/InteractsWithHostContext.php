@@ -5,7 +5,6 @@ namespace Filament\Support\Hosts\Concerns;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Hosts\Exceptions\HostPropertyNotFoundException;
 use Filament\Support\Hosts\Exceptions\LivewireOnlyMethodException;
-use Filament\Support\Hosts\Host;
 use Filament\Support\Hosts\HostContext;
 use Filament\Support\Hosts\HostDispatchedEvent;
 use Illuminate\Contracts\Support\Arrayable;
@@ -18,8 +17,8 @@ use ReflectionProperty;
 /**
  * The driver-neutral host contract: what a front-end driver other than Livewire relies on.
  *
- * Both host bases use this trait. `PlainHost` maps Livewire's method names straight to it. `LivewireHost`
- * maps them to it only while a `HostContext` is set (an Inertia request), and to Livewire otherwise.
+ * `Filament\Inertia\Component`, the base of the Inertia driver's pages, uses this trait and maps the method
+ * names Filament's shared traits call (Livewire's names, such as `redirect()` and `dispatch()`) to it.
  */
 trait InteractsWithHostContext
 {
@@ -214,7 +213,7 @@ trait InteractsWithHostContext
                 continue;
             }
 
-            if (is_a(Host::class, $property->getDeclaringClass()->getName(), allow_string: true)) {
+            if (is_a('Filament\\Inertia\\Component', $property->getDeclaringClass()->getName(), allow_string: true)) {
                 continue;
             }
 

@@ -399,7 +399,7 @@ namespace App\Filament\Resources\Tasks\Pages;
 
 use App\Filament\Resources\Tasks\TaskResource;
 use Filament\Actions\CreateAction;
-use Filament\Resources\Pages\ListRecords;
+use __PAGES__\ListRecords;
 
 class ListTasks extends ListRecords
 {
@@ -420,7 +420,7 @@ cat > app/Filament/Resources/Tasks/Pages/CreateTask.php <<'PHP'
 namespace App\Filament\Resources\Tasks\Pages;
 
 use App\Filament\Resources\Tasks\TaskResource;
-use Filament\Resources\Pages\CreateRecord;
+use __PAGES__\CreateRecord;
 
 class CreateTask extends CreateRecord
 {
@@ -435,7 +435,7 @@ namespace App\Filament\Resources\Tasks\Pages;
 
 use App\Filament\Resources\Tasks\TaskResource;
 use Filament\Actions\DeleteAction;
-use Filament\Resources\Pages\EditRecord;
+use __PAGES__\EditRecord;
 
 class EditTask extends EditRecord
 {
@@ -493,6 +493,11 @@ PHP
 # Livewire-only installs serve the panel with Livewire; the others with React.
 if [ "$DRIVERS" = livewire ]; then FRONTEND=livewire; else FRONTEND=react; fi
 sed -i.bak "s/->__FRONTEND__()/->${FRONTEND}()/" app/Providers/Filament/DemoPanelProvider.php && rm -f app/Providers/Filament/DemoPanelProvider.php.bak
+
+# A page class belongs to one driver: a `->react()` panel's pages extend the `Filament\Inertia\…` classes, a Livewire
+# panel's the `Filament\…` ones (the Livewire driver's classes, under the names applications already use).
+if [ "$FRONTEND" = react ]; then PAGES='Filament\\Inertia\\Resources\\Pages'; else PAGES='Filament\\Resources\\Pages'; fi
+sed -i.bak "s/^use __PAGES__\\\\/use ${PAGES}\\\\/" app/Filament/Resources/Tasks/Pages/*.php && rm -f app/Filament/Resources/Tasks/Pages/*.bak
 
 if ! grep -q 'DemoPanelProvider' bootstrap/providers.php; then
     sed -i.bak 's|^];|    App\\Providers\\Filament\\DemoPanelProvider::class,\n];|' bootstrap/providers.php && rm -f bootstrap/providers.php.bak

@@ -20,12 +20,12 @@ use Filament\Support\Commands\UpgradeCommand;
 use Filament\Support\Components\ComponentManager;
 use Filament\Support\Components\Contracts\ScopedComponentManager;
 use Filament\Support\Contracts\LoadingIndicator;
+use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Enums\GridDirection;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentColor;
 use Filament\Support\Frontend\IconRegistry;
 use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
-use Filament\Support\Hosts\HostResolver;
 use Filament\Support\Icons\IconManager;
 use Filament\Support\Livewire\MethodAccess;
 use Filament\Support\Livewire\Partials\DataStoreOverride;
@@ -149,7 +149,7 @@ class SupportServiceProvider extends PackageServiceProvider
             function () {
                 // Use the matched route, not the `X-Livewire` header, so update requests always restore the page's route parameters from the snapshot.
                 // Without the Livewire host base (an Inertia-only application), no request is a Livewire request.
-                if ((! HostResolver::usesLivewireBase()) || (! app(HandleRequests::class)->isLivewireRoute())) {
+                if ((! InstalledDrivers::hasLivewire()) || (! app(HandleRequests::class)->isLivewireRoute())) {
                     return request();
                 }
 
@@ -165,7 +165,7 @@ class SupportServiceProvider extends PackageServiceProvider
             },
         );
 
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             $this->app->singleton(DataStore::class, DataStoreOverride::class);
         }
         $this->app->bind(LoadingIndicator::class, DefaultLoadingIndicator::class);
@@ -180,7 +180,7 @@ class SupportServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        if (HostResolver::usesLivewireBase()) {
+        if (InstalledDrivers::hasLivewire()) {
             app('livewire')->componentHook(new PartialsComponentHook);
 
             before('call', app(MethodAccess::class));

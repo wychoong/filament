@@ -5,8 +5,8 @@ namespace Filament\Tests\Fixtures\Inertia\Pages;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Inertia\Pages\Page;
 use Filament\Notifications\Notification;
-use Filament\Pages\Page;
 use Filament\Schemas\Components\Actions;
 use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
@@ -60,7 +60,7 @@ class ReactivityPage extends Page
                         $set('previous_title', $old);
                     }),
                 TextInput::make('slug')
-                    ->helperText(fn (?object $inertia, ?object $livewire): string => (($inertia === $this) ? 'inertia' : 'no inertia') . ' / ' . (($livewire === $this) ? 'livewire' : 'no livewire')),
+                    ->helperText(fn (object $host, ?object $inertia, ?object $livewire): string => (($host === $this) ? 'host' : 'no host') . ' / ' . (($inertia === $this) ? 'inertia' : 'no inertia') . ' / ' . (($livewire === $this) ? 'livewire' : 'no livewire')),
                 TextInput::make('previous_title'),
                 Select::make('country')
                     ->options([
