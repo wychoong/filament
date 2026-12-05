@@ -17,10 +17,12 @@ use Filament\Schemas\StatePathSegment;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasReorderAnimationDuration;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\GridDirection;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\VerticalAlignment;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
@@ -2408,5 +2410,157 @@ class Repeater extends Field implements HasEmbeddedView, HasExtraItemActions
         }
 
         return $html;
+    }
+
+    /**
+     * Items and their actions, as the Blade loop builds them. Adding, deleting, cloning and moving items are the
+     * repeater's own actions, run through the page's action endpoint (so new items get their default state and keys
+     * on the server); dragging runs the `reorder` action with the new order. Collapsing is done in the browser.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $items = $this->getItems();
+        $isTable = $this->isTable();
+        $isSimple = $this->isSimple();
+
+        $cloneAction = $this->getAction($this->getCloneActionName());
+        $deleteAction = $this->getAction($this->getDeleteActionName());
+        $moveDownAction = $this->getAction($this->getMoveDownActionName());
+        $moveUpAction = $this->getAction($this->getMoveUpActionName());
+        $reorderAction = $this->getAction($this->getReorderActionName());
+        $addAction = $this->getAction($this->getAddActionName());
+        $addBetweenAction = $this->getAction($this->getAddBetweenActionName());
+        $extraItemActions = $this->getExtraItemActions();
+
+        $isAddable = $this->isAddable();
+        $isCloneable = $this->isCloneable();
+        $isDeletable = $this->isDeletable();
+        $isCollapsible = (! $isTable) && (! $isSimple) && $this->isCollapsible();
+        $isReorderableWithButtons = $this->isReorderableWithButtons();
+        $isReorderableWithDragAndDrop = $this->isReorderableWithDragAndDrop();
+        $reorderActionIsVisible = $isReorderableWithDragAndDrop && $reorderAction->isVisible();
+        $hasItemNumbers = $this->hasItemNumbers();
+        $hasItemHeaders = $this->hasItemHeaders();
+        $persistCollapsed = $this->shouldPersistCollapsed();
+        $key = $this->getKey();
+
+        $itemCount = count($items);
+        $frontendItems = [];
+        $index = 0;
+
+        foreach ($items as $itemKey => $item) {
+            $index++;
+            $itemKey = (string) $itemKey;
+            $itemMoveDownAction = $moveDownAction(['item' => $itemKey]);
+            $itemMoveDownAction->disabled(($index === $itemCount) || $itemMoveDownAction->isDisabled());
+            $itemMoveUpAction = $moveUpAction(['item' => $itemKey]);
+            $itemMoveUpAction->disabled(($index === 1) || $itemMoveUpAction->isDisabled());
+            $itemCloneAction = $cloneAction(['item' => $itemKey]);
+            $itemDeleteAction = $deleteAction(['item' => $itemKey]);
+            $itemAddBetweenAction = $addBetweenAction(['afterItem' => $itemKey]);
+            $label = ($isTable || $isSimple) ? null : $this->getItemLabel($itemKey, $index - 1);
+
+            $frontendItems[] = [
+                'key' => $itemKey,
+                'label' => Frontend::text($label),
+                'number' => $hasItemNumbers ? $index : null,
+                'isCollapsed' => $isCollapsible && $this->isCollapsed($item),
+                'collapseKey' => ($isCollapsible && $persistCollapsed) ? "filament:repeater:collapsed:{$key}-{$itemKey}" : null,
+                'moveUpAction' => (($isReorderableWithButtons || $reorderActionIsVisible) && $itemMoveUpAction->isVisible()) ? $itemMoveUpAction->toFrontendArray() : null,
+                'moveDownAction' => (($isReorderableWithButtons || $reorderActionIsVisible) && $itemMoveDownAction->isVisible()) ? $itemMoveDownAction->toFrontendArray() : null,
+                'cloneAction' => ($isCloneable && $itemCloneAction->isVisible()) ? $itemCloneAction->toFrontendArray() : null,
+                'deleteAction' => ($isDeletable && $itemDeleteAction->isVisible()) ? $itemDeleteAction->toFrontendArray() : null,
+                'extraActions' => collect($extraItemActions)
+                    ->map(fn (Action $action): Action => $action(['item' => $itemKey]))
+                    ->filter(fn (Action $action): bool => $action->isVisible())
+                    ->map(fn (Action $action): array => $action->toFrontendArray())
+                    ->values()
+                    ->all(),
+                'addBetweenAction' => ($isAddable && ($index < $itemCount) && $itemAddBetweenAction->isVisible()) ? $itemAddBetweenAction->toFrontendArray() : null,
+                'cells' => $isTable ? $this->getFrontendTableCells($item) : null,
+            ];
+        }
+
+        $addActionAlignment = $this->getAddActionAlignment();
+
+        return [
+            ...parent::getFrontendProps(),
+            'layout' => $isTable ? 'table' : ($isSimple ? 'simple' : 'index'),
+            'items' => $frontendItems,
+            'addAction' => ($isAddable && $addAction->isVisible()) ? $addAction->toFrontendArray() : null,
+            'addActionAlignment' => ($addActionAlignment instanceof Alignment) ? $addActionAlignment->value : $addActionAlignment,
+            'reorderAction' => $reorderActionIsVisible ? [
+                ...$reorderAction->toFrontendArray(),
+                'mount' => ['name' => $reorderAction->getName(), 'arguments' => [], 'context' => ['schemaComponent' => $key]],
+            ] : null,
+            'isReorderableWithButtons' => $isReorderableWithButtons,
+            'isCollapsible' => $isCollapsible,
+            'collapseAction' => $isCollapsible ? $this->getAction('collapse')?->toFrontendArray() : null,
+            'expandAction' => $isCollapsible ? $this->getAction('expand')?->toFrontendArray() : null,
+            'collapseAllAction' => ($isCollapsible && ($action = $this->getAction($this->getCollapseAllActionName()))?->isVisible()) ? $action->toFrontendArray() : null,
+            'expandAllAction' => ($isCollapsible && ($action = $this->getAction($this->getExpandAllActionName()))?->isVisible()) ? $action->toFrontendArray() : null,
+            'hasItemHeaders' => $hasItemHeaders,
+            'headingTag' => $this->getHeadingTag(),
+            'isItemLabelTruncated' => $this->isItemLabelTruncated(),
+            'labelBetweenItems' => $this->getLabelBetweenItems(),
+            'isCompact' => $this->isCompact(),
+            'gridAttributes' => $isTable ? null : $this->getFrontendOptionsGridAttributes($this->getGridColumns(), GridDirection::Row),
+            'tableColumns' => $isTable ? collect($this->getTableColumns())->map(function (TableColumn $column): array {
+                $alignment = $column->getAlignment();
+
+                return [
+                    'label' => Frontend::text($column->getLabel()),
+                    'isHeaderLabelHidden' => $column->isHeaderLabelHidden(),
+                    'isMarkedAsRequired' => $column->isMarkedAsRequired(),
+                    'canHeaderWrap' => $column->canHeaderWrap(),
+                    'alignment' => ($alignment instanceof Alignment) ? $alignment->value : $alignment,
+                    'width' => $column->getWidth(),
+                ];
+            })->values()->all() : null,
+            'labels' => [
+                'reorderColumn' => __('filament-forms::components.repeater.columns.reorder.label'),
+                'actionsColumn' => __('filament-forms::components.repeater.columns.actions.label'),
+                'requiredMark' => __('filament::components/required-mark.label'),
+            ],
+        ];
+    }
+
+    /**
+     * For a table repeater, which of the item's components fill the columns, as the Blade loop decides: hidden fields
+     * are rendered without a cell, and components past the last column are left out. Each entry names the component
+     * by its key; a component hidden on the server is not in the item's schema, and gets an empty, hidden cell.
+     *
+     * @return array<array{key: ?string, isHidden: bool, verticalAlignment: ?string}>
+     */
+    protected function getFrontendTableCells(Schema $item): array
+    {
+        $tableColumns = $this->getTableColumns() ?? [];
+        $cells = [];
+        $counter = 0;
+
+        foreach ($item->getComponents(withHidden: true) as $component) {
+            if (count($tableColumns) <= $counter) {
+                break;
+            }
+
+            if ($component instanceof Hidden) {
+                $cells[] = ['key' => $component->getKey(), 'isHidden' => true, 'verticalAlignment' => null];
+
+                continue;
+            }
+
+            $verticalAlignment = $tableColumns[$counter]?->getVerticalAlignment();
+            $counter++;
+
+            $cells[] = [
+                'key' => $component->getKey(),
+                'isHidden' => false,
+                'verticalAlignment' => ($verticalAlignment instanceof VerticalAlignment) ? $verticalAlignment->value : $verticalAlignment,
+            ];
+        }
+
+        return $cells;
     }
 }

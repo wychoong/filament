@@ -16,6 +16,7 @@ use Filament\Tests\Fixtures\Inertia\Pages\ActionsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ColumnsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\CustomViewsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\FieldsPage;
+use Filament\Tests\Fixtures\Inertia\Pages\ItemsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\JsRendererPage;
 use Filament\Tests\Fixtures\Inertia\Pages\LayoutPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
@@ -71,6 +72,7 @@ class ReactPanelProvider extends PanelProvider
                 ColumnsPage::class,
                 CustomViewsPage::class,
                 FieldsPage::class,
+                ItemsPage::class,
                 JsRendererPage::class,
                 LayoutPage::class,
                 ReactivityPage::class,

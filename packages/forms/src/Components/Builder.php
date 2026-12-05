@@ -19,6 +19,7 @@ use Filament\Support\Enums\Size;
 use Filament\Support\Enums\Width;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\DropdownComponent\ItemComponent;
@@ -2051,5 +2052,139 @@ class Builder extends Field implements HasEmbeddedView, HasExtraItemActions
         }
 
         return $html;
+    }
+
+    /**
+     * Items, their blocks and actions, and the block picker, as the Blade loop builds them. Adding a block runs the
+     * `add` (or `addBetween`) action with the block's name, editing a previewed block opens the `edit` action's modal,
+     * and deleting, cloning and moving run the builder's own actions, all through the page's action endpoint;
+     * dragging runs the `reorder` action. A block preview is the application's Blade view, sent as HTML.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $items = array_filter(
+            $this->getItems(),
+            static fn ($item): bool => $item->getParentComponent() instanceof Block,
+        );
+
+        $cloneAction = $this->getAction($this->getCloneActionName());
+        $deleteAction = $this->getAction($this->getDeleteActionName());
+        $editAction = $this->getAction($this->getEditActionName());
+        $moveDownAction = $this->getAction($this->getMoveDownActionName());
+        $moveUpAction = $this->getAction($this->getMoveUpActionName());
+        $reorderAction = $this->getAction($this->getReorderActionName());
+        $addAction = $this->getAction($this->getAddActionName());
+        $addBetweenAction = $this->getAction($this->getAddBetweenActionName());
+        $extraItemActions = $this->getExtraItemActions();
+
+        $isAddable = $this->isAddable();
+        $isCloneable = $this->isCloneable();
+        $isDeletable = $this->isDeletable();
+        $isCollapsible = $this->isCollapsible();
+        $isReorderableWithButtons = $this->isReorderableWithButtons();
+        $reorderActionIsVisible = $this->isReorderableWithDragAndDrop() && $reorderAction->isVisible();
+        $hasBlockPreviews = $this->hasBlockPreviews();
+        $hasBlockNumbers = $this->hasBlockNumbers();
+        $hasBlockLabels = $this->hasBlockLabels();
+        $hasBlockIcons = $this->hasBlockIcons();
+        $persistCollapsed = $this->shouldPersistCollapsed();
+        $key = $this->getKey();
+
+        $itemCount = count($items);
+        $frontendItems = [];
+        $index = 0;
+
+        foreach ($items as $itemKey => $item) {
+            /** @var Block $block */
+            $block = $item->getParentComponent();
+            $index++;
+            $itemKey = (string) $itemKey;
+            $itemMoveDownAction = $moveDownAction(['item' => $itemKey]);
+            $itemMoveDownAction->disabled(($index === $itemCount) || $itemMoveDownAction->isDisabled());
+            $itemMoveUpAction = $moveUpAction(['item' => $itemKey]);
+            $itemMoveUpAction->disabled(($index === 1) || $itemMoveUpAction->isDisabled());
+            $itemCloneAction = $cloneAction(['item' => $itemKey]);
+            $itemDeleteAction = $deleteAction(['item' => $itemKey]);
+            $itemEditAction = $editAction(['item' => $itemKey]);
+            $itemAddBetweenAction = $addBetweenAction(['afterItem' => $itemKey]);
+            $hasPreview = $hasBlockPreviews && $block->hasPreview();
+
+            $frontendItems[] = [
+                'key' => $itemKey,
+                'block' => $block->getName(),
+                'label' => $hasBlockLabels ? Frontend::text($block->getLabel($item->getRawState(), $itemKey, $index - 1)) : null,
+                'icon' => $hasBlockIcons ? Frontend::icon($block->getIcon()) : null,
+                'number' => $hasBlockNumbers ? $index : null,
+                'isCollapsed' => $isCollapsible && $this->isCollapsed($item),
+                'collapseKey' => ($isCollapsible && $persistCollapsed) ? "filament:builder:collapsed:{$key}-{$itemKey}" : null,
+                'preview' => $hasPreview ? ['html' => $block->renderPreview($item->getRawState())->render()] : null,
+                'moveUpAction' => (($isReorderableWithButtons || $reorderActionIsVisible) && $itemMoveUpAction->isVisible()) ? $itemMoveUpAction->toFrontendArray() : null,
+                'moveDownAction' => (($isReorderableWithButtons || $reorderActionIsVisible) && $itemMoveDownAction->isVisible()) ? $itemMoveDownAction->toFrontendArray() : null,
+                'editAction' => ($hasBlockPreviews && $itemEditAction->isVisible()) ? $itemEditAction->toFrontendArray() : null,
+                'cloneAction' => ($isCloneable && $itemCloneAction->isVisible()) ? $itemCloneAction->toFrontendArray() : null,
+                'deleteAction' => ($isDeletable && $itemDeleteAction->isVisible()) ? $itemDeleteAction->toFrontendArray() : null,
+                'extraActions' => collect($extraItemActions)
+                    ->map(fn (Action $action): Action => $action(['item' => $itemKey]))
+                    ->filter(fn (Action $action): bool => $action->isVisible())
+                    ->map(fn (Action $action): array => $action->toFrontendArray())
+                    ->values()
+                    ->all(),
+                'addBetweenAction' => ($isAddable && ($index < $itemCount) && $itemAddBetweenAction->isVisible()) ? [
+                    ...$itemAddBetweenAction->toFrontendArray(),
+                    'mount' => ['name' => $addBetweenAction->getName(), 'arguments' => ['afterItem' => $itemKey], 'context' => ['schemaComponent' => $key]],
+                ] : null,
+            ];
+        }
+
+        $addActionAlignment = $this->getAddActionAlignment();
+        $width = $this->getBlockPickerWidth();
+
+        if (is_string($width)) {
+            $width = Width::tryFrom($width) ?? $width;
+        }
+
+        $searchPrompt = $this->isSearchable() ? $this->getSearchPrompt() : null;
+
+        return [
+            ...parent::getFrontendProps(),
+            'layout' => 'builder',
+            'items' => $frontendItems,
+            // The add actions are run by the block picker with the chosen block (Blade's `wire:click` on each block).
+            'addAction' => ($isAddable && $addAction->isVisible()) ? [
+                ...$addAction->toFrontendArray(),
+                'mount' => ['name' => $addAction->getName(), 'arguments' => [], 'context' => ['schemaComponent' => $key]],
+            ] : null,
+            'addActionAlignment' => ($addActionAlignment instanceof Alignment) ? $addActionAlignment->value : $addActionAlignment,
+            'reorderAction' => $reorderActionIsVisible ? [
+                ...$reorderAction->toFrontendArray(),
+                'mount' => ['name' => $reorderAction->getName(), 'arguments' => [], 'context' => ['schemaComponent' => $key]],
+            ] : null,
+            'isReorderableWithButtons' => $isReorderableWithButtons,
+            'isCollapsible' => $isCollapsible,
+            'collapseAction' => $isCollapsible ? $this->getAction('collapse')?->toFrontendArray() : null,
+            'expandAction' => $isCollapsible ? $this->getAction('expand')?->toFrontendArray() : null,
+            'collapseAllAction' => ($isCollapsible && ($action = $this->getAction($this->getCollapseAllActionName()))?->isVisible()) ? $action->toFrontendArray() : null,
+            'expandAllAction' => ($isCollapsible && ($action = $this->getAction($this->getExpandAllActionName()))?->isVisible()) ? $action->toFrontendArray() : null,
+            'hasItemHeaders' => $this->hasBlockHeaders(),
+            'hasInteractiveBlockPreviews' => $this->hasInteractiveBlockPreviews(),
+            'headingTag' => $this->getHeadingTag(),
+            'isItemLabelTruncated' => $this->isBlockLabelTruncated(),
+            'labelBetweenItems' => $this->getLabelBetweenItems(),
+            'blockPicker' => [
+                'blocks' => collect($this->getBlockPickerBlocks())->map(fn (Block $block): array => [
+                    'name' => $block->getName(),
+                    'label' => Frontend::text($block->getLabel()),
+                    'icon' => Frontend::icon($block->getIcon()),
+                    'group' => $this->getBlockGroup($block),
+                ])->values()->all(),
+                'gridAttributes' => $this->getFrontendOptionsGridAttributes($this->getBlockPickerColumns(), GridDirection::Column),
+                'widthClass' => ($width instanceof Width) ? "fi-width-{$width->value}" : $width,
+                'isSearchable' => $this->isSearchable(),
+                'searchPrompt' => ($searchPrompt instanceof Htmlable) ? html_entity_decode(strip_tags($searchPrompt->toHtml()), ENT_QUOTES | ENT_HTML5, 'UTF-8') : $searchPrompt,
+                'noSearchResultsMessage' => $this->isSearchable() ? Frontend::text($this->getNoSearchResultsMessage()) : null,
+            ],
+        ];
     }
 }
