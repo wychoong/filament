@@ -75,12 +75,6 @@ trait RendersWidget
         return static::$isDiscovered;
     }
 
-    #[Unexposed]
-    public function render(): View
-    {
-        return view($this->view, $this->getViewData());
-    }
-
     /**
      * @param  array<string, mixed>  $properties
      */

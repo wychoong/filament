@@ -147,12 +147,6 @@ trait RendersRelationManager
         ];
     }
 
-    #[Unexposed]
-    public function render(): View
-    {
-        return view($this->view, $this->getViewData());
-    }
-
     /**
      * @return array<string, mixed>
      */

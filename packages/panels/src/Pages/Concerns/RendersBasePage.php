@@ -5,7 +5,6 @@ namespace Filament\Pages\Concerns;
 use Closure;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
-use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Concerns\CanCallHooks;
 use Filament\Support\Enums\Alignment;
@@ -13,9 +12,7 @@ use Filament\Support\Enums\Width;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Frontend\Frontend;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Contracts\View\View;
 use Illuminate\Validation\ValidationException;
-use Livewire\Attributes\On;
 
 trait RendersBasePage
 {
@@ -48,10 +45,6 @@ trait RendersBasePage
 
     public static bool $hasInlineLabels = false;
 
-    #[Exposed]
-    #[On('refresh-page')]
-    public function refresh(): void {}
-
     #[Unexposed]
     public function getDefaultActionUrlIdentifier(): ?string
     {
@@ -61,17 +54,6 @@ trait RendersBasePage
     protected function getDefaultActionUrlTarget(): mixed
     {
         return $this->defaultActionComponent ?? 'page';
-    }
-
-    #[Unexposed]
-    public function render(): View
-    {
-        return view($this->getView(), $this->getViewData())
-            ->layout($this->getLayout(), [
-                'livewire' => $this,
-                'maxContentWidth' => $this->getMaxContentWidth(),
-                ...$this->getLayoutData(),
-            ]);
     }
 
     #[Unexposed]
