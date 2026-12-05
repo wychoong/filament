@@ -2551,7 +2551,7 @@ class Repeater extends Field implements HasEmbeddedView, HasExtraItemActions
                 continue;
             }
 
-            $verticalAlignment = $tableColumns[$counter]?->getVerticalAlignment();
+            $verticalAlignment = ($tableColumns[$counter] ?? null)?->getVerticalAlignment();
             $counter++;
 
             $cells[] = [

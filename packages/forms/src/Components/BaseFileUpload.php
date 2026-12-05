@@ -221,7 +221,11 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
     public function saveUploadedFile(UploadedFile $file): ?string
     {
         try {
-            if (! $file->exists()) {
+            $exists = (($file instanceof TemporaryUploadedFileContract) || ($file instanceof TemporaryUploadedFile))
+                ? $file->exists()
+                : is_file($file->getPathname());
+
+            if (! $exists) {
                 return null;
             }
         } catch (UnableToCheckFileExistence $exception) {
@@ -233,19 +237,22 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
             $this->getUploadedFileNameForStorage($file),
         );
 
-        [$temporaryDiskName, $temporaryPath] = ($file instanceof TemporaryUploadedFileContract)
-            ? [$file->getTemporaryDiskName(), $file->getTemporaryPath()]
-            : [
+        [$temporaryDiskName, $temporaryPath] = match (true) {
+            $file instanceof TemporaryUploadedFileContract => [$file->getTemporaryDiskName(), $file->getTemporaryPath()],
+            $file instanceof TemporaryUploadedFile => [
                 (function (): string {
                     return $this->disk;
                 })->call($file),
                 (function (): string {
                     return $this->path;
                 })->call($file),
-            ];
+            ],
+            default => [null, null],
+        };
 
         if (
             $this->shouldMoveFiles() &&
+            filled($temporaryPath) &&
             ($this->getDiskName() === $temporaryDiskName)
         ) {
             $hasMoved = $this->getDisk()->move(

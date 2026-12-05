@@ -57,7 +57,7 @@ class FileUpload extends BaseFileUpload
     {
         $host = $this->getHost();
 
-        if (($host === null) || ($host instanceof InertiaComponent)) {
+        if ($host instanceof InertiaComponent) {
             return;
         }
 
