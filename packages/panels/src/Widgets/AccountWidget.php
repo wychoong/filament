@@ -2,26 +2,15 @@
 
 namespace Filament\Widgets;
 
-use Filament\Facades\Filament;
-use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Drivers\LivewireAliases;
 
-class AccountWidget extends Widget
-{
-    protected static ?int $sort = -3;
+/*
+ * `Filament\Widgets\AccountWidget` is the Livewire driver's `Filament\Livewire\Widgets\AccountWidget`, under the name existing applications
+ * use. Without `filament/livewire` it throws an exception naming the package. A page served by the
+ * Inertia driver extends `Filament\Inertia\Widgets\AccountWidget` instead.
+ */
+LivewireAliases::alias(AccountWidget::class);
 
-    /**
-     * @deprecated Use `$isLazyLoaded` instead.
-     */
-    protected static bool $isLazy = false;
-
-    /**
-     * @var view-string
-     */
-    protected string $view = 'filament-panels::widgets.account-widget';
-
-    #[Unexposed]
-    public static function canView(): bool
-    {
-        return Filament::auth()->check();
-    }
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    class AccountWidget extends \Filament\Livewire\Widgets\AccountWidget {}
 }

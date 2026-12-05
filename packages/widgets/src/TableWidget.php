@@ -2,52 +2,15 @@
 
 namespace Filament\Widgets;
 
-use Filament\Actions\Concerns\InteractsWithActions;
-use Filament\Actions\Contracts\HasActions;
-use Filament\Schemas\Concerns\InteractsWithSchemas;
-use Filament\Schemas\Contracts\HasSchemas;
-use Filament\Tables\Concerns\InteractsWithTable;
-use Filament\Tables\Contracts\HasTable;
-use Filament\Tables\Enums\PaginationMode;
-use Filament\Tables\Table;
-use Illuminate\Contracts\Support\Htmlable;
+use Filament\Support\Drivers\LivewireAliases;
 
-class TableWidget extends Widget implements HasActions, HasSchemas, HasTable
-{
-    use InteractsWithActions;
-    use InteractsWithSchemas;
-    use InteractsWithTable {
-        makeTable as makeBaseTable;
-    }
+/*
+ * `Filament\Widgets\TableWidget` is the Livewire driver's `Filament\Livewire\Widgets\TableWidget`, under the name existing applications
+ * use. Without `filament/livewire` it throws an exception naming the package. A page served by the
+ * Inertia driver extends `Filament\Inertia\Widgets\TableWidget` instead.
+ */
+LivewireAliases::alias(TableWidget::class);
 
-    /**
-     * @var view-string
-     */
-    protected string $view = 'filament-widgets::table-widget';
-
-    /**
-     * @deprecated Override the `table()` method to configure the table.
-     */
-    protected static ?string $heading = null;
-
-    /**
-     * @deprecated Override the `table()` method to configure the table.
-     */
-    protected function getTableHeading(): string | Htmlable | null
-    {
-        return static::$heading;
-    }
-
-    protected function makeTable(): Table
-    {
-        return $this->makeBaseTable()
-            ->heading(
-                $this->getTableHeading() ?? (string) str(class_basename(static::class))
-                    ->beforeLast('Widget')
-                    ->kebab()
-                    ->replace('-', ' ')
-                    ->ucwords(),
-            )
-            ->paginationMode(PaginationMode::Simple);
-    }
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    class TableWidget extends \Filament\Livewire\Widgets\TableWidget {}
 }

@@ -2,13 +2,15 @@
 
 namespace Filament\Widgets;
 
-/**
- * @deprecated Extend `ChartWidget` instead and define the `getType()` method.
+use Filament\Support\Drivers\LivewireAliases;
+
+/*
+ * `Filament\Widgets\RadarChartWidget` is the Livewire driver's `Filament\Livewire\Widgets\RadarChartWidget`, under the name existing applications
+ * use. Without `filament/livewire` it throws an exception naming the package. A page served by the
+ * Inertia driver extends `Filament\Inertia\Widgets\RadarChartWidget` instead.
  */
-class RadarChartWidget extends ChartWidget
-{
-    protected function getType(): string
-    {
-        return 'radar';
-    }
+LivewireAliases::alias(RadarChartWidget::class);
+
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    class RadarChartWidget extends \Filament\Livewire\Widgets\RadarChartWidget {}
 }

@@ -2,13 +2,15 @@
 
 namespace Filament\Widgets;
 
-/**
- * @deprecated Extend `ChartWidget` instead and define the `getType()` method.
+use Filament\Support\Drivers\LivewireAliases;
+
+/*
+ * `Filament\Widgets\BubbleChartWidget` is the Livewire driver's `Filament\Livewire\Widgets\BubbleChartWidget`, under the name existing applications
+ * use. Without `filament/livewire` it throws an exception naming the package. A page served by the
+ * Inertia driver extends `Filament\Inertia\Widgets\BubbleChartWidget` instead.
  */
-class BubbleChartWidget extends ChartWidget
-{
-    protected function getType(): string
-    {
-        return 'bubble';
-    }
+LivewireAliases::alias(BubbleChartWidget::class);
+
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    class BubbleChartWidget extends \Filament\Livewire\Widgets\BubbleChartWidget {}
 }

@@ -2,13 +2,15 @@
 
 namespace Filament\Widgets;
 
-/**
- * @deprecated Extend `ChartWidget` instead and define the `getType()` method.
+use Filament\Support\Drivers\LivewireAliases;
+
+/*
+ * `Filament\Widgets\LineChartWidget` is the Livewire driver's `Filament\Livewire\Widgets\LineChartWidget`, under the name existing applications
+ * use. Without `filament/livewire` it throws an exception naming the package. A page served by the
+ * Inertia driver extends `Filament\Inertia\Widgets\LineChartWidget` instead.
  */
-class LineChartWidget extends ChartWidget
-{
-    protected function getType(): string
-    {
-        return 'line';
-    }
+LivewireAliases::alias(LineChartWidget::class);
+
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    class LineChartWidget extends \Filament\Livewire\Widgets\LineChartWidget {}
 }
