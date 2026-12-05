@@ -1,17 +1,32 @@
+import type { HTMLAttributes, Ref } from 'react'
 import { usePage } from '../context.tsx'
-import { classNames } from '../utilities.tsx'
+import { classNames, parseStyle } from '../utilities.tsx'
 
-export type IconProps = {
+export type IconProps = Omit<
+    HTMLAttributes<HTMLElement>,
+    'className' | 'style'
+> & {
     icon: string | null | undefined
     size?: string | null
     className?: string | null
+    /** A CSS declaration string built on the server, such as the CSS variables of a custom colour. */
+    style?: string | null
+    ref?: Ref<any>
 }
 
 /**
  * Renders an icon resolved on the server (see `Filament\Support\Frontend\IconRegistry`) with the
- * same `fi-icon` and size classes as `generate_icon_html()`.
+ * same `fi-icon` and size classes as `generate_icon_html()`. Other props and the ref are passed to the
+ * icon's element, so it can be a tooltip's trigger.
  */
-export function Icon({ icon, size = 'md', className }: IconProps) {
+export function Icon({
+    icon,
+    size = 'md',
+    className,
+    style,
+    ref,
+    ...elementProps
+}: IconProps) {
     const { icons } = usePage()
 
     if (!icon) {
@@ -24,20 +39,25 @@ export function Icon({ icon, size = 'md', className }: IconProps) {
         return null
     }
 
-    const iconClassName = classNames(
-        'fi-icon',
-        size ? `fi-size-${size}` : null,
-        className,
-    )
+    const sharedProps = {
+        ...elementProps,
+        ref,
+        className: classNames(
+            'fi-icon',
+            size ? `fi-size-${size}` : null,
+            className,
+        ),
+        style: parseStyle(style),
+    }
 
     if (definition.type === 'img') {
-        return <img src={definition.src} alt="" className={iconClassName} />
+        return <img {...sharedProps} src={definition.src} alt="" />
     }
 
     if (definition.type === 'html') {
         return (
             <span
-                className={iconClassName}
+                {...sharedProps}
                 dangerouslySetInnerHTML={{ __html: definition.content }}
             />
         )
@@ -61,7 +81,7 @@ export function Icon({ icon, size = 'md', className }: IconProps) {
                     value,
                 ]),
             )}
-            className={iconClassName}
+            {...(sharedProps as object)}
             dangerouslySetInnerHTML={{ __html: definition.content }}
         />
     )

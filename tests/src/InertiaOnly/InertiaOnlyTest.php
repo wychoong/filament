@@ -3,10 +3,17 @@
 use Filament\Inertia\Hosts\PlainHost;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Support\Hosts\Host;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingIconColumn;
+use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingTextColumn;
+use Filament\Tests\Fixtures\Inertia\Columns\HtmlRenderingRecorder;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\InertiaOnly\InertiaOnlyTestCase;
+use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Support\Facades\View;
 use Inertia\Testing\AssertableInertia;
 
 uses(InertiaOnlyTestCase::class);
@@ -206,6 +213,31 @@ it('lists, searches, filters and deletes records in a table without loading a `L
     $this->assertNotSoftDeleted($kept);
 
     expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});
+
+it('renders the table without a Blade view or column HTML and without loading a `Livewire\` class', function (): void {
+    app()->bind(TextColumn::class, HtmlRecordingTextColumn::class);
+    app()->bind(IconColumn::class, HtmlRecordingIconColumn::class);
+    HtmlRenderingRecorder::flush();
+
+    Post::factory()->count(3)->create(['published_at' => now()]);
+
+    $views = [];
+    View::creator('*', function (ViewContract $view) use (&$views): void {
+        $views[] = $view->name();
+    });
+
+    $this->get('/react/posts?sort=title:asc', ['X-Inertia' => 'true'])
+        ->assertOk()
+        ->assertJsonCount(3, 'props.table.records')
+        ->assertJsonPath('props.table.columns.0.type', TextColumn::class)
+        ->assertJsonPath('props.table.records.0.cells.0.props.layout', 'single');
+
+    expect($views)->toBe([])
+        ->and(HtmlRenderingRecorder::$renderedColumns)->toBe([])
+        ->and(TextColumn::make('title'))->toBeInstanceOf(HtmlRecordingTextColumn::class)
+        ->and($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });
 

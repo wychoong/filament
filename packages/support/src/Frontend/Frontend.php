@@ -6,6 +6,7 @@ use BackedEnum;
 use Filament\Support\Contracts\HasLabel;
 use Filament\Support\Enums\IconSize;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\View\ComponentAttributeBag;
 use JsonSerializable;
 use Stringable;
 use UnitEnum;
@@ -44,6 +45,20 @@ class Frontend
         }
 
         return (string) $value;
+    }
+
+    /**
+     * The `class` and `style` of an attribute bag built with the same helpers as the Blade output, such as
+     * the `fi-*` colour classes and CSS variables of `color()`. Other attributes are not sent.
+     *
+     * @return array{class: ?string, style: ?string}
+     */
+    public static function attributes(ComponentAttributeBag $attributes): array
+    {
+        return [
+            'class' => filled($class = trim((string) $attributes->get('class'))) ? preg_replace('/\s+/', ' ', $class) : null,
+            'style' => filled($style = $attributes->get('style')) ? (string) $style : null,
+        ];
     }
 
     /**

@@ -10,6 +10,7 @@ use Filament\Support\Contracts\HasLabel as LabelInterface;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Tables\View\Components\Columns\IconColumnComponent\IconComponent;
@@ -278,6 +279,92 @@ class IconColumn extends Column implements HasEmbeddedView
     public function isListWithLineBreaks(): bool
     {
         return (bool) $this->evaluate($this->isListWithLineBreaks);
+    }
+
+    /**
+     * The cell as data, built with the same steps and attribute helpers as `toEmbeddedHtml()`, so the React
+     * component renders the same markup.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = $this->getState();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $alignment = $this->getAlignment();
+
+        $attributes = $this->getExtraAttributeBag()
+            ->class([
+                'fi-ta-icon',
+                'fi-inline' => $this->isInline(),
+                ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+            ]);
+
+        if (blank($state)) {
+            return [
+                'isEmpty' => true,
+                'attributes' => Frontend::attributes($attributes),
+                'placeholder' => Frontend::text($this->getPlaceholder()),
+                'emptyTooltip' => Frontend::text($this->getEmptyTooltip()),
+            ];
+        }
+
+        $state = Arr::wrap($state);
+        $relatedRecords = $this->getRelatedRecordsForState($state);
+
+        $attributes = $attributes
+            ->class([
+                'fi-ta-icon-has-line-breaks' => $this->isListWithLineBreaks(),
+                'fi-wrapped' => $this->canWrap(),
+            ]);
+
+        $shouldOpenUrlInNewTab = $this->shouldOpenUrlInNewTab();
+        $items = [];
+
+        foreach ($state as $stateItemIndex => $stateItem) {
+            $relatedRecord = $relatedRecords[$stateItemIndex] ?? null;
+            $icon = $this->getIcon($stateItem, $relatedRecord);
+
+            if (blank($icon)) {
+                continue;
+            }
+
+            $size = $this->getSize($stateItem, $relatedRecord);
+            $tooltip = $this->getTooltip($stateItem, $relatedRecord);
+
+            // The icon is hidden from assistive technology, so a text alternative is rendered alongside it.
+            $textAlternative = match (true) {
+                filled($tooltip) => $tooltip instanceof Htmlable ? $tooltip->toHtml() : $tooltip,
+                $this->isBoolean($stateItem, $relatedRecord) => __('filament-tables::table.columns.icon.boolean.' . ($stateItem ? 'true' : 'false')),
+                $stateItem instanceof LabelInterface => $stateItem->getLabel(),
+                $stateItem instanceof BackedEnum => $stateItem->value,
+                $stateItem instanceof Htmlable => strip_tags($stateItem->toHtml()),
+                is_scalar($stateItem) || $stateItem instanceof Stringable => $stateItem,
+                default => null,
+            };
+
+            $url = $this->getUrl($stateItem, $relatedRecord);
+
+            $items[] = [
+                'icon' => Frontend::icon($icon, size: ($size instanceof IconSize) ? $size : IconSize::Large),
+                'size' => ($size instanceof IconSize) ? $size->value : ($size ?? IconSize::Large->value),
+                'attributes' => Frontend::attributes((new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getColor($stateItem, $relatedRecord))),
+                'tooltip' => Frontend::text($tooltip),
+                'textAlternative' => filled($textAlternative) ? trim(strip_tags((string) $textAlternative)) : null,
+                'url' => $url,
+                'shouldOpenUrlInNewTab' => filled($url) && $shouldOpenUrlInNewTab,
+            ];
+        }
+
+        return [
+            'isEmpty' => false,
+            'attributes' => Frontend::attributes($attributes),
+            'items' => $items,
+        ];
     }
 
     public function toEmbeddedHtml(): string

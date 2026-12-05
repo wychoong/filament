@@ -1,10 +1,25 @@
 <?php
 
+use Filament\Inertia\ComponentRegistry;
+use Filament\Inertia\Exceptions\ViewNotAvailableException;
 use Filament\Inertia\Http\Controllers\PageController;
+use Filament\Tables\Columns\CheckboxColumn;
+use Filament\Tables\Columns\ColorColumn;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
+use Filament\Tables\Columns\SelectColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Columns\TextInputColumn;
+use Filament\Tables\Columns\ToggleColumn;
+use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingIconColumn;
+use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingTextColumn;
+use Filament\Tests\Fixtures\Inertia\Columns\HtmlRenderingRecorder;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\InertiaTestCase;
+use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\View;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 
@@ -33,25 +48,40 @@ function tableRecordKeys(TestResponse $response): array
 it('sends the table as its own prop, with its columns, cells, actions, filters and pagination', function (): void {
     $post = Post::factory()->create([
         'title' => 'Hello world',
+        'content' => 'Not shown in the table',
         'string_backed_enum' => 'one',
         'is_published' => true,
         'published_at' => '2026-01-02 03:04:05',
     ]);
 
-    $this->get('/react/posts')
+    $response = $this->get('/react/posts')
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('page.content.components.1.type', 'Filament\\Schemas\\Components\\EmbeddedTable')
             ->where('table.columns', fn ($columns): bool => collect($columns)->pluck('name')->all() === ['title', 'string_backed_enum', 'published_at', 'is_published'])
+            ->where('table.columns', fn ($columns): bool => collect($columns)->pluck('type')->all() === [TextColumn::class, TextColumn::class, TextColumn::class, IconColumn::class])
+            ->where('table.columns.0.kind', 'column')
+            ->where('table.columns.0.label', 'Title')
             ->where('table.columns.0.isSortable', true)
+            ->where('table.columns.0.isSearchable', true)
             ->where('table.columns.0.nextSort', 'title:asc')
+            ->where('table.columns.0.attributes.class', 'fi-ta-header-cell fi-ta-header-cell-title')
             ->where('table.columns.1.isSortable', false)
             ->where('table.records.0.key', (string) $post->getKey())
-            ->where('table.records.0.cells.0.html', fn (string $html): bool => str_contains($html, 'Hello world'))
+            ->where('table.records.0.cells.0.props.items.0.text', 'Hello world')
             ->where('table.records.0.cells.0.url', "http://localhost/react/posts/{$post->getKey()}/edit")
-            ->where('table.records.0.cells.1.html', fn (string $html): bool => str_contains($html, 'fi-badge') && str_contains($html, 'one'))
-            ->where('table.records.0.cells.2.html', fn (string $html): bool => str_contains($html, 'Jan 2, 2026 03:04:05'))
-            ->where('table.records.0.cells.3.html', fn (string $html): bool => str_contains($html, 'fi-ta-icon') && str_contains($html, 'fi-color-success'))
+            ->where('table.records.0.cells.0.class', 'fi-ta-cell fi-ta-cell-title')
+            ->where('table.records.0.cells.1.props.attributes.class', fn (string $class): bool => str_contains($class, 'fi-ta-text-has-badges'))
+            ->where('table.records.0.cells.1.props.items.0.content.class', fn (string $class): bool => str_contains($class, 'fi-badge') && str_contains($class, 'fi-color-primary'))
+            ->where('table.records.0.cells.1.props.items.0.text', 'one')
+            ->where('table.records.0.cells.2.props.items.0.text', 'Jan 2, 2026 03:04:05')
+            ->where('table.records.0.cells.2.props.items.0.tooltip', 'Copy the date')
+            ->where('table.records.0.cells.2.props.items.0.copyable.state', 'Jan 2, 2026 03:04:05')
+            ->where('table.records.0.cells.2.props.items.0.copyable.message', 'Copied the date')
+            ->where('table.records.0.cells.3.props.attributes.class', 'fi-ta-icon')
+            ->where('table.records.0.cells.3.props.items.0.attributes.class', fn (string $class): bool => str_contains($class, 'fi-color-success'))
+            ->where('table.records.0.cells.3.props.items.0.tooltip', 'Published')
+            ->where('table.records.0.cells.3.props.items.0.icon', fn (string $icon): bool => filled($icon))
             ->where('table.records.0.actions', fn ($actions): bool => collect($actions)->pluck('name')->all() === ['edit', 'delete'])
             ->where('table.records.0.actions.1.mount.context', ['recordKey' => (string) $post->getKey(), 'table' => true])
             ->where('table.bulkActions.0.name', 'delete')
@@ -60,8 +90,121 @@ it('sends the table as its own prop, with its columns, cells, actions, filters a
             ->where('table.filters.statePath', 'tableDeferredFilters')
             ->where('table.filters.schema.components.0.schemas.default.components.0.statePath', 'tableDeferredFilters.string_backed_enum.value')
             ->where('table.pagination.overview', 'Showing 1 result')
+            ->where('table.pagination.pages', [['label' => '1', 'page' => 1, 'isActive' => true, 'ariaLabel' => 'Go to page 1']])
             ->where('table.search.isSearchable', true)
             ->etc());
+
+    $icon = $response->inertiaProps('table.records.0.cells.3.props.items.0.icon');
+
+    expect($response->inertiaProps("table.icons.{$icon}.type"))->toBe('svg')
+        ->and(json_encode($response->inertiaProps('table.records')))->not->toContain('Not shown in the table')
+        ->and(collect($response->inertiaProps('table.records.0.cells'))->every(fn (array $cell): bool => ! array_key_exists('html', $cell)))->toBeTrue();
+});
+
+it('renders no Blade view and no column HTML for the table', function (): void {
+    app()->bind(TextColumn::class, HtmlRecordingTextColumn::class);
+    app()->bind(IconColumn::class, HtmlRecordingIconColumn::class);
+    HtmlRenderingRecorder::flush();
+
+    Post::factory()->count(3)->create(['published_at' => now()]);
+
+    $views = [];
+    View::creator('*', function (ViewContract $view) use (&$views): void {
+        $views[] = $view->name();
+    });
+
+    $this->get('/react/posts?sort=title:asc', ['X-Inertia' => 'true'])
+        ->assertOk()
+        ->assertJsonCount(3, 'props.table.records')
+        ->assertJsonPath('props.table.columns.0.type', TextColumn::class);
+
+    $this->get('/react/posts?page=1', [
+        'X-Inertia' => 'true',
+        'X-Inertia-Partial-Component' => 'filament-panels::pages.page',
+        'X-Inertia-Partial-Data' => 'table,filament,errors',
+    ])
+        ->assertOk()
+        ->assertJsonCount(3, 'props.table.records');
+
+    expect($views)->toBe([])
+        ->and(HtmlRenderingRecorder::$renderedColumns)->toBe([]);
+
+    // The table's columns were the recording subclasses, so a cell rendered with `toHtml()` would have been recorded.
+    expect(TextColumn::make('title'))->toBeInstanceOf(HtmlRecordingTextColumn::class)
+        ->and(IconColumn::make('is_published'))->toBeInstanceOf(HtmlRecordingIconColumn::class);
+});
+
+it('throws in tests for a column type the React front end does not register', function (): void {
+    Post::factory()->create();
+
+    $this->withoutExceptionHandling();
+
+    expect(fn () => $this->get('/react/columns'))
+        ->toThrow(ViewNotAvailableException::class, '[' . ToggleColumn::class . ']');
+});
+
+it('sends the type of every column, and no cell data for column types without a React component', function (): void {
+    ComponentRegistry::checkViews(false);
+
+    $post = Post::factory()->create([
+        'title' => 'Columns',
+        'content' => 'One two three four',
+        'rating' => 1234,
+        'tags' => ['news', 'tech'],
+        'is_published' => true,
+    ]);
+
+    $response = $this->get('/react/columns')
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('table.columns', fn ($columns): bool => collect($columns)->pluck('type')->all() === [
+                TextColumn::class,
+                TextColumn::class,
+                TextColumn::class,
+                TextColumn::class,
+                IconColumn::class,
+                ToggleColumn::class,
+                TextInputColumn::class,
+                SelectColumn::class,
+                CheckboxColumn::class,
+                ImageColumn::class,
+                ColorColumn::class,
+                'fixtures.custom-column',
+            ])
+            ->where('table.records.0.cells.0.props.descriptionBelow', 'Rated 1234')
+            ->where('table.records.0.cells.1.props.items.0.text', 'One two...')
+            ->where('table.records.0.cells.1.url', "https://example.com/posts/{$post->getKey()}")
+            ->where('table.records.0.cells.1.shouldOpenUrlInNewTab', true)
+            ->where('table.records.0.cells.1.hasColumnUrl', true)
+            ->where('table.records.0.cells.2.props.items.0.text', '1,234')
+            ->where('table.records.0.cells.2.props.attributes.class', fn (string $class): bool => str_contains($class, 'fi-numeric'))
+            ->where('table.records.0.cells.2.url', null)
+            ->where('table.records.0.cells.2.action', ['name' => 'feature', 'arguments' => [], 'context' => ['table' => true, 'recordKey' => (string) $post->getKey()]])
+            ->where('table.records.0.cells.3.props.layout', 'list')
+            ->where('table.records.0.cells.3.props.items', fn ($items): bool => collect($items)->pluck('text')->all() === ['news', 'tech'])
+            ->etc());
+
+    foreach (array_slice($response->inertiaProps('table.records.0.cells'), 5) as $cell) {
+        expect($cell['props'])->toBe([]);
+    }
+});
+
+it('mounts the action of a column from its cell', function (): void {
+    ComponentRegistry::checkViews(false);
+
+    $post = Post::factory()->create(['title' => 'Plain']);
+    $mount = ['name' => 'feature', 'context' => ['table' => true, 'recordKey' => (string) $post->getKey()]];
+
+    postTableAction('/react/columns', ['_operation' => 'mount', '_action' => $mount])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('actions.modals.0.name', 'feature')
+            ->etc());
+
+    postTableAction('/react/columns', ['_operation' => 'call', '_mountedActions' => [$mount]])
+        ->assertOk();
+
+    expect($post->refresh()->title)->toBe('Featured: Plain');
 });
 
 it('reads search, sort, filters, page and records per page from the query string', function (): void {
@@ -70,8 +213,7 @@ it('reads search, sort, filters, page and records per page from the query string
     }
 
     $titles = fn (TestResponse $response): array => collect($response->inertiaProps('table.records'))
-        ->map(fn (array $record): string => strip_tags($record['cells'][0]['html']))
-        ->map(fn (string $title): string => trim($title))
+        ->map(fn (array $record): string => $record['cells'][0]['props']['items'][0]['text'])
         ->all();
 
     expect($titles($this->get('/react/posts?search=rav')))->toBe(['Bravo']);
@@ -250,4 +392,29 @@ it('searches, sorts, filters, paginates, selects and deletes in the browser', fu
         ->assertNoJavaScriptErrors();
 
     expect(Post::query()->count())->toBe(9);
+});
+
+it('renders badges, formatted dates, icon columns and copyable cells from data in the browser', function (): void {
+    Artisan::call('filament:assets');
+
+    Post::factory()->create([
+        'title' => 'Alpha',
+        'string_backed_enum' => 'two',
+        'published_at' => '2026-01-02 03:04:05',
+        'is_published' => true,
+    ]);
+
+    $page = visit('/react/posts');
+
+    $page
+        ->assertSeeIn('.fi-ta-cell-string-backed-enum .fi-badge', 'two')
+        ->assertSeeIn('.fi-ta-cell-published-at', 'Jan 2, 2026 03:04:05')
+        ->assertPresent('.fi-ta-cell-is-published .fi-ta-icon svg.fi-icon.fi-color-success')
+        ->assertSeeIn('.fi-ta-cell-is-published .fi-sr-only', 'Published')
+        ->hover('.fi-ta-cell-is-published .fi-icon')
+        ->assertSeeIn('.fi-tooltip', 'Published')
+        ->click('.fi-ta-cell-published-at .fi-copyable')
+        ->assertSeeIn('.fi-tooltip', 'Copied the date')
+        ->assertPathIs('/react/posts')
+        ->assertNoJavaScriptErrors();
 });

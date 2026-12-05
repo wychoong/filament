@@ -5,6 +5,8 @@
         "Filament\\Schemas\\Components\\EmbeddedTable",
         "Filament\\Schemas\\Components\\JsComponent",
         "Filament\\Schemas\\Components\\RenderHook",
+        "Filament\\Tables\\Columns\\IconColumn",
+        "Filament\\Tables\\Columns\\TextColumn",
         "filament-forms::components.checkbox",
         "filament-forms::components.date-time-picker",
         "filament-forms::components.select",

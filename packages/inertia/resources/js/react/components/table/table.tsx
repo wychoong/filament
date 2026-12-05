@@ -1,10 +1,19 @@
 import { Link, router, usePage as useInertiaPage } from '@inertiajs/react'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import {
+    useEffect,
+    useRef,
+    useState,
+    type ChangeEvent,
+    type ComponentType,
+} from 'react'
 import { pluralize, tableUrl, type QueryValue } from '../../../core/table.ts'
 import type { ComponentNode, SchemaNode, Text } from '../../../core/types.ts'
 import { usePage } from '../../context.tsx'
-import type { FilamentComponentProps } from '../../registry.tsx'
+import {
+    resolveComponent,
+    type FilamentComponentProps,
+} from '../../registry.tsx'
 import {
     classNames,
     isFilled,
@@ -14,30 +23,15 @@ import {
 } from '../../utilities.tsx'
 import { Action } from '../actions/action.tsx'
 import { Icon } from '../icon.tsx'
+import { MissingView } from '../missing.tsx'
 import { Schema } from '../schema.tsx'
+import { Tooltip } from '../tooltip.tsx'
+import type { CellNode, ColumnComponentProps, ColumnNode } from './columns.tsx'
 
 /** The props a table visit asks for, as an Inertia partial reload. */
 export const TABLE_PROPS = ['table', 'filament', 'errors']
 
 type Attributes = { class: string | null; style: string | null }
-
-type ColumnNode = {
-    name: string
-    label: Text
-    attributes: Attributes
-    isSortable: boolean
-    sortDirection: 'asc' | 'desc' | null
-    nextSort: string | null
-}
-
-type CellNode = {
-    name: string
-    class: string | null
-    html: string
-    url: string | null
-    hasColumnUrl: boolean
-    shouldOpenUrlInNewTab: boolean
-}
 
 type RecordNode = {
     key: string
@@ -435,14 +429,22 @@ export function Table({ table }: { table: TableNode }) {
                                                 </td>
                                             )}
 
-                                            {record.cells.map((cell) => (
+                                            {record.cells.map((cell, index) => (
                                                 <td
                                                     key={cell.name}
                                                     className={
                                                         cell.class ?? undefined
                                                     }
+                                                    style={parseStyle(
+                                                        cell.style,
+                                                    )}
                                                 >
-                                                    <Cell cell={cell} />
+                                                    <Cell
+                                                        cell={cell}
+                                                        column={
+                                                            table.columns[index]
+                                                        }
+                                                    />
                                                 </td>
                                             ))}
 
@@ -506,40 +508,82 @@ export function Table({ table }: { table: TableNode }) {
     )
 }
 
-function Cell({ cell }: { cell: CellNode }) {
+/**
+ * A cell, as `Column::renderInTableCell()` renders it: the column's component (looked up by the column's
+ * view name, or the "not available" placeholder) inside a link to the column's or record's URL, a button
+ * that mounts the column's or record's action, or a `div`.
+ */
+function Cell({ cell, column }: { cell: CellNode; column: ColumnNode }) {
+    const { mountAction } = usePage()
+    const ColumnComponent = resolveComponent(
+        column.type,
+    ) as ComponentType<ColumnComponentProps> | null
+    const isInteractive = Boolean(cell.url || cell.action)
+
+    const content = ColumnComponent ? (
+        <ColumnComponent
+            node={{
+                type: column.type,
+                kind: 'column',
+                key: column.name,
+                statePath: null,
+                visibility: null,
+                props: cell.props,
+                schemas: {},
+            }}
+            column={column}
+            cell={cell}
+            isInteractive={isInteractive}
+        />
+    ) : (
+        <MissingView view={column.type} />
+    )
+
     const className = classNames('fi-ta-col', {
         'fi-ta-col-has-column-url': cell.hasColumnUrl,
     })
 
-    if (!cell.url) {
+    if (cell.url) {
+        if (cell.shouldOpenUrlInNewTab) {
+            return (
+                <a
+                    href={cell.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={className}
+                >
+                    {content}
+                </a>
+            )
+        }
+
+        // The URL of a record of the same panel is visited through Inertia; others load the page.
         return (
-            <div
-                className={className}
-                dangerouslySetInnerHTML={{ __html: cell.html }}
-            />
+            <Link href={cell.url} className={className}>
+                {content}
+            </Link>
         )
     }
 
-    if (cell.shouldOpenUrlInNewTab) {
+    if (cell.action) {
+        const action = cell.action
+
         return (
-            <a
-                href={cell.url}
-                target="_blank"
-                rel="noopener noreferrer"
+            <button
+                type="button"
                 className={className}
-                dangerouslySetInnerHTML={{ __html: cell.html }}
-            />
+                onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    mountAction(action, false)
+                }}
+            >
+                {content}
+            </button>
         )
     }
 
-    // The URL of a record of the same panel is visited through Inertia; others load the page.
-    return (
-        <Link
-            href={cell.url}
-            className={className}
-            dangerouslySetInnerHTML={{ __html: cell.html }}
-        />
-    )
+    return <div className={className}>{content}</div>
 }
 
 function ColumnHeader({
@@ -559,6 +603,23 @@ function ColumnHeader({
               : 'none'
         : undefined
 
+    // The label, with the column's header tooltip, as the Blade header cell renders it.
+    const label = isFilled(column.headerTooltip) ? (
+        <Tooltip
+            content={column.headerTooltip}
+            render={
+                <span
+                    className="fi-ta-header-cell-tooltip"
+                    {...textProps(column.label)}
+                />
+            }
+        />
+    ) : column.label && typeof column.label === 'object' ? (
+        <span {...textProps(column.label)} />
+    ) : (
+        column.label
+    )
+
     return (
         <th
             scope="col"
@@ -572,7 +633,7 @@ function ColumnHeader({
                     className="fi-ta-header-cell-sort-btn"
                     onClick={() => onSort(column.nextSort)}
                 >
-                    <span {...textProps(column.label)} />
+                    {label}
                     <Icon
                         icon={
                             column.sortDirection === 'asc'
@@ -584,7 +645,7 @@ function ColumnHeader({
                     />
                 </button>
             ) : (
-                <span {...textProps(column.label)} />
+                label
             )}
         </th>
     )

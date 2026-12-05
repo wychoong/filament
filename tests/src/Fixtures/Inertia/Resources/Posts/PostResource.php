@@ -70,9 +70,13 @@ class PostResource extends Resource
                     ->badge(),
                 TextColumn::make('published_at')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->copyable()
+                    ->copyMessage('Copied the date')
+                    ->tooltip('Copy the date'),
                 IconColumn::make('is_published')
-                    ->boolean(),
+                    ->boolean()
+                    ->tooltip(fn (bool $state): string => $state ? 'Published' : 'Draft'),
             ])
             ->filters([
                 SelectFilter::make('string_backed_enum')

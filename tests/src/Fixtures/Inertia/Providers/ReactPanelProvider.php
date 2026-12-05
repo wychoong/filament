@@ -9,6 +9,7 @@ use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Tests\Fixtures\Inertia\Pages\ActionsPage;
+use Filament\Tests\Fixtures\Inertia\Pages\ColumnsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\CustomViewsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\JsRendererPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ReactivityPage;
@@ -36,6 +37,7 @@ class ReactPanelProvider extends PanelProvider
             ])
             ->pages([
                 ActionsPage::class,
+                ColumnsPage::class,
                 CustomViewsPage::class,
                 JsRendererPage::class,
                 ReactivityPage::class,

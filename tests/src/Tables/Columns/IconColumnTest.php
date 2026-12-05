@@ -7,6 +7,8 @@ use Filament\Actions\Contracts\HasActions;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Support\Enums\IconSize;
+use Filament\Support\Frontend\IconRegistry;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Table;
@@ -329,6 +331,65 @@ describe('rendering', function (): void {
         Post::factory()->create(['is_published' => false]);
 
         livewire(RenderIconColumnWithFalseCombined::class)->assertSuccessful();
+    });
+});
+
+describe('front-end serialisation', function (): void {
+    beforeEach(function (): void {
+        $this->table = livewire(TestTableWithIconColumn::class)->instance()->getTable();
+        $this->cell = fn (IconColumn $column, Post $post): array => $column
+            ->table($this->table)
+            ->record($post)
+            ->recordKey((string) $post->getKey())
+            ->toFrontendCellArray()['props'];
+    });
+
+    it('sends the boolean icon, colour and text alternative of each state', function (): void {
+        $published = ($this->cell)(IconColumn::make('is_published')->boolean(), Post::factory()->create(['is_published' => true]));
+        $draft = ($this->cell)(IconColumn::make('is_published')->boolean()->falseIcon(Heroicon::OutlinedClock)->falseColor('warning'), Post::factory()->create(['is_published' => false]));
+
+        expect(IconColumn::make('is_published')->getFrontendType())->toBe(IconColumn::class)
+            ->and($published['isEmpty'])->toBeFalse()
+            ->and($published['attributes'])->toBe(['class' => 'fi-ta-icon', 'style' => null])
+            ->and($published['items'][0])
+            ->size->toBe('lg')
+            ->tooltip->toBeNull()
+            ->textAlternative->toBe('Yes')
+            ->url->toBeNull()
+            ->and($published['items'][0]['attributes']['class'])->toContain('fi-color-success')
+            ->and(app(IconRegistry::class)->all())->toHaveKey($published['items'][0]['icon'])
+            ->and($draft['items'][0]['textAlternative'])->toBe('No')
+            ->and($draft['items'][0]['attributes']['class'])->toContain('fi-color-warning')
+            ->and($draft['items'][0]['icon'])->not->toBe($published['items'][0]['icon']);
+    });
+
+    it('sends the size, the tooltip as the text alternative, and the icon and colour of each item of a list', function (): void {
+        $post = Post::factory()->create(['tags' => ['news', 'tech']]);
+
+        $props = ($this->cell)(IconColumn::make('tags')
+            ->icon(fn (string $state): Heroicon => $state === 'news' ? Heroicon::OutlinedNewspaper : Heroicon::OutlinedCpuChip)
+            ->color(fn (string $state): string => $state === 'news' ? 'info' : 'danger')
+            ->size(IconSize::Small)
+            ->tooltip(fn (string $state): string => "Tag: {$state}")
+            ->listWithLineBreaks()
+            ->wrap(), $post);
+
+        expect($props['attributes']['class'])->toBe('fi-ta-icon fi-ta-icon-has-line-breaks fi-wrapped')
+            ->and(collect($props['items'])->pluck('tooltip')->all())->toBe(['Tag: news', 'Tag: tech'])
+            ->and(collect($props['items'])->pluck('textAlternative')->all())->toBe(['Tag: news', 'Tag: tech'])
+            ->and(collect($props['items'])->pluck('size')->all())->toBe(['sm', 'sm'])
+            ->and($props['items'][0]['attributes']['class'])->toContain('fi-color-info')
+            ->and($props['items'][1]['attributes']['class'])->toContain('fi-color-danger')
+            ->and($props['items'][0]['icon'])->not->toBe($props['items'][1]['icon']);
+    });
+
+    it('sends the placeholder and the empty tooltip of an empty cell', function (): void {
+        expect(($this->cell)(IconColumn::make('missing')->placeholder('None')->emptyTooltip('Empty'), Post::factory()->create()))->toBe([
+            'isEmpty' => true,
+            'attributes' => ['class' => 'fi-ta-icon', 'style' => null],
+            'placeholder' => 'None',
+            'emptyTooltip' => 'Empty',
+        ]);
     });
 });
 

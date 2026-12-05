@@ -3,6 +3,7 @@
 namespace Filament\Tests\Tables\Columns;
 
 use BackedEnum;
+use Closure;
 use DOMDocument;
 use Filament\Actions\Concerns\InteractsWithActions;
 use Filament\Actions\Contracts\HasActions;
@@ -14,7 +15,10 @@ use Filament\Support\Contracts\HasLabel as HasLabelContract;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\FontWeight;
+use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\TextSize;
+use Filament\Support\Frontend\IconRegistry;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -30,6 +34,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\HtmlString;
 use Livewire\Component;
 use Mockery;
+use stdClass;
 use Stringable;
 
 use function Filament\Tests\livewire;
@@ -755,6 +760,225 @@ it('renders labels and wrapper URLs accessibly in light and dark modes', functio
         ->assertNoAccessibilityIssues();
 
     $page->inDarkMode()->assertNoAccessibilityIssues();
+});
+
+describe('front-end serialisation', function (): void {
+    beforeEach(function (): void {
+        $this->table = livewire(RenderTextColumn::class)->instance()->getTable();
+        $this->post = Post::factory()->create([
+            'title' => 'Hello world',
+            'content' => 'Never sent',
+            'rating' => 1234,
+            'published_at' => '2026-01-02 03:04:05',
+            'tags' => ['news', 'tech', 'php', 'laravel'],
+        ]);
+        $this->cell = fn (TextColumn $column): array => $column
+            ->table($this->table)
+            ->record($this->post)
+            ->recordKey((string) $this->post->getKey())
+            ->toFrontendCellArray();
+        $this->item = fn (TextColumn $column): array => ($this->cell)($column)['props']['items'][0];
+    });
+
+    it('sends its configuration with the class whose embedded HTML renders it as the type', function (): void {
+        $column = TextColumn::make('title')
+            ->table($this->table)
+            ->label('Name')
+            ->sortable()
+            ->searchable()
+            ->toggleable(isToggledHiddenByDefault: true)
+            ->alignment(Alignment::End)
+            ->width('10rem')
+            ->wrapHeader()
+            ->headerTooltip('The title');
+
+        expect($column->toFrontendArray())
+            ->type->toBe(TextColumn::class)
+            ->kind->toBe('column')
+            ->name->toBe('title')
+            ->label->toBe('Name')
+            ->isSortable->toBeTrue()
+            ->isSearchable->toBeTrue()
+            ->isToggleable->toBeTrue()
+            ->isToggledHiddenByDefault->toBeTrue()
+            ->alignment->toBe('end')
+            ->width->toBe('10rem')
+            ->canHeaderWrap->toBeTrue()
+            ->headerTooltip->toBe('The title')
+            ->attributes->toBe([
+                'class' => 'fi-ta-header-cell fi-ta-header-cell-title fi-wrapped fi-align-end',
+                'style' => 'width: 10rem;',
+            ]);
+
+        expect(Tables\Columns\BadgeColumn::make('title')->getFrontendType())->toBe(TextColumn::class)
+            ->and((new class('title') extends TextColumn
+            {
+                public function toEmbeddedHtml(): string
+                {
+                    return '<div>Custom</div>';
+                }
+            })->getFrontendType())->not->toBe(TextColumn::class);
+    });
+
+    it('sends the state formatted as the embedded HTML formats it', function (string $expected, Closure $configure): void {
+        expect(($this->item)($configure(TextColumn::make('title')))['text'])->toBe($expected);
+    })->with([
+        '`date()`' => ['Jan 2, 2026', fn (TextColumn $column): TextColumn => $column->state('2026-01-02 03:04:05')->date()],
+        '`dateTime()`' => ['Jan 2, 2026 03:04:05', fn (TextColumn $column): TextColumn => $column->state('2026-01-02 03:04:05')->dateTime()],
+        '`since()`' => ['1 day ago', fn (TextColumn $column): TextColumn => $column->state(now()->subDay())->since()],
+        '`money()`' => ['$12.34', fn (TextColumn $column): TextColumn => $column->state(1234)->money('usd', divideBy: 100)],
+        '`numeric()`' => ['1,234', fn (TextColumn $column): TextColumn => $column->state(1234)->numeric()],
+        '`limit()`' => ['Hel...', fn (TextColumn $column): TextColumn => $column->limit(3)],
+        '`words()`' => ['Hello...', fn (TextColumn $column): TextColumn => $column->words(1)],
+        '`prefix()` and `suffix()`' => ['#Hello world!', fn (TextColumn $column): TextColumn => $column->prefix('#')->suffix('!')],
+        '`formatStateUsing()` with `$record` and `$state`' => ['1234: Hello world', fn (TextColumn $column): TextColumn => $column->formatStateUsing(fn (Post $record, string $state): string => "{$record->rating}: {$state}")],
+        'an enum with a label' => ['User Management', fn (TextColumn $column): TextColumn => $column->state(NavigationGroupEnum::Users)],
+    ]);
+
+    it('sends `html()` and `markdown()` state as HTML sanitised as in Blade', function (): void {
+        $html = ($this->item)(TextColumn::make('title')->state('<strong>Bold</strong><script>alert(1)</script>')->html())['text'];
+        $markdown = ($this->item)(TextColumn::make('title')->state('**Bold** <img src=x onerror=alert(1)>')->markdown())['text'];
+
+        expect($html)->toBe(['html' => '<strong>Bold</strong>'])
+            ->and($markdown['html'])->toContain('<strong>Bold</strong>')
+            ->and($markdown['html'])->not->toContain('onerror')
+            ->and(($this->item)(TextColumn::make('title')->state('<strong>Bold</strong>'))['text'])->toBe('<strong>Bold</strong>');
+    });
+
+    it('sends a badge with the classes and styles of its colour', function (): void {
+        $badge = ($this->cell)(TextColumn::make('title')->badge()->color('danger'))['props'];
+        $customBadge = ($this->item)(TextColumn::make('title')->badge()->color(Color::Blue));
+
+        expect($badge['attributes']['class'])->toContain('fi-ta-text-has-badges')
+            ->and($badge['items'][0]['content']['class'])->toBe('fi-badge fi-size-sm fi-color fi-color-danger fi-text-color-700 dark:fi-text-color-200')
+            ->and($customBadge['content']['class'])->toContain('fi-color')
+            ->and($customBadge['content']['style'])->toContain('--color-500')
+            ->and(($this->item)(TextColumn::make('title'))['content'])->toBeNull();
+    });
+
+    it('sends the icon, its position and colour, and the text styles of the item', function (): void {
+        $props = ($this->cell)(TextColumn::make('title')
+            ->icon(Heroicon::OutlinedStar)
+            ->iconPosition(IconPosition::After)
+            ->iconColor('warning')
+            ->color('success')
+            ->weight(FontWeight::Bold)
+            ->size(TextSize::Large)
+            ->fontFamily(FontFamily::Mono))['props'];
+        $item = $props['items'][0];
+
+        expect($props['layout'])->toBe('single')
+            ->and($props['attributes']['class'])->toContain('fi-ta-text')
+            ->and($props['attributes']['class'])->toContain('fi-ta-text-item')
+            ->and($props['attributes']['class'])->toContain('fi-size-lg')
+            ->and($props['attributes']['class'])->toContain('fi-font-bold')
+            ->and($props['attributes']['class'])->toContain('fi-font-mono')
+            ->and($props['attributes']['class'])->toContain('fi-color-success')
+            ->and($item['icon'])->toBeString()
+            ->and(app(IconRegistry::class)->all())->toHaveKey($item['icon'])
+            ->and($item['iconSize'])->toBe('lg')
+            ->and($item['iconPosition'])->toBe('after')
+            ->and($item['iconAttributes']['class'])->toContain('fi-color-warning');
+    });
+
+    it('sends descriptions, line clamping and wrapping around the item', function (): void {
+        $props = ($this->cell)(TextColumn::make('title')
+            ->description('Above', position: 'above')
+            ->lineClamp(2)
+            ->wrap())['props'];
+
+        expect($props)
+            ->layout->toBe('block')
+            ->isParagraph->toBeTrue()
+            ->descriptionAbove->toBe('Above')
+            ->descriptionBelow->toBeNull()
+            ->and($props['attributes']['class'])->toContain('fi-ta-text-has-descriptions')
+            ->and($props['attributes']['class'])->toContain('fi-ta-text-has-line-clamp')
+            ->and($props['attributes']['class'])->toContain('fi-wrapped')
+            ->and($props['items'][0]['attributes']['style'])->toBe('--line-clamp: 2;');
+    });
+
+    it('sends what a copyable item copies, its messages and its tooltip', function (): void {
+        $item = ($this->item)(TextColumn::make('title')
+            ->copyable()
+            ->copyableState(fn (Post $record): string => "Post {$record->getKey()}")
+            ->copyMessage('Done')
+            ->copyMessageDuration(500)
+            ->tooltip(fn (string $state): string => "Copy {$state}"));
+
+        expect($item)
+            ->tooltip->toBe('Copy Hello world')
+            ->content->toBe(['class' => 'fi-copyable', 'style' => null])
+            ->copyable->toBe([
+                'state' => "Post {$this->post->getKey()}",
+                'message' => 'Done',
+                'duration' => 500,
+                'label' => 'Copy Hello world',
+                'failureMessage' => 'Could not copy',
+            ])
+            ->and(($this->item)(TextColumn::make('title')->copyable()->dateTime()->state('2026-01-02 03:04:05'))['copyable']['state'])->toBe('Jan 2, 2026 03:04:05');
+    });
+
+    it('sends the placeholder and the empty tooltip of an empty cell', function (): void {
+        expect(($this->cell)(TextColumn::make('missing')->placeholder('Nothing')->emptyTooltip('Empty'))['props'])->toBe([
+            'isEmpty' => true,
+            'attributes' => ['class' => 'fi-ta-text', 'style' => null],
+            'placeholder' => 'Nothing',
+            'emptyTooltip' => 'Empty',
+        ]);
+    });
+
+    it('sends array state as a list, a bulleted list, a limited list or one line with separators', function (): void {
+        $list = ($this->cell)(TextColumn::make('tags')->listWithLineBreaks())['props'];
+        $bulleted = ($this->cell)(TextColumn::make('tags')->bulleted())['props'];
+        $limited = ($this->cell)(TextColumn::make('tags')->listWithLineBreaks()->limitList(2)->expandableLimitedList())['props'];
+        $collapsed = ($this->item)(TextColumn::make('tags')->limitList(3)->url(fn (string $state): string => "/tags/{$state}"));
+        $separated = ($this->item)(TextColumn::make('title')->state('a,b')->separator(','));
+
+        expect($list['layout'])->toBe('list')
+            ->and(collect($list['items'])->pluck('text')->all())->toBe(['news', 'tech', 'php', 'laravel'])
+            ->and($list['attributes']['class'])->toContain('fi-ta-text-has-line-breaks')
+            ->and($bulleted['attributes']['class'])->toContain('fi-bulleted')
+            ->and($limited['layout'])->toBe('block')
+            ->and(collect($limited['items'])->pluck('isOverListLimit')->all())->toBe([false, false, true, true])
+            ->and($limited['listLimit'])->toBe([
+                'isExpandable' => true,
+                'expandLabel' => 'Show 2 more',
+                'collapseLabel' => 'Show 2 less',
+                'message' => null,
+            ])
+            ->and($collapsed['text'])->toBeNull()
+            ->and($collapsed['parts'])->toBe([
+                ['text' => 'news', 'url' => '/tags/news', 'shouldOpenUrlInNewTab' => false],
+                ['text' => 'tech', 'url' => '/tags/tech', 'shouldOpenUrlInNewTab' => false],
+                ['text' => 'php', 'url' => '/tags/php', 'shouldOpenUrlInNewTab' => false],
+            ])
+            ->and(collect($separated['parts'])->pluck('text')->all())->toBe(['a', 'b']);
+    });
+
+    it('sends the URL of each item when the URL depends on the state', function (): void {
+        $item = ($this->item)(TextColumn::make('title')->url(fn (string $state): string => "/search/{$state}", shouldOpenInNewTab: true));
+
+        expect($item['url'])->toBe('/search/Hello world')
+            ->and($item['shouldOpenUrlInNewTab'])->toBeTrue()
+            ->and(($this->item)(TextColumn::make('title')->url('/posts'))['url'])->toBeNull();
+    });
+
+    it('evaluates closures with `$rowLoop` and sends nothing about the record that is not displayed', function (): void {
+        $rowLoop = (object) ['index' => 4, 'iteration' => 5];
+
+        $cell = TextColumn::make('title')
+            ->table($this->table)
+            ->record($this->post)
+            ->recordKey((string) $this->post->getKey())
+            ->rowLoop($rowLoop)
+            ->formatStateUsing(fn (stdClass $rowLoop, string $state): string => "{$rowLoop->iteration}. {$state}")
+            ->toFrontendCellArray();
+
+        expect($cell['props']['items'][0]['text'])->toBe('5. Hello world')
+            ->and(json_encode($cell))->not->toContain('Never sent')
+            ->and(json_encode($cell))->not->toContain('1234');
+    });
 });
 
 class RenderTextColumn extends Component implements HasActions, HasSchemas, Tables\Contracts\HasTable

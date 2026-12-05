@@ -76,7 +76,8 @@ class ComponentRegistry
     }
 
     /**
-     * Throws for the first component of a serialised page whose view has no front-end component.
+     * Throws for the first component of a serialised page whose view has no front-end component: schema
+     * components (nodes with `props` and `statePath`), actions and table columns (nodes of that `kind`).
      *
      * @param  array<mixed>  $node
      */
@@ -99,7 +100,7 @@ class ComponentRegistry
     protected static function checkNode(array $node): void
     {
         $isComponent = is_string($node['type'] ?? null) && (
-            (($node['kind'] ?? null) === 'action') ||
+            in_array($node['kind'] ?? null, ['action', 'column'], strict: true) ||
             (array_key_exists('props', $node) && array_key_exists('statePath', $node))
         );
 

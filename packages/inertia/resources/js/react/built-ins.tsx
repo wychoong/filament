@@ -3,6 +3,7 @@ import { actionComponents } from './components/actions/action.tsx'
 import { fieldComponents } from './components/fields/inputs.tsx'
 import { jsRendererComponents } from './components/js-renderer.tsx'
 import { layoutComponents } from './components/layout/schemas.tsx'
+import { columnComponents } from './components/table/columns.tsx'
 import { tableComponents } from './components/table/table.tsx'
 import FilamentPage, { SimpleFilamentPage } from './pages/page.tsx'
 import type { FilamentComponentProps } from './registry.tsx'
@@ -20,6 +21,7 @@ export const builtInComponents: Record<
     ...fieldComponents,
     ...actionComponents,
     ...tableComponents,
+    ...columnComponents,
     ...jsRendererComponents,
 }
 

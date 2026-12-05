@@ -18,6 +18,7 @@ use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\TextSize;
 use Filament\Support\Facades\FilamentColor;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\BadgeComponent;
 use Filament\Tables\Contracts\HasTable;
@@ -273,6 +274,268 @@ class TextColumn extends Column implements HasEmbeddedView
         }
 
         return '<div class="' . $classString . '"' . $styleString . '>' . $formattedState . '</div>';
+    }
+
+    /**
+     * The cell as data, built with the same steps and attribute helpers as `toEmbeddedHtml()`, so the React
+     * component renders the same markup. `layout` names the branch of the embedded HTML: `single` (one item,
+     * whose attributes are merged into the column's element), `block` (descriptions or a limited list around
+     * the items) or `list` (a `<ul>` of items).
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendCellProps(): array
+    {
+        $state = $this->getState();
+
+        $isBadge = $this->isBadge();
+        $isListWithLineBreaks = $this->isListWithLineBreaks();
+        $isLimitedListExpandable = $this->isLimitedListExpandable();
+
+        if ($state instanceof Collection) {
+            $state = $state->all();
+        }
+
+        $alignment = $this->getAlignment();
+
+        $attributes = $this->getExtraAttributeBag()
+            ->class([
+                'fi-ta-text',
+                'fi-inline' => $this->isInline(),
+                'fi-numeric' => $this->isNumeric() || $this->isMoney(),
+            ])
+            ->class([
+                ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+            ]);
+
+        $isEmpty = match (true) {
+            $state instanceof RichContentAttribute => $state->isEmpty(),
+            is_array($state) => collect($state)->every(static fn (mixed $stateItem): bool => ($stateItem instanceof RichContentAttribute) && $stateItem->isEmpty()),
+            default => blank($state instanceof Htmlable ? $state->toHtml() : $state),
+        };
+
+        if ($isEmpty) {
+            return [
+                'isEmpty' => true,
+                'attributes' => Frontend::attributes($attributes),
+                'placeholder' => Frontend::text($this->getPlaceholder()),
+                'emptyTooltip' => Frontend::text($this->getEmptyTooltip()),
+            ];
+        }
+
+        $shouldOpenUrlInNewTab = $this->shouldOpenUrlInNewTab();
+
+        /** @var array<mixed> $state */
+        $state = Arr::wrap($state);
+        $relatedRecords = $this->getRelatedRecordsForState($state);
+
+        $stateCount = count($state);
+
+        $listLimit = $this->getListLimit() ?? $stateCount;
+        $stateOverListLimitCount = 0;
+
+        if ($listLimit && ($stateCount > $listLimit)) {
+            $stateOverListLimitCount = $stateCount - $listLimit;
+
+            if (
+                (! $isListWithLineBreaks) ||
+                (! $isLimitedListExpandable)
+            ) {
+                $state = array_slice($state, 0, $listLimit);
+                $relatedRecords = array_slice($relatedRecords, 0, $listLimit);
+            }
+        }
+
+        // A list shown on one line is one item made of parts joined by commas. As in the embedded HTML, the
+        // closures evaluated for that item receive the joined HTML of the parts as `$state`.
+        $collapsedListParts = null;
+
+        if (($stateCount > 1) && (! $isListWithLineBreaks) && (! $isBadge)) {
+            $collapsedListParts = array_map(
+                function (mixed $stateItem, ?Model $relatedRecord) use ($shouldOpenUrlInNewTab): array {
+                    $formattedState = $this->formatState($stateItem, $relatedRecord);
+                    $url = $this->getUrl($stateItem, $relatedRecord);
+
+                    return [
+                        'text' => Frontend::text($formattedState),
+                        'url' => $url,
+                        'shouldOpenUrlInNewTab' => filled($url) && $shouldOpenUrlInNewTab,
+                        'html' => filled($url)
+                            ? '<a ' . generate_href_html($url, $shouldOpenUrlInNewTab)->toHtml() . '>' . e($formattedState) . '</a>'
+                            : e($formattedState),
+                    ];
+                },
+                $state,
+                $relatedRecords,
+            );
+
+            $state = [implode(', ', array_column($collapsedListParts, 'html'))];
+            $relatedRecords = [null];
+            $stateCount = 1;
+
+            $collapsedListParts = array_map(fn (array $part): array => Arr::except($part, ['html']), $collapsedListParts);
+        }
+
+        $lineClamp = $this->getLineClamp();
+
+        $attributes = $attributes
+            ->class([
+                'fi-ta-text-has-badges' => $isBadge,
+                'fi-ta-text-has-line-clamp' => $lineClamp && (! $isBadge),
+                'fi-wrapped' => $this->canWrap(),
+            ]);
+
+        $iconPosition = $this->getIconPosition();
+        $isBulleted = $this->isBulleted();
+
+        $getItem = function (mixed $stateItem, ?Model $relatedRecord) use ($collapsedListParts, $iconPosition, $isBadge, $lineClamp, $shouldOpenUrlInNewTab): array {
+            $isCollapsedList = $collapsedListParts !== null;
+            $formattedState = $isCollapsedList ? $stateItem : $this->formatState($stateItem, $relatedRecord);
+            $color = $this->getColor($stateItem, $relatedRecord) ?? ($isBadge ? 'primary' : null);
+            $iconColor = $this->getIconColor($stateItem, $relatedRecord);
+            $size = $this->getSize($stateItem, $relatedRecord);
+            $iconSize = match ($size) {
+                TextSize::Medium => IconSize::Medium,
+                TextSize::Large => IconSize::Large,
+                default => IconSize::Small,
+            };
+            $icon = Frontend::icon($this->getIcon($stateItem, $relatedRecord), size: $iconSize);
+            $isCopyable = $this->isCopyable($stateItem, $relatedRecord);
+            $tooltip = $this->getTooltip($stateItem, $relatedRecord);
+            $url = $isCollapsedList ? null : $this->getUrl($stateItem, $relatedRecord);
+
+            $itemAttributes = (new FilamentComponentAttributeBag)
+                ->class([
+                    'fi-ta-text-item',
+                    (($fontFamily = $this->getFontFamily($stateItem, $relatedRecord)) instanceof FontFamily) ? "fi-font-{$fontFamily->value}" : (is_string($fontFamily) ? $fontFamily : ''),
+                ])
+                ->when(
+                    ! $isBadge,
+                    fn (ComponentAttributeBag $attributes) => $attributes
+                        ->class([
+                            ($size instanceof TextSize) ? "fi-size-{$size->value}" : $size,
+                            (($weight = $this->getWeight($stateItem, $relatedRecord)) instanceof FontWeight) ? "fi-font-{$weight->value}" : (is_string($weight) ? $weight : ''),
+                        ])
+                        ->when($lineClamp, fn (ComponentAttributeBag $attributes) => $attributes->style([
+                            "--line-clamp: {$lineClamp}",
+                        ]))
+                        ->color(ItemComponent::class, $color)
+                );
+
+            $contentAttributes = ($isBadge || $isCopyable || filled($tooltip))
+                ? (new FilamentComponentAttributeBag)
+                    ->class([
+                        'fi-copyable' => $isCopyable,
+                    ])
+                    ->when(
+                        $isBadge,
+                        fn (ComponentAttributeBag $attributes) => $attributes
+                            ->class([
+                                'fi-badge' => $isBadge,
+                                ($size instanceof TextSize) ? "fi-size-{$size->value}" : $size,
+                            ])
+                            ->color(BadgeComponent::class, $color ?? 'primary'),
+                    )
+                : null;
+
+            $plainFormattedState = match (true) {
+                $formattedState instanceof Htmlable => html_entity_decode(strip_tags($formattedState->toHtml()), ENT_QUOTES | ENT_HTML5),
+                $isCollapsedList => html_entity_decode(strip_tags($formattedState), ENT_QUOTES | ENT_HTML5),
+                default => (string) Frontend::value($formattedState),
+            };
+
+            return [
+                'attributes' => $itemAttributes,
+                'item' => [
+                    'content' => $contentAttributes ? Frontend::attributes($contentAttributes) : null,
+                    'text' => $isCollapsedList ? null : Frontend::text($formattedState),
+                    'parts' => $collapsedListParts,
+                    'url' => $url,
+                    'shouldOpenUrlInNewTab' => filled($url) && $shouldOpenUrlInNewTab,
+                    'icon' => $icon,
+                    'iconSize' => $iconSize->value,
+                    'iconAttributes' => filled($icon) ? Frontend::attributes((new FilamentComponentAttributeBag)->color(IconComponent::class, $iconColor)) : null,
+                    'iconPosition' => ($iconPosition === IconPosition::After) ? 'after' : 'before',
+                    'tooltip' => Frontend::text($tooltip),
+                    'copyable' => $isCopyable ? [
+                        'state' => $this->getCopyableState($stateItem, $relatedRecord) ?? (($formattedState instanceof Htmlable) ? $formattedState->toHtml() : (string) Frontend::value($formattedState)),
+                        'message' => $this->getCopyMessage($stateItem, $relatedRecord),
+                        'duration' => $this->getCopyMessageDuration($stateItem, $relatedRecord),
+                        'label' => __('filament::components/copyable.label', ['label' => $plainFormattedState]),
+                        'failureMessage' => __('filament::components/copyable.messages.failed'),
+                    ] : null,
+                ],
+            ];
+        };
+
+        $descriptionAbove = $this->getDescriptionAbove();
+        $descriptionBelow = $this->getDescriptionBelow();
+        $hasDescriptions = filled($descriptionAbove) || filled($descriptionBelow);
+
+        if (
+            ($stateCount === 1) &&
+            (! $isBulleted) &&
+            (! $hasDescriptions) &&
+            (! $lineClamp)
+        ) {
+            ['attributes' => $itemAttributes, 'item' => $item] = $getItem(Arr::first($state), Arr::first($relatedRecords));
+
+            return [
+                'isEmpty' => false,
+                'layout' => 'single',
+                'attributes' => Frontend::attributes($attributes->merge($itemAttributes->getAttributes(), escape: false)),
+                'items' => [$item],
+            ];
+        }
+
+        $attributes = $attributes
+            ->class([
+                'fi-bulleted' => $isBulleted,
+                'fi-ta-text-has-line-breaks' => $isListWithLineBreaks,
+            ]);
+
+        $items = [];
+
+        foreach (array_values($state) as $stateItemIndex => $stateItem) {
+            ['attributes' => $itemAttributes, 'item' => $item] = $getItem($stateItem, $relatedRecords[$stateItemIndex] ?? null);
+
+            $items[] = [
+                ...$item,
+                'attributes' => Frontend::attributes($itemAttributes),
+                'isOverListLimit' => ($stateItemIndex + 1) > $listLimit,
+            ];
+        }
+
+        if ($hasDescriptions || $stateOverListLimitCount) {
+            $attributes = $attributes
+                ->class([
+                    'fi-ta-text-has-descriptions' => $hasDescriptions,
+                    'fi-ta-text-list-limited' => $stateOverListLimitCount,
+                ]);
+
+            return [
+                'isEmpty' => false,
+                'layout' => 'block',
+                'attributes' => Frontend::attributes($attributes),
+                'isParagraph' => ($stateCount === 1) && (! $isBulleted),
+                'descriptionAbove' => Frontend::text($descriptionAbove),
+                'descriptionBelow' => Frontend::text($descriptionBelow),
+                'items' => $items,
+                'listLimit' => $stateOverListLimitCount ? [
+                    'isExpandable' => $isLimitedListExpandable,
+                    'expandLabel' => $isLimitedListExpandable ? trans_choice('filament-tables::table.columns.text.actions.expand_list', $stateOverListLimitCount) : null,
+                    'collapseLabel' => $isLimitedListExpandable ? trans_choice('filament-tables::table.columns.text.actions.collapse_list', $stateOverListLimitCount) : null,
+                    'message' => $isLimitedListExpandable ? null : trans_choice('filament-tables::table.columns.text.more_list_items', $stateOverListLimitCount),
+                ] : null,
+            ];
+        }
+
+        return [
+            'isEmpty' => false,
+            'layout' => 'list',
+            'attributes' => Frontend::attributes($attributes),
+            'items' => $items,
+        ];
     }
 
     public function toEmbeddedHtml(): string

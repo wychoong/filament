@@ -18,6 +18,7 @@ use Filament\Support\Concerns\HasVerticalAlignment;
 use Filament\Support\Concerns\HasWidth;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\VerticalAlignment;
+use Filament\Support\Frontend\Contracts\SerializesToFrontend;
 use Filament\Support\Hosts\HostResolver;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Tables\Columns\Concerns\HasTooltip;
@@ -31,7 +32,7 @@ use LogicException;
 
 use function Filament\Support\generate_href_html;
 
-class Column extends ViewComponent
+class Column extends ViewComponent implements SerializesToFrontend
 {
     use CanAggregateRelatedModels;
     use CanGrow;
@@ -57,6 +58,7 @@ class Column extends ViewComponent
     use Concerns\HasRecord;
     use Concerns\HasRowLoop;
     use Concerns\InteractsWithTableQuery;
+    use Concerns\SerializesToFrontend;
     use HasAlignment;
     use HasCellState {
         getState as getBaseState;
