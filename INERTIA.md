@@ -447,6 +447,24 @@ Also: 55 files `use Livewire\Component`, mostly as a type; 21 `Livewire\Componen
 - **Moving a component changes `static::class`.** Table state that `InteractsWithTable` keeps in the session is keyed by the host's class, so `getTableSessionKey()` uses the older name for `Filament\Livewire\…` classes that have one (found by `TableSelectLivewireComponentTest`), and session state from before the move is still found.
 - **Verification:** full suite (`--parallel --exclude-group=serial`) 13331 passed, 74 skipped, 0 failed (`MixedInstallTest` did not fail); `vendor/bin/pest tests/src/Inertia` 120 passed; `composer test:inertia-only` 13 passed; `npm run test:js` 50 passed; `bin/check-install-states.sh` passed in all three states; PHPStan on the changed paths reports only "trait unused" notices, `method_exists()` "always true" notices on classes that path-limited runs now include, and two existing notices in the table serialiser.
 
+## Later: Inertia features and Livewire equivalents (spec only, not in the proof of concept)
+
+Recorded with the user; not implemented.
+
+### Inertia features to adopt later
+
+Link prefetching (sidebar items, row links); instant visits; optimistic updates with rollback (toggles, inline column edits, reorder, mark as read); infinite scroll and merged props (tables, notification lists); load-when-visible props (widgets, relation managers, tab badges); view transitions; SSR; remembered form state across back and forward; history encryption.
+
+### Livewire equivalents, as agreed
+
+- **Server-remembered component state:** not needed. State lives in React, the URL or the session; anything passing through the browser is untrusted and is re-derived on the server from the route or the session (no signed snapshot). The cost is migration effort for custom pages relying on public properties.
+- **Calling PHP from JavaScript:** Inertia-native forms are a visit or partial reload, `useHttp` for JSON, and Wayfinder routes. For Filament the callable unit is the action: a JavaScript helper along the lines of `callAction(name, arguments)` through the existing, authorised action endpoint. No generic method-call protocol.
+- **Events:** in the browser, standard JavaScript events and React context. Server to browser: events listed in a shared prop and fired as window events, as notifications travel now. Server-side `#[On]`: the listener requests a partial reload of the props it needs. Broadcasting: Laravel Echo's React hook triggering that reload.
+- **Streaming:** Laravel streamed and event-stream responses with Laravel's React stream hooks, compiled into the prebuilt bundle; beside Inertia, not part of it.
+- **Islands:** already covered by partial reloads of single props, deferred props, load-when-visible and per-prop polling; independent regions must use Inertia's async requests (reloads, polling, deferred, prefetch), not plain visits.
+- **Page boot cost:** every request, including a single widget's poll, runs the page's `mount()` (`PageController`) before the requested prop closures, inherited from Livewire's lifecycle; likewise `mountedActions` is rebuilt per request from what the browser sends. Performance only, unmeasured. Options later: make expensive mount steps (form fill) lazy per prop; narrow endpoints for widget polls and global search that skip the page's mount when they do not depend on page state. Measure first.
+- **Also lost, to be addressed later:** Blade as an extension surface (custom views, `ViewField` / `ViewColumn` / `ViewEntry`, Blade render hooks), Blade and Alpine plugins, embedded Livewire components in React panels, heavier `live()` requests than Livewire's diff, and the Livewire-based testing helpers.
+
 ## Custom components and theming (later round, design agreed with the user)
 
 Not implemented. This records the design agreed with the user for the round after the driver separation.
@@ -509,3 +527,17 @@ Not implemented. This records the design agreed with the user for the round afte
 - **FilePond interface.** FilePond with the plugins and options of `file-upload.js` (validation of types and sizes, previews of images, video and audio, EXIF orientation, automatic crop and resize with transform, panel layouts and aspect ratios, button and indicator positions, append, parallel uploads, the locales), in its own lazy chunk that sets `window.FilePond`. Its `process` step uploads to the endpoint above and puts the reference in the state; `revert` and `remove` take the file out of the state (and `remove` calls `deleteUploadedFile()`); stored files load from their URLs; reordering reorders the state.
 - **Not done:** the image editor in both interfaces (UI SDK `image-cropper` for the default one, Filament's Cropper editor for FilePond: `imageEditor()`, aspect ratio options, circle cropper, `automaticallyOpenImageEditorForAspectRatio()`), the avatar layout's round panel in the default interface, translated "Browse" and "Remove" labels in the default interface (English fallbacks), and `maxParallelUploads()` in the default interface (files upload in parallel).
 - **Tests.** `tests/src/Inertia/UploadsTest.php` on the fixture `UploadsPage` (a shared field with `image()` and `maxSize()`, an Inertia field with `filepond()`, `multiple()`, accepted types and an existing file, a disabled field): serialised props and stored file URLs; a valid upload stored temporarily with an opaque reference; validation failures (type, size, another field's types) storing nothing; refusals (unknown field, disabled field, no file, guest); saving moves files to the field's disk and directory and deletes the temporaries; a forged reference and another user's reference never saved; a temporary upload sent back as its reference; `filepond()` only on the Inertia class; the Inertia field refused in a Livewire component; and a browser walk uploading a PNG in the default interface and a text file in FilePond, then saving both. Pest Browser's HTTP server does not parse multipart bodies (`@TODO files` in its source), so that test adds a middleware that parses them (`tests/src/Fixtures/Inertia/Http/ParseMultipartBody.php`); the demo application (step 9) uploads through `php artisan serve`. Screenshot: `inertia-uploads`. The Livewire file upload and actions suites still pass (1596 tests).
+
+### Round 3 status (where this pass stopped)
+
+Steps 1 to 4 are done and committed (with the gaps listed in each step). Steps 5 to 9 were not started in this pass:
+
+- **5. Editors** (rich editor, markdown editor, code editor in lazy chunks, rich editor attachments through the upload endpoint): not done; the three fields still show the "not available in the React front end" placeholder (and throw `ViewNotAvailableException` in tests).
+- **6. Charts:** the chart widget still mounts Filament's prebuilt Alpine chart module through `components/widgets/alpine-component.ts`; replacing it with a direct Chart.js mount in its own chunk is not done.
+- **7. Table columns** beyond `TextColumn` and `IconColumn` (image, colour, editable columns with a column state endpoint, view columns, column groups, toggleable columns, layout columns, summaries): not done.
+- **8. Infolists** (every entry as data, view pages, `ViewAction` modals): not done.
+- **9. Demo and verification:** the demo script was not extended with a kitchen-sink resource, and no scratch demo was built in this pass; the file upload therefore has no real-server browser check outside Pest Browser (whose server needed the multipart middleware described in step 4).
+
+### Round 3 verification (after step 4)
+
+Full suite (`vendor/bin/pest --parallel --exclude-group=serial`): 13362 passed, 74 skipped, 0 failed (`MixedInstallTest` did not fail). `vendor/bin/pest tests/src/Inertia` (parallel, browser tests included): 151 passed. `composer test:inertia-only`: 13 passed. `npm run test:js`: 56 passed before the upload helpers' test was added, and `tests/js/inertia-fields.test.js` 7 passed after. `bin/check-install-states.sh inertia livewire both`: all three passed. PHPStan on the changed paths: only the existing "trait unused" notices of a path-limited run and the existing `Arr::isAssoc()` notice in the global search serialiser.
