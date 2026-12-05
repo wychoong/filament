@@ -13,10 +13,6 @@ import {
 import { Icon } from '../icon.tsx'
 import { Schema } from '../schema.tsx'
 import { Table, type TableNode } from '../table/table.tsx'
-import {
-    mountAlpineComponent,
-    type MountedAlpineComponent,
-} from './alpine-component.ts'
 
 type WidgetContent = {
     widget: string
@@ -46,7 +42,6 @@ type ChartNode = {
     emptyStateDescription: string | { html: string } | null
     emptyStateIcon: string | null
     assistiveContent: string | null
-    componentSrc: string
     loadingLabel: string
 }
 
@@ -156,6 +151,14 @@ function LoadingPlaceholder({ label }: { label: string }) {
     )
 }
 
+type MountedChart = { update: (data: any) => void; destroy: () => void }
+
+/** Chart.js and the chart logic, in a chunk loaded when the first chart is shown. */
+const loadCharts = () => import('./charts.ts')
+
+const refIn = (root: HTMLElement, name: string) =>
+    root.querySelector<HTMLElement>(`[data-ref="${name}"]`)
+
 /**
  * The options of a chart: an object, or developer-authored JavaScript (`RawJs`), evaluated as the Blade view
  * inlines it.
@@ -172,15 +175,15 @@ function resolveOptions(
 
 /**
  * A chart widget, with the markup of the `chart-widget` Blade view (a `fi-section` with the heading, the filter
- * select and the `fi-wi-chart-frame` with its canvas and colour elements). Filament's prebuilt `chart` Alpine
- * component draws it with Chart.js; new data from a poll or a filter change reaches it as Livewire's
- * `updateChartData` event would. Changing the filter visits the URL with the filter under the widget's prefix
+ * select and the `fi-wi-chart-frame` with its canvas and colour elements), drawn with Chart.js by `charts.ts` (the
+ * logic of Filament's `chart` Alpine component, loaded in its own chunk); new data from a poll or a filter change
+ * updates the chart in place. Changing the filter visits the URL with the filter under the widget's prefix
  * (`posts_chart_filter=week`), reloading the page's content and widgets.
  */
 function ChartWidget({ chart }: { chart: ChartNode }) {
     const { reloadPage } = usePage()
     const frame = useRef<HTMLDivElement>(null)
-    const mounted = useRef<MountedAlpineComponent | null>(null)
+    const mounted = useRef<MountedChart | null>(null)
     const [isLoading, setIsLoading] = useState(true)
     const [isCollapsed, setIsCollapsed] = useState(false)
     const dataKey = JSON.stringify(chart.cachedData)
@@ -194,34 +197,41 @@ function ChartWidget({ chart }: { chart: ChartNode }) {
 
         let isCancelled = false
 
-        const onReady = () => setIsLoading(false)
-        element.addEventListener('async-component-ready', onReady)
+        loadCharts().then(({ mountChart }) => {
+            if (isCancelled) {
+                return
+            }
 
-        mountAlpineComponent(
-            element,
-            chart.componentSrc,
-            {
-                cachedData: structuredClone(chart.cachedData),
-                options: resolveOptions(chart.options),
-                type: chart.type,
-            },
-            () => isCancelled,
-        ).then((component) => {
-            mounted.current = component
+            mounted.current = mountChart(
+                {
+                    root: element,
+                    canvas: refIn(element, 'canvas') as HTMLCanvasElement,
+                    backgroundColorElement: refIn(element, 'backgroundColorElement')!,
+                    borderColorElement: refIn(element, 'borderColorElement')!,
+                    textColorElement: refIn(element, 'textColorElement')!,
+                    gridColorElement: refIn(element, 'gridColorElement')!,
+                    tooltipBackgroundColorElement: refIn(element, 'tooltipBackgroundColorElement'),
+                    tooltipTextColorElement: refIn(element, 'tooltipTextColorElement'),
+                    tooltipBorderColorElement: refIn(element, 'tooltipBorderColorElement'),
+                },
+                {
+                    cachedData: structuredClone(chart.cachedData),
+                    options: resolveOptions(chart.options),
+                    type: chart.type,
+                },
+            )
+            setIsLoading(false)
         })
 
         return () => {
             isCancelled = true
-            element.removeEventListener('async-component-ready', onReady)
             mounted.current?.destroy()
             mounted.current = null
         }
-    }, [chart.componentSrc, chart.type, chart.isEmpty])
+    }, [chart.type, chart.isEmpty])
 
     useEffect(() => {
-        mounted.current?.dispatch('updateChartData', {
-            data: structuredClone(chart.cachedData),
-        })
+        mounted.current?.update(structuredClone(chart.cachedData))
     }, [dataKey])
 
     const hasHeading = isFilled(chart.heading)
@@ -471,9 +481,8 @@ function ChartWidget({ chart }: { chart: ChartNode }) {
 }
 
 /**
- * A stat's sparkline, drawn by Filament's prebuilt `stats-overview/stat/chart` Alpine component, with the
- * markup of the stat Blade view. New values from a poll reach it as Livewire's `updateStatsOverviewChartData`
- * event would.
+ * A stat's sparkline, drawn with Chart.js by `charts.ts` (the logic of the `stats-overview/stat/chart` Alpine
+ * component), with the markup of the stat Blade view. New values from a poll update it in place.
  */
 export function StatChart({
     chart,
@@ -483,11 +492,10 @@ export function StatChart({
         labels: Array<string | number>
         values: Array<number | null>
         class: string
-        componentSrc: string
     }
 }) {
     const element = useRef<HTMLDivElement>(null)
-    const mounted = useRef<MountedAlpineComponent | null>(null)
+    const mounted = useRef<MountedChart | null>(null)
     const valuesKey = JSON.stringify(chart.values)
 
     useEffect(() => {
@@ -499,17 +507,20 @@ export function StatChart({
 
         let isCancelled = false
 
-        mountAlpineComponent(
-            host,
-            chart.componentSrc,
-            {
-                key: chart.key,
-                labels: [...chart.labels],
-                values: [...chart.values],
-            },
-            () => isCancelled,
-        ).then((component) => {
-            mounted.current = component
+        loadCharts().then(({ mountStatChart }) => {
+            if (isCancelled) {
+                return
+            }
+
+            mounted.current = mountStatChart(
+                {
+                    root: host,
+                    canvas: refIn(host, 'canvas') as HTMLCanvasElement,
+                    backgroundColorElement: refIn(host, 'backgroundColorElement')!,
+                    borderColorElement: refIn(host, 'borderColorElement')!,
+                },
+                { labels: [...chart.labels], values: [...chart.values] },
+            )
         })
 
         return () => {
@@ -517,13 +528,10 @@ export function StatChart({
             mounted.current?.destroy()
             mounted.current = null
         }
-    }, [chart.componentSrc, chart.key])
+    }, [chart.key])
 
     useEffect(() => {
-        mounted.current?.dispatch('updateStatsOverviewChartData', {
-            key: chart.key,
-            data: [...chart.values],
-        })
+        mounted.current?.update([...chart.values])
     }, [valuesKey])
 
     return (

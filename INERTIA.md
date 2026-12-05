@@ -470,6 +470,12 @@ Also: 55 files `use Livewire\Component`, mostly as a type; 21 `Livewire\Componen
 - **Not done:** lazy-loaded entry state (evaluated when serialised, as for cells), a custom entry wrapper view (`entryWrapperView()`), table repeatable cells for hidden components (hidden components are not sent, so no empty `fi-hidden` cell keeps the column position).
 - **Tests:** `tests/src/Inertia/InfolistsTest.php` on the fixture `ViewPost` page (every entry's data, the hint and helper text schemas, a suffix action run through the action endpoint, a `ViewAction` modal with its infolist, and a browser walk including expanding a limited list). Screenshot: `inertia-infolist`. The fixture `CreatePost` keeps redirecting to the edit page now that the resource has a view page.
 
+### Step 3: charts without the Alpine adapter
+
+- **Direct Chart.js in a lazy chunk.** `components/widgets/charts.ts` (its own chunk, `chunks/charts-*.js`, loaded when the first chart or sparkline is shown) imports `chart.js/auto`, its colour helper and the Luxon adapter directly, and carries the logic of Filament's `chart` and `stats-overview/stat/chart` Alpine components without Alpine: the same option defaults (legend at the bottom, no animation, hidden x grid and borders, doughnut / pie / polar area legends with darkened strokes, polar area ticks), user options winning over theme values, colours read from the view's colour elements (background, border, text, grid, tooltip background / text / border) and the arc border from the surrounding background, the `--chart-*` and `--stat-chart-*` custom properties (through the widgets package's own `custom-properties.js`, imported as is), dataset normalisation (bar borders, scatter and line point colours), `window.filamentChartJsGlobalPlugins` / `filamentChartJsPlugins`, resizing and device pixel ratio changes. Theme changes (the `dark` class on `<html>`, or the system preference) re-apply colours with Chart.js' `'resize'` update, as the Alpine component does. React gives it the elements of the Blade markup and calls `update()` with new data from a poll or a filter change. The PHP chart API is unchanged (Chart.js config, `RawJs` options evaluated as Blade inlines them, filters in the URL, polling).
+- **Removed:** `components/widgets/alpine-component.ts` and its global `Alpine` shim (nothing else used them), and the `componentSrc` the chart and stat data sent.
+- **Tests:** `WidgetsTest.php` unchanged in substance (the browser walk draws the chart and the sparkline and polls).
+
 ## Later: Inertia features and Livewire equivalents (spec only, not in the proof of concept)
 
 Recorded with the user; not implemented.
@@ -556,7 +562,7 @@ Not implemented. This records the design agreed with the user for the round afte
 Steps 1 to 4 are done and committed (with the gaps listed in each step). Steps 5 to 9 were not started in this pass:
 
 - **5. Editors** (rich editor, markdown editor, code editor in lazy chunks, rich editor attachments through the upload endpoint): not done; the three fields still show the "not available in the React front end" placeholder (and throw `ViewNotAvailableException` in tests).
-- **6. Charts:** the chart widget still mounts Filament's prebuilt Alpine chart module through `components/widgets/alpine-component.ts`; replacing it with a direct Chart.js mount in its own chunk is not done.
+- **6. Charts:** done in round 4 step 3 (direct Chart.js).
 - **7. Table columns** beyond `TextColumn` and `IconColumn` (image, colour, editable columns with a column state endpoint, view columns, column groups, toggleable columns, layout columns, summaries): not done.
 - **8. Infolists** (every entry as data, view pages, `ViewAction` modals): not done.
 - **9. Demo and verification:** the demo script was not extended with a kitchen-sink resource, and no scratch demo was built in this pass; the file upload therefore has no real-server browser check outside Pest Browser (whose server needed the multipart middleware described in step 4).

@@ -171,8 +171,7 @@ it('sends a chart widget\'s data, options and filter, and reads the filter from 
     ])
         ->and($chart['filters'])->toBe([['value' => 'all', 'label' => 'All posts'], ['value' => 'published', 'label' => 'Published']])
         ->and($chart['cachedData']['datasets'][0]['data'])->toBe([0, 0, 3, 0, 0, 0])
-        ->and($chart['frameClass'])->toContain('fi-wi-chart-frame')
-        ->and($chart['componentSrc'])->toContain('chart');
+        ->and($chart['frameClass'])->toContain('fi-wi-chart-frame');
 
     $chart = dashboardWidgets($this->get('/react?posts_chart_filter=published')->assertOk())['posts-chart']['chart'];
 
@@ -181,8 +180,7 @@ it('sends a chart widget\'s data, options and filter, and reads the filter from 
 
     $stat = dashboardWidgets($this->get('/react')->assertOk())['posts-stats']['content']['components'][0]['schemas']['default']['components'][0]['props'];
 
-    expect($stat['chart'])->toMatchArray(['labels' => [0, 1, 2, 3], 'values' => [1, 3, 2, 3]])
-        ->and($stat['chart']['componentSrc'])->toContain('stats-overview/stat/chart');
+    expect($stat['chart'])->toMatchArray(['labels' => [0, 1, 2, 3], 'values' => [1, 3, 2, 3]]);
 });
 
 it('shows the dashboard\'s widgets in the browser, loading lazy ones, drawing charts and polling', function (): void {

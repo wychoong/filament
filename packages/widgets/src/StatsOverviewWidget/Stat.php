@@ -11,7 +11,6 @@ use Filament\Schemas\Components\Concerns\HasLabel;
 use Filament\Support\Concerns\HasColor;
 use Filament\Support\Concerns\HasPlaceholder;
 use Filament\Support\Enums\IconPosition;
-use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Widgets\View\Components\StatsOverviewWidgetComponent\StatComponent\ChartComponent;
@@ -217,7 +216,6 @@ class Stat extends Component
                     ->color(app()->bound(ChartComponent::class) ? ChartComponent::class : StatsOverviewWidgetStatChartComponent::class, $this->getChartColor() ?? 'gray')
                     ->class(['fi-wi-stats-overview-stat-chart'])
                     ->get('class'),
-                'componentSrc' => FilamentAsset::getAlpineComponentSrc('stats-overview/stat/chart', 'filament/widgets'),
             ] : null,
         ];
     }

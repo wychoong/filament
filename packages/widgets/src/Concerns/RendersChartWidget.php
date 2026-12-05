@@ -5,7 +5,6 @@ namespace Filament\Widgets\Concerns;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
-use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Frontend\Frontend;
 use Filament\Support\RawJs;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
@@ -199,7 +198,6 @@ trait RendersChartWidget
             'emptyStateDescription' => Frontend::text($this->getEmptyStateDescription()),
             'emptyStateIcon' => Frontend::icon($this->getEmptyStateIcon()),
             'assistiveContent' => is_string($assistiveContent) ? $assistiveContent : null,
-            'componentSrc' => FilamentAsset::getAlpineComponentSrc('chart', 'filament/widgets'),
             'loadingLabel' => __('filament::loading.label'),
         ];
     }
