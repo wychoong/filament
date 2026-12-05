@@ -19,7 +19,6 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Filament\Tests\Fixtures\Models\Post;
-use Livewire\Attributes\Url;
 
 /**
  * A table with a columns layout: a split holding a stack and a column, a collapsible panel holding a grid, cards in a
@@ -34,9 +33,6 @@ class LayoutColumnsPage extends Page implements HasTable
     protected static ?string $title = 'Layout columns';
 
     protected static bool $shouldRegisterNavigation = false;
-
-    #[Url(as: 'sort')]
-    public ?string $tableSort = null;
 
     public function content(Schema $schema): Schema
     {

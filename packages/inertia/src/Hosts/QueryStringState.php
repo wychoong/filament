@@ -28,6 +28,11 @@ class QueryStringState
      * @var array<string, string>
      */
     public const EXTRA_PROPERTIES = [
+        // A page's own table keeps its search, sort and filters in the URL even without `#[Url]` (which only list
+        // pages carry), as the browser has no other place to keep them between requests.
+        'tableSearch' => 'search',
+        'tableSort' => 'sort',
+        'tableFilters' => 'filters',
         'tableRecordsPerPage' => 'perPage',
         'tableGrouping' => 'group',
         'isTableReordering' => 'reordering',
