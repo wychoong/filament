@@ -89,8 +89,9 @@ if [ ! -f .env ]; then
 fi
 
 set_env() {
-    if grep -q "^#\? \?$1=" .env; then
-        sed -i.bak "s|^#\? \?$1=.*|$1=$2|" .env && rm -f .env.bak
+    # Extended expressions, because BSD `sed` on macOS does not support `\?` in basic ones.
+    if grep -qE "^(# ?)?$1=" .env; then
+        sed -i.bak -E "s|^(# ?)?$1=.*|$1=$2|" .env && rm -f .env.bak
     else
         echo "$1=$2" >> .env
     fi
