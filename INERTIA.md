@@ -440,3 +440,27 @@ Also: 55 files `use Livewire\Component`, mostly as a type; 21 `Livewire\Componen
   4. **Filament's own HTML built with Blade or `HtmlString`**, reached by built-in pages a React panel serves: the login form's "Forgot password?" hint (`Blade::render('<x-filament::link …>')`), the login and register subheadings ("or sign up", "or sign in", `HtmlString` around an action's `toHtml()`), the email verification prompt text, and the MFA set-up modal (description rendered with `Blade::render()`, QR code and recovery codes as `HtmlString`). These can be data: a hint action (`hintAction()`), `Text`/`Actions` schema components and an image entry for the QR code. Not changed in this pass because each changes the Livewire markup that the Livewire suite asserts; the proposal is to change them in both drivers together.
   5. **Font providers and `Js` / `Css` assets** produce HTML for the root view's `<head>` only, which is the Inertia root view (server-rendered by design).
   6. **Custom views**: a page, widget, column, entry, field, component or modal with its own `$view` / `view()` maps to a React component of that name and shows the placeholder until one is registered; nothing is rendered with Blade (see "Custom components and theming").
+
+## Custom components and theming (later round, design agreed with the user)
+
+Not implemented. This records the design agreed with the user for the round after the driver separation.
+
+### Custom components
+
+- **Tier 1: plain JavaScript, no build.** The existing JS renderer contract (`JsComponent`, `JsField`, JS widgets: a module that default-exports a mount function returning `update()` / `destroy()`) stays the zero-build path. It already works in React panels (milestone 5) and needs no shared React instance.
+- **Tier 2: the normal path for React components.** The application builds only its own `.tsx` files with its own Vite. `react`, `react-dom`, `react/jsx-runtime` and a public `@filament/react` API are externals, resolved at runtime through an import map to Filament's prebuilt ES module chunks, so nothing from `vendor` or Filament's `node_modules` is compiled by the application. The built file is registered as a Filament asset and loaded on demand, as Alpine components are today (`loadedOnRequest()`), when a node with its component name is rendered. Plugins ship their components prebuilt the same way.
+- **PHP side unchanged.** `$view` is the component name, as it is today for the built-ins (see "The view name as the component name"): a class with `protected string $view = 'acme.rating'` renders the React component registered as `acme.rating`.
+- **Replacing a built-in** is done by extending the class and pointing `$view` at an own component, or by an own class. Built-in names are not reused or overridden, so no application ever compiles Filament's React source.
+- **There is no JavaScript full-build tier** (no "eject" that rebuilds Filament's bundle in the application).
+
+### Theming
+
+- **Tokens, no build.** CSS variables: colours through `->colors()` as today, plus shadcn-style tokens (radius, font, spacing, surfaces), set from PHP on the panel and emitted in the root view.
+- **Full overhaul.** Filament's existing custom theme build (CSS only, `php artisan make:filament-theme`) overriding `fi-*` classes. React emits the same `fi-*` classes and markup as Blade, so one theme serves both drivers.
+
+### Prerequisites and unknowns
+
+- A stable, versioned `@filament/react` surface: field state and errors (`useField()`), calling actions, schema refresh, layout primitives (section, grid, modal, dropdown, icon), and the registry (`registerComponents()`). Everything not exported is internal.
+- The prebuilt bundle rebuilt as shared ES module chunks (React, Inertia, UI SDK and `@filament/react` as separate chunks named in the import map) instead of today's single `app.js`.
+- Hot reload with React coming from an import map is unproven: Vite's React refresh expects to own React. Spike first; it may need a development mode in which Filament serves its chunks to the application's dev server.
+- Check which non-colour values the shipped CSS actually reads from variables before promising tokens for them; values compiled into utilities would need the CSS to be rebuilt to read variables.
