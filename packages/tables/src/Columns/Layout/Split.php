@@ -6,6 +6,7 @@ use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasFromBreakpoint;
 use Filament\Tables\Columns\Column;
+use Illuminate\View\ComponentAttributeBag;
 
 class Split extends Component implements HasEmbeddedView
 {
@@ -32,11 +33,7 @@ class Split extends Component implements HasEmbeddedView
 
     public function toEmbeddedHtml(): string
     {
-        $attributes = $this->getExtraAttributeBag()
-            ->class([
-                'fi-ta-split',
-                filled($fromBreakpoint = $this->getFromBreakpoint()) ? "{$fromBreakpoint}:fi-ta-split" : 'default:fi-ta-split',
-            ]);
+        $attributes = $this->getContainerAttributeBag();
 
         $record = $this->getRecord();
         $recordKey = $this->getRecordKey();
@@ -51,5 +48,14 @@ class Split extends Component implements HasEmbeddedView
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    protected function getContainerAttributeBag(): ComponentAttributeBag
+    {
+        return $this->getExtraAttributeBag()
+            ->class([
+                'fi-ta-split',
+                filled($fromBreakpoint = $this->getFromBreakpoint()) ? "{$fromBreakpoint}:fi-ta-split" : 'default:fi-ta-split',
+            ]);
     }
 }

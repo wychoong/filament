@@ -8,6 +8,7 @@ use Filament\Support\Concerns\HasAlignment;
 use Filament\Support\Enums\Alignment;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\Concerns\HasSpace;
+use Illuminate\View\ComponentAttributeBag;
 
 class Stack extends Component implements HasEmbeddedView
 {
@@ -35,23 +36,7 @@ class Stack extends Component implements HasEmbeddedView
 
     public function toEmbeddedHtml(): string
     {
-        $alignment = $this->getAlignment() ?? Alignment::Start;
-
-        if (! $alignment instanceof Alignment) {
-            $alignment = filled($alignment) ? (Alignment::tryFrom($alignment) ?? $alignment) : null;
-        }
-
-        $attributes = $this->getExtraAttributeBag()
-            ->class([
-                'fi-ta-stack',
-                ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : $alignment,
-                match ($space = $this->getSpace()) {
-                    1 => 'fi-gap-sm',
-                    2 => 'fi-gap-md',
-                    3 => 'fi-gap-lg',
-                    default => $space,
-                },
-            ]);
+        $attributes = $this->getContainerAttributeBag();
 
         $record = $this->getRecord();
         $recordKey = $this->getRecordKey();
@@ -66,5 +51,26 @@ class Stack extends Component implements HasEmbeddedView
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    protected function getContainerAttributeBag(): ComponentAttributeBag
+    {
+        $alignment = $this->getAlignment() ?? Alignment::Start;
+
+        if (! $alignment instanceof Alignment) {
+            $alignment = filled($alignment) ? (Alignment::tryFrom($alignment) ?? $alignment) : null;
+        }
+
+        return $this->getExtraAttributeBag()
+            ->class([
+                'fi-ta-stack',
+                ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : $alignment,
+                match ($space = $this->getSpace()) {
+                    1 => 'fi-gap-sm',
+                    2 => 'fi-gap-md',
+                    3 => 'fi-gap-lg',
+                    default => $space,
+                },
+            ]);
     }
 }

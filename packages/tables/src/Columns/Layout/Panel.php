@@ -5,6 +5,7 @@ namespace Filament\Tables\Columns\Layout;
 use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Tables\Columns\Column;
+use Illuminate\View\ComponentAttributeBag;
 
 class Panel extends Component implements HasEmbeddedView
 {
@@ -29,8 +30,7 @@ class Panel extends Component implements HasEmbeddedView
 
     public function toEmbeddedHtml(): string
     {
-        $attributes = $this->getExtraAttributeBag()
-            ->class(['fi-ta-panel']);
+        $attributes = $this->getContainerAttributeBag();
 
         $record = $this->getRecord();
         $recordKey = $this->getRecordKey();
@@ -45,5 +45,11 @@ class Panel extends Component implements HasEmbeddedView
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    protected function getContainerAttributeBag(): ComponentAttributeBag
+    {
+        return $this->getExtraAttributeBag()
+            ->class(['fi-ta-panel']);
     }
 }

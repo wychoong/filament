@@ -18,8 +18,10 @@ use Filament\Support\View\Components\LinkComponent;
 use Filament\Support\View\SupportIconAlias;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\ColumnGroup;
+use Filament\Tables\Columns\Layout\Component as ColumnLayoutComponent;
 use Filament\Tables\Columns\Summarizers\Summarizer;
 use Filament\Tables\Enums\ColumnManagerResetActionPosition;
+use Filament\Tables\Enums\RecordActionsPosition;
 use Filament\Tables\Grouping\Group;
 use Filament\Tables\View\TablesIconAlias;
 use Illuminate\Contracts\Pagination\CursorPaginator;
@@ -80,6 +82,7 @@ trait SerializesToFrontend
             'summaryRows' => $this->getFrontendTrailingSummaryRows($records, $columns),
             'grouping' => $this->getFrontendGrouping(),
             'columnManager' => $this->getFrontendColumnManager(),
+            'columnsLayout' => $this->getFrontendColumnsLayout(),
             'hasRecordActions' => $this->hasRenderRecordActions(),
             'recordActionsAlignment' => match ($this->getRenderRecordActionsAlignment()) {
                 Alignment::Center => 'fi-align-center',
@@ -241,6 +244,10 @@ trait SerializesToFrontend
         $recordUrl = $this->getRecordUrl($record);
         $recordAction = $recordUrl ? null : $this->getRecordAction($record);
 
+        if ($this->hasColumnsLayout()) {
+            return $this->getFrontendLayoutRecord($record, $recordKey, $rowLoop, $recordUrl, $recordAction, $isSelectionEnabled);
+        }
+
         $cells = [];
 
         foreach ($columns as $column) {
@@ -269,6 +276,159 @@ trait SerializesToFrontend
                 ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
                 ->values()
                 ->all(),
+        ];
+    }
+
+    /**
+     * A record of a table with a columns layout (`Split`, `Stack`, `Panel`, `Grid`), as `generateGridRecordHtml()`
+     * renders it: the layout's components as a tree (`layout`), each column with its cell's data, the collapsible
+     * layout (`collapsible`, with whether it starts collapsed), and the record's own URL or action, which wraps the
+     * whole layout rather than each cell.
+     *
+     * @param  Model | array<string, mixed>  $record
+     * @return array<string, mixed>
+     */
+    protected function getFrontendLayoutRecord(Model | array $record, string $recordKey, ?stdClass $rowLoop, ?string $recordUrl, ?string $recordAction, bool $isSelectionEnabled): array
+    {
+        $layout = array_values(array_filter(array_map(
+            fn (Column | ColumnLayoutComponent $component): ?array => $this->getFrontendLayoutNode($component, $record, $recordKey, $rowLoop),
+            $this->getColumnsLayout(),
+        )));
+
+        $collapsibleLayout = $this->getCollapsibleColumnsLayout()?->record($record)->recordKey($recordKey)->rowLoop($rowLoop);
+
+        return [
+            'key' => $recordKey,
+            'class' => implode(' ', array_filter([
+                'fi-ta-record',
+                ($recordUrl || $recordAction) ? 'fi-clickable' : null,
+                ...$this->getRecordClasses($record),
+            ])),
+            'isSelectable' => $isSelectionEnabled && $this->isRecordSelectable($record),
+            'checkboxLabel' => __('filament-tables::table.fields.bulk_select_record.label', ['key' => $recordKey]),
+            'cells' => [],
+            'layout' => $layout,
+            'collapsible' => ($collapsibleLayout && $collapsibleLayout->isVisible()) ? [
+                'isCollapsed' => $collapsibleLayout->isCollapsed(),
+                'label' => __('filament-tables::table.actions.toggle_record_content.label', ['key' => $recordKey]),
+                // The collapsible layout's own element, without the element that would place it in a parent layout.
+                'node' => [...$this->getFrontendLayoutNode($collapsibleLayout, $record, $recordKey, $rowLoop), 'wrapper' => null],
+            ] : null,
+            'url' => (! $this->isReordering()) ? $recordUrl : null,
+            'shouldOpenUrlInNewTab' => filled($recordUrl) && $this->shouldOpenRecordUrlInNewTab($record),
+            'action' => ((! $this->isReordering()) && filled($recordAction) && $this->getAction($recordAction)) ? [
+                'name' => $recordAction,
+                'arguments' => [],
+                'context' => ['table' => true, 'recordKey' => $recordKey],
+            ] : null,
+            'actions' => collect($this->getVisibleRenderRecordActions($record))
+                ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * A node of a record's columns layout: a layout component with its own element's attributes, the element placing
+     * it in its parent (`renderInLayout()`), and its components; or a column, with the element placing it and its
+     * cell's data. A column in a layout links only to its own URL or action (`Column::renderInLayout()`), and is
+     * displayed inline, as Blade sets it. Hidden components are left out.
+     *
+     * @param  Model | array<string, mixed>  $record
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendLayoutNode(Column | ColumnLayoutComponent $component, Model | array $record, string $recordKey, ?stdClass $rowLoop): ?array
+    {
+        $component->record($record)->recordKey($recordKey)->rowLoop($rowLoop);
+
+        if ($component->isHidden()) {
+            return null;
+        }
+
+        if ($component instanceof ColumnLayoutComponent) {
+            return [
+                'kind' => 'layout',
+                'type' => $component->getFrontendType(),
+                'wrapper' => Frontend::attributes($component->getLayoutAttributeBag()),
+                'attributes' => $component->getFrontendContainerAttributes(),
+                'components' => array_values(array_filter(array_map(
+                    fn (Column | ColumnLayoutComponent $child): ?array => $this->getFrontendLayoutNode($child, $record, $recordKey, $rowLoop),
+                    $component->getComponents(),
+                ))),
+            ];
+        }
+
+        $component->inline();
+        $alignment = $component->getAlignment();
+
+        return [
+            'kind' => 'column',
+            'name' => $component->getName(),
+            'wrapper' => Frontend::attributes((new FilamentComponentAttributeBag)
+                ->gridColumn($component->getColumnSpan(), $component->getColumnStart())
+                ->class([
+                    'fi-growable' => $component->canGrow(),
+                    (filled($hiddenFrom = $component->getHiddenFrom()) ? "{$hiddenFrom}:fi-hidden" : ''),
+                    (filled($visibleFrom = $component->getVisibleFrom()) ? "{$visibleFrom}:fi-visible" : ''),
+                    ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : (is_string($alignment) ? $alignment : ''),
+                ])),
+            'cell' => [
+                ...$component->toFrontendCellArray(),
+                ...$this->getFrontendCellTarget($component, $record, $recordKey, null, null),
+            ],
+        ];
+    }
+
+    /**
+     * What a table with a columns layout renders instead of the table element (`generateGridRecordsHtml()`): the list
+     * of records with the content grid, the record actions' classes, the collapse button's icon, and the content
+     * header's sorting settings (`generateContentHeaderHtml()`).
+     *
+     * @return array<string, mixed> | null
+     */
+    protected function getFrontendColumnsLayout(): ?array
+    {
+        if (! $this->hasColumnsLayout()) {
+            return null;
+        }
+
+        $contentGrid = $this->getContentGrid();
+        $sortableColumns = $this->isReordering() ? [] : array_filter(
+            $this->getVisibleColumns(),
+            fn (Column $column): bool => $column->isSortable(),
+        );
+
+        return [
+            'content' => Frontend::attributes((new FilamentComponentAttributeBag)
+                ->when($contentGrid, fn (FilamentComponentAttributeBag $attributes) => $attributes->grid($contentGrid))
+                ->class([
+                    'fi-ta-content',
+                    'fi-ta-content-grid' => $contentGrid,
+                    'fi-ta-content-grouped' => (bool) $this->getGrouping(),
+                ])),
+            'label' => $this->getPluralModelLabel(),
+            'recordActionsClass' => Arr::toCssClasses([
+                'fi-ta-actions fi-wrapped sm:fi-not-wrapped',
+                match ($this->getRenderRecordActionsAlignment() ?? Alignment::Start) {
+                    Alignment::Center => 'fi-align-center',
+                    Alignment::End => 'fi-align-end',
+                    default => 'fi-align-start',
+                } => (bool) $contentGrid,
+                'fi-align-start md:fi-align-end' => ! $contentGrid,
+                'fi-ta-actions-before-columns-position' => $this->getRecordActionsPosition() === RecordActionsPosition::BeforeColumns,
+            ]),
+            'collapseIcon' => Frontend::icon(Heroicon::ChevronDown, TablesIconAlias::COLUMNS_COLLAPSE_BUTTON),
+            'sorting' => count($sortableColumns) ? [
+                'options' => array_values(array_map(
+                    fn (Column $column): array => ['value' => $column->getName(), 'label' => (string) $column->getLabel()],
+                    $sortableColumns,
+                )),
+                'defaultLabel' => (string) $this->getDefaultSortOptionLabel(),
+                'columnLabel' => __('filament-tables::table.sorting.fields.column.label'),
+                'directionLabel' => __('filament-tables::table.sorting.fields.direction.label'),
+                'ascLabel' => __('filament-tables::table.sorting.fields.direction.options.asc'),
+                'descLabel' => __('filament-tables::table.sorting.fields.direction.options.desc'),
+            ] : null,
         ];
     }
 
@@ -399,7 +559,8 @@ trait SerializesToFrontend
      */
     protected function getFrontendGroupSummaryRow(Group $group, Model | array | null $record, ?string $key, string | Htmlable | null $title, array $columns): ?array
     {
-        if ($this->isReordering() || (! $this->hasRenderSummary()) || ($record === null)) {
+        // Summaries of tables with a columns layout are not rendered in the front end yet.
+        if ($this->isReordering() || (! $this->hasRenderSummary()) || ($record === null) || $this->hasColumnsLayout()) {
             return null;
         }
 
@@ -426,7 +587,7 @@ trait SerializesToFrontend
      */
     protected function getFrontendTrailingSummaryRows(Collection | Paginator | CursorPaginator $records, array $columns): array
     {
-        if ((! count($records)) || $this->isReordering() || (! $this->hasRenderSummary())) {
+        if ((! count($records)) || $this->isReordering() || (! $this->hasRenderSummary()) || $this->hasColumnsLayout()) {
             return [];
         }
 

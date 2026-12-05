@@ -33,6 +33,14 @@ import { Tooltip } from '../tooltip.tsx'
 import type { CellNode, ColumnComponentProps, ColumnNode } from './columns.tsx'
 import { StatChart, Widget } from '../widgets/widgets.tsx'
 import { TableContext, type TableContextValue } from './table-context.tsx'
+import { Cell } from './cell.tsx'
+import {
+    ContentHeader,
+    GridRecords,
+    layoutColumnComponents,
+    type ColumnsLayoutNode,
+    type LayoutRecordNode,
+} from './table-layout.tsx'
 import {
     ColumnGroupsRow,
     ColumnManager,
@@ -109,6 +117,7 @@ export type TableNode = {
     summaryRows?: SummaryRowNode[]
     grouping?: GroupingNode | null
     columnManager?: ColumnManagerNode | null
+    columnsLayout?: ColumnsLayoutNode | null
     hasRecordActions: boolean
     recordActionsAlignment: string | null
     recordActionsColumnLabel: Text
@@ -340,6 +349,17 @@ export function Table({
         )
 
     const isSelectionEnabled = table.selection.isEnabled
+
+    const pageCheckbox = (
+        <input
+            type="checkbox"
+            autoComplete="off"
+            aria-label={table.selection.pageCheckboxLabel}
+            className="fi-ta-page-checkbox fi-checkbox-input"
+            checked={isPageSelected}
+            onChange={togglePage}
+        />
+    )
     const grouping = table.grouping ?? null
     const columnManager = table.columnManager ?? null
     const hasHeaderToolbar =
@@ -381,6 +401,9 @@ export function Table({
                     className={classNames('fi-ta-ctn', {
                         'fi-ta-ctn-with-header': hasHeading || hasHeaderToolbar,
                         'fi-ta-ctn-with-footer': table.pagination !== null,
+                        'fi-ta-ctn-with-content-layout': Boolean(
+                            table.columnsLayout,
+                        ),
                     })}
                 >
                     <div className="fi-ta-main">
@@ -536,7 +559,45 @@ export function Table({
                         )}
 
                         <div className="fi-ta-content-ctn fi-fixed-positioning-context">
-                            {hasRecords ? (
+                            {hasRecords && table.columnsLayout ? (
+                                <>
+                                    <ContentHeader
+                                        layout={table.columnsLayout}
+                                        sort={table.sort}
+                                        pageCheckbox={
+                                            isSelectionEnabled
+                                                ? pageCheckbox
+                                                : null
+                                        }
+                                        onSort={(sort) =>
+                                            visit({
+                                                [table.queryString.sort ??
+                                                'sort']: sort,
+                                            })
+                                        }
+                                    />
+                                    <GridRecords
+                                        layout={table.columnsLayout}
+                                        records={
+                                            table.records as LayoutRecordNode[]
+                                        }
+                                        columns={table.columns}
+                                        selected={selected}
+                                        collapsedGroups={collapsedGroups}
+                                        collapseIcon={
+                                            grouping?.collapseIcon ?? null
+                                        }
+                                        isGroupsOnly={Boolean(
+                                            grouping?.isGroupsOnly,
+                                        )}
+                                        isGroupCollapsible={Boolean(
+                                            grouping?.isCollapsible,
+                                        )}
+                                        isReordering={false}
+                                        onToggleRecord={toggleRecord}
+                                    />
+                                </>
+                            ) : hasRecords ? (
                                 <table
                                     aria-label={table.accessibleLabel}
                                     className="fi-ta-table"
@@ -559,17 +620,7 @@ export function Table({
                                                     scope="col"
                                                     className="fi-ta-cell fi-ta-selection-cell"
                                                 >
-                                                    <input
-                                                        type="checkbox"
-                                                        autoComplete="off"
-                                                        aria-label={
-                                                            table.selection
-                                                                .pageCheckboxLabel
-                                                        }
-                                                        className="fi-ta-page-checkbox fi-checkbox-input"
-                                                        checked={isPageSelected}
-                                                        onChange={togglePage}
-                                                    />
+                                                    {pageCheckbox}
                                                 </th>
                                             )}
 
@@ -806,85 +857,6 @@ export function Table({
             </div>
         </TableContext.Provider>
     )
-}
-
-/**
- * A cell, as `Column::renderInTableCell()` renders it: the column's component (looked up by the column's
- * view name, or the "not available" placeholder) inside a link to the column's or record's URL, a button
- * that mounts the column's or record's action, or a `div`.
- */
-function Cell({ cell, column }: { cell: CellNode; column: ColumnNode }) {
-    const { mountAction } = usePage()
-    const ColumnComponent = resolveComponent(
-        column.type,
-    ) as ComponentType<ColumnComponentProps> | null
-    const isInteractive = Boolean(cell.url || cell.action)
-
-    const content = ColumnComponent ? (
-        <ColumnComponent
-            node={{
-                type: column.type,
-                kind: 'column',
-                key: column.name,
-                statePath: null,
-                visibility: null,
-                props: cell.props,
-                schemas: {},
-            }}
-            column={column}
-            cell={cell}
-            isInteractive={isInteractive}
-        />
-    ) : (
-        <MissingView view={column.type} />
-    )
-
-    const className = classNames('fi-ta-col', {
-        'fi-ta-col-has-column-url': cell.hasColumnUrl,
-    })
-
-    if (cell.url) {
-        if (cell.shouldOpenUrlInNewTab) {
-            return (
-                <a
-                    href={cell.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={className}
-                >
-                    {content}
-                </a>
-            )
-        }
-
-        // The URL of a record of the same panel is visited through Inertia; others load the page.
-        return (
-            <Link href={cell.url} className={className}>
-                {content}
-            </Link>
-        )
-    }
-
-    if (cell.action) {
-        const action = cell.action
-
-        return (
-            <button
-                type="button"
-                className={className}
-                onClick={(event) => {
-                    event.preventDefault()
-                    event.stopPropagation()
-                    // Whether it has a modal is not known here: the server runs it when it has none.
-                    mountAction(action, true)
-                }}
-            >
-                {content}
-            </button>
-        )
-    }
-
-    return <div className={className}>{content}</div>
 }
 
 function ColumnHeader({
@@ -1385,6 +1357,7 @@ function PaginationItem({
 }
 
 export const tableComponents = {
+    ...layoutColumnComponents,
     'Filament\\Schemas\\Components\\EmbeddedTable': EmbeddedTable,
     'filament-schemas::components.livewire': EmbeddedComponent,
     'filament-widgets::stats-overview-widget.stat': Stat,

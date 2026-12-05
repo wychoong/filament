@@ -3,10 +3,12 @@
 namespace Filament\Tables\Columns\Layout;
 
 use Closure;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Components\ViewComponent;
 use Filament\Support\Concerns\CanGrow;
 use Filament\Support\Concerns\CanSpanColumns;
 use Filament\Support\Concerns\HasExtraAttributes;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Hosts\HostClosureDependency;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Tables\Columns\Column;
@@ -18,7 +20,9 @@ use Filament\Tables\Columns\Concerns\HasRowLoop;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
+use Illuminate\View\ComponentAttributeBag;
 use LogicException;
+use ReflectionMethod;
 
 class Component extends ViewComponent
 {
@@ -175,7 +179,24 @@ class Component extends ViewComponent
             return null;
         }
 
-        $attributes = (new FilamentComponentAttributeBag)
+        $attributes = $this->getLayoutAttributeBag();
+
+        ob_start(); ?>
+
+        <div <?= $attributes->toHtml() ?>>
+            <?= $this->toHtml() ?>
+        </div>
+
+        <?php return new HtmlString(ob_get_clean());
+    }
+
+    /**
+     * The attributes of the element that places the component in its parent layout: its grid column, whether it
+     * grows, and the breakpoints it is hidden or visible from.
+     */
+    public function getLayoutAttributeBag(): FilamentComponentAttributeBag
+    {
+        return (new FilamentComponentAttributeBag)
             ->gridColumn(
                 $this->getColumnSpan(),
                 $this->getColumnStart(),
@@ -185,13 +206,40 @@ class Component extends ViewComponent
                 (filled($hiddenFrom = $this->getHiddenFrom()) ? "{$hiddenFrom}:fi-hidden" : ''),
                 (filled($visibleFrom = $this->getVisibleFrom()) ? "{$visibleFrom}:fi-visible" : ''),
             ]);
+    }
 
-        ob_start(); ?>
+    /**
+     * The attributes of the component's own element, around its components.
+     */
+    protected function getContainerAttributeBag(): ComponentAttributeBag
+    {
+        return $this->getExtraAttributeBag();
+    }
 
-        <div <?= $attributes->toHtml() ?>>
-            <?= $this->toHtml() ?>
-        </div>
+    /**
+     * The name the front end looks the component up by: its view when it has one (`View`), otherwise the class that
+     * declares its embedded HTML, as for columns.
+     */
+    #[Unexposed]
+    public function getFrontendType(): string
+    {
+        if ($this->hasView()) {
+            return $this->getView();
+        }
 
-        <?php return new HtmlString(ob_get_clean());
+        $embeddedHtmlClass = (new ReflectionMethod($this, 'toEmbeddedHtml'))->getDeclaringClass()->getName();
+
+        return ($embeddedHtmlClass === ViewComponent::class) ? static::class : $embeddedHtmlClass;
+    }
+
+    /**
+     * The class and style of the component's own element, for a JavaScript front end.
+     *
+     * @return array{class: ?string, style: ?string}
+     */
+    #[Unexposed]
+    public function getFrontendContainerAttributes(): array
+    {
+        return Frontend::attributes($this->getContainerAttributeBag());
     }
 }
