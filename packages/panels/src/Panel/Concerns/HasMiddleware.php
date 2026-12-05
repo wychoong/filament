@@ -2,11 +2,9 @@
 
 namespace Filament\Panel\Concerns;
 
+use Filament\Facades\Filament;
 use Filament\Http\Middleware\IdentifyTenant;
-use Filament\Support\Drivers\InstalledDrivers;
 use Illuminate\Routing\Router;
-use Illuminate\Support\Str;
-use Livewire\Livewire;
 
 trait HasMiddleware
 {
@@ -127,7 +125,7 @@ trait HasMiddleware
     protected function registerLivewirePersistentMiddleware(): void
     {
         app()->booted(function (): void {
-            if ((! InstalledDrivers::hasLivewire()) || $this->usesInertia()) {
+            if ($this->usesInertia() || (! Filament::hasFrontendDriver('livewire'))) {
                 return;
             }
 
@@ -138,10 +136,7 @@ trait HasMiddleware
                 ...($this->hasTenantBilling() ? [$this->getTenantBillingProvider()->getSubscribedMiddleware()] : []),
             ]);
 
-            Livewire::addPersistentMiddleware(array_map(
-                static fn (string $middleware): string => Str::before($middleware, ':'),
-                array_filter($middleware, 'is_string'),
-            ));
+            Filament::getFrontendDriver('livewire', $this)->registerPersistentMiddleware(array_values(array_filter($middleware, 'is_string')));
 
             $this->livewirePersistentMiddleware = [];
         });

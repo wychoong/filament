@@ -5,6 +5,7 @@ namespace Filament\Actions\Concerns;
 use AnourValar\EloquentSerialize\Facades\EloquentSerializeFacade;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Actions\ExportAction;
 use Filament\Actions\ExportBulkAction;
 use Filament\Actions\Exports\Enums\Contracts\ExportFormat as ExportFormatInterface;
@@ -32,7 +33,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Number;
-use Livewire\Component;
 use LogicException;
 
 trait CanExportRecords
@@ -180,11 +180,11 @@ trait CanExportRecords
             ...$action->getExporter()::getOptionsFormComponents(),
         ]);
 
-        $this->action(function (ExportAction | ExportBulkAction $action, array $data, Component $livewire): void {
+        $this->action(function (ExportAction | ExportBulkAction $action, array $data, HasActions $host): void {
             $exporter = $action->getExporter();
 
-            if ($livewire instanceof HasTable) {
-                $query = $livewire->getTableQueryForExport();
+            if ($host instanceof HasTable) {
+                $query = $host->getTableQueryForExport();
             } else {
                 $query = $exporter::getModel()::query();
             }

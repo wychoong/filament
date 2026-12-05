@@ -3,7 +3,7 @@
 namespace Filament\Schemas\Components\Concerns;
 
 use Closure;
-use Filament\Support\Livewire\Partials\PartialsComponentHook;
+use Filament\Support\Hosts\Hosts;
 use LogicException;
 
 trait CanPartiallyRender
@@ -61,7 +61,7 @@ trait CanPartiallyRender
 
     public function partiallyRender(): void
     {
-        app(PartialsComponentHook::class)->renderPartial($this->getLivewire(), function (): array {
+        Hosts::for($this->getLivewire())->renderPartial($this->getLivewire(), function (): array {
             $key = $this->getKey();
 
             if (blank($key)) {
@@ -82,6 +82,6 @@ trait CanPartiallyRender
 
     public function skipRender(): void
     {
-        app(PartialsComponentHook::class)->skipPartialRender($this->getLivewire());
+        Hosts::for($this->getLivewire())->skipPartialRender($this->getLivewire());
     }
 }

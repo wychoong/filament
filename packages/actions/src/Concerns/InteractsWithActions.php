@@ -18,7 +18,7 @@ use Filament\Support\Exceptions\Cancel;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Hosts\Concerns\WithRateLimiting;
 use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
-use Filament\Support\Livewire\Partials\PartialsComponentHook;
+use Filament\Support\Hosts\Hosts;
 use Filament\Support\View\Concerns\InteractsWithLivewireRendering;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Contracts\HasTable;
@@ -37,8 +37,6 @@ use ReflectionNamedType;
 use ReflectionUnionType;
 use Throwable;
 use WeakMap;
-
-use function Livewire\store;
 
 trait InteractsWithActions /** @phpstan-ignore trait.unused */
 {
@@ -757,21 +755,15 @@ trait InteractsWithActions /** @phpstan-ignore trait.unused */
     #[Exposed]
     public function forceRender(): void
     {
-        app(PartialsComponentHook::class)->forceRender($this);
+        Hosts::for($this)->forceRender($this);
     }
 
     /**
-     * Whether the host asked for a redirect during this request. A host driven by a front-end driver other
-     * than Livewire records redirects in its host context.
+     * Whether the host asked for a redirect during this request, as its front-end driver records it.
      */
     protected function hasRedirectedFromAction(): bool
     {
-        // Livewire components that are not Filament hosts use this trait too.
-        if (method_exists($this, 'getHostContext') && ($hostContext = $this->getHostContext())) { /** @phpstan-ignore function.alreadyNarrowedType */
-            return $hostContext->hasRedirect();
-        }
-
-        return store($this)->has('redirect');
+        return Hosts::for($this)->hasRedirect($this);
     }
 
     /**
@@ -804,7 +796,7 @@ trait InteractsWithActions /** @phpstan-ignore trait.unused */
             return;
         }
 
-        app(PartialsComponentHook::class)->renderPartial($this, function () use ($schemaToPartiallyRender): array {
+        Hosts::for($this)->renderPartial($this, function () use ($schemaToPartiallyRender): array {
             for ($schema = $schemaToPartiallyRender; $schema !== null; $schema = $schema->getParentComponent()?->getContainer()) {
                 if ($schema->isHidden()) {
                     return [];
@@ -1478,7 +1470,7 @@ trait InteractsWithActions /** @phpstan-ignore trait.unused */
 
             // A schema partial of the closed modal may already be queued.
             if (! $this->isActionHostDrivenOutsideLivewire()) {
-                app(PartialsComponentHook::class)->forceRender($this);
+                Hosts::for($this)->forceRender($this);
             }
 
             return;

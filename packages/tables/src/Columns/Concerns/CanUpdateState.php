@@ -7,8 +7,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Arr;
 
-use function Livewire\invade;
-
 trait CanUpdateState
 {
     // Security: Inline editing requires explicit `authorize()` configuration
@@ -152,7 +150,7 @@ trait CanUpdateState
 
             // Match record resolution without adding display-column eager loads.
             if ($this->hasTable() && ($query = $this->getTable()->getQuery(isResolvingRecord: true))) {
-                $query = invade($this->getLivewire())->applyFiltersToTableQuery($query, isResolvingRecord: true);
+                $query = (fn () => $this->applyFiltersToTableQuery($query, isResolvingRecord: true))->call($this->getLivewire());
 
                 foreach ($query->applyScopes()->getEagerLoads() as $relationshipName => $constraints) {
                     if (($relationshipName === $columnRelationshipName) || str_starts_with($columnRelationshipName, "{$relationshipName}.")) {

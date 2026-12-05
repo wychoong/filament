@@ -15,8 +15,6 @@ use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use LogicException;
 
-use function Livewire\invade;
-
 trait HasRecords
 {
     /**
@@ -103,7 +101,7 @@ trait HasRecords
         $relationship = $table->getRelationship();
 
         if ($relationship instanceof BelongsToMany) {
-            invade($relationship)->hydratePivotRelation($records->all());
+            (fn (array $models) => $this->hydratePivotRelation($models))->call($relationship, $records->all());
 
             foreach ($records as $record) {
                 $pivotAccessor = $relationship->getPivotAccessor();

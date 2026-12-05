@@ -20,7 +20,6 @@ use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Js;
 use Illuminate\Support\Str;
-use Livewire\Component as LivewireComponent;
 
 use function Filament\Support\generate_icon_html;
 
@@ -150,7 +149,7 @@ class Wizard extends Component implements HasEmbeddedView
 
         $this->currentStepIndex($nextStepIndex);
 
-        /** @var HasSchemas&LivewireComponent $livewire */
+        /** @var HasSchemas $livewire */
         $livewire = $this->getLivewire();
         $livewire->dispatch('next-wizard-step', key: $this->getKey(), step: $nextStep->getKey(), currentStep: $currentStep->getKey());
     }
@@ -182,7 +181,7 @@ class Wizard extends Component implements HasEmbeddedView
 
             $this->currentStepIndex($index);
 
-            /** @var HasSchemas&LivewireComponent $livewire */
+            /** @var HasSchemas $livewire */
             $livewire = $this->getLivewire();
 
             $livewire->dispatch(

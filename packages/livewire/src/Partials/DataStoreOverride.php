@@ -1,6 +1,6 @@
 <?php
 
-namespace Filament\Support\Livewire\Partials;
+namespace Filament\Livewire\Partials;
 
 use Livewire\Component;
 use Livewire\Livewire;

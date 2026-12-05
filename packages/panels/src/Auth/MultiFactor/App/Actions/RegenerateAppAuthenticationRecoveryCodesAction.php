@@ -15,6 +15,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Text;
 use Filament\Schemas\Components\UnorderedList;
+use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Support\Enums\FontFamily;
 use Filament\Support\Enums\Width;
 use Filament\Support\Facades\FilamentIcon;
@@ -25,7 +26,6 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Js;
 use Illuminate\Validation\ValidationException;
-use Livewire\Component as LivewireComponent;
 use SensitiveParameter;
 
 class RegenerateAppAuthenticationRecoveryCodesAction
@@ -82,12 +82,12 @@ class RegenerateAppAuthenticationRecoveryCodesAction
                     }),
                 $passwordInput,
             ])
-            ->beforeFormValidated(function (LivewireComponent $livewire) use ($passwordInput, $rateLimitAuthenticationAttempt): void {
+            ->beforeFormValidated(function (HasSchemas $host) use ($passwordInput, $rateLimitAuthenticationAttempt): void {
                 $passwordStatePath = $passwordInput->getStatePath();
 
                 $rateLimitAuthenticationAttempt($passwordStatePath);
 
-                $livewire->validateOnly(
+                $host->validateOnly(
                     $passwordStatePath,
                     [$passwordStatePath => $passwordInput->getValidationRules()],
                     attributes: [$passwordStatePath => $passwordInput->getValidationAttribute()],
@@ -96,7 +96,7 @@ class RegenerateAppAuthenticationRecoveryCodesAction
             ->modalSubmitAction(fn (Action $action) => $action
                 ->label(__('filament-panels::auth/multi-factor/app/actions/regenerate-recovery-codes.modal.actions.submit.label'))
                 ->color('danger'))
-            ->action(function (Action $action, HasActions $livewire) use ($appAuthentication): void {
+            ->action(function (Action $action, HasActions $host) use ($appAuthentication): void {
                 $recoveryCodes = $appAuthentication->generateRecoveryCodes();
 
                 /** @var HasAppAuthenticationRecovery $user */
@@ -104,7 +104,7 @@ class RegenerateAppAuthenticationRecoveryCodesAction
 
                 $appAuthentication->saveRecoveryCodes($user, $recoveryCodes);
 
-                $livewire->mountAction('showNewRecoveryCodes', arguments: [
+                $host->mountAction('showNewRecoveryCodes', arguments: [
                     'recoveryCodes' => $recoveryCodes,
                 ]);
 

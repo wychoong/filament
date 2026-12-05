@@ -35,6 +35,19 @@ interface HasSchemas
      */
     public function redirect($url, $navigate = false);
 
+    /**
+     * Validates one state path against the host's rules, as every host (a Livewire component or the Inertia
+     * driver's component) can.
+     *
+     * @param  string  $field
+     * @param  array<string, mixed> | null  $rules
+     * @param  array<string, string>  $messages
+     * @param  array<string, string>  $attributes
+     * @param  array<string, mixed>  $dataOverrides
+     * @return array<string, mixed>
+     */
+    public function validateOnly($field, $rules = null, $messages = [], $attributes = [], $dataOverrides = []);
+
     public function makeFilamentTranslatableContentDriver(): ?TranslatableContentDriver;
 
     public function getOldSchemaState(string $statePath): mixed;

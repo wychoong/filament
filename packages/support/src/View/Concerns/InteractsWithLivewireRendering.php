@@ -2,10 +2,9 @@
 
 namespace Filament\Support\View\Concerns;
 
+use Filament\Support\View\ComponentRendering;
 use Generator;
 use Illuminate\View\Factory;
-use Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys;
-use Livewire\Mechanisms\ExtendBlade\ExtendBlade;
 
 trait InteractsWithLivewireRendering
 {
@@ -20,7 +19,7 @@ trait InteractsWithLivewireRendering
      */
     protected function generateMorphMarkerHtml(bool $isEnd = false): string
     {
-        if ((! config('livewire.inject_morph_markers', true)) || (! ExtendBlade::isRenderingLivewireComponent())) {
+        if (! ComponentRendering::isMorphing()) {
             return '';
         }
 
@@ -38,7 +37,7 @@ trait InteractsWithLivewireRendering
     protected function iterateRenderLoop(iterable $items, ?Factory $viewFactory = null): Generator
     {
         $viewFactory ??= app('view');
-        $previousRenderLoop = SupportCompiledWireKeys::$currentLoop;
+        $previousRenderLoop = ComponentRendering::getLoop();
         $viewFactory->addLoop($items);
 
         try {
@@ -49,7 +48,7 @@ trait InteractsWithLivewireRendering
             }
         } finally {
             $viewFactory->popLoop();
-            SupportCompiledWireKeys::$currentLoop = $previousRenderLoop;
+            ComponentRendering::setLoop($previousRenderLoop);
         }
     }
 
@@ -60,10 +59,10 @@ trait InteractsWithLivewireRendering
      */
     protected function setRenderKey(?string $key): void
     {
-        SupportCompiledWireKeys::$currentLoop = [
+        ComponentRendering::setLoop([
             'count' => null,
             'index' => null,
             'key' => $key,
-        ];
+        ]);
     }
 }

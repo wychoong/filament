@@ -4,7 +4,7 @@ namespace Filament\Tables\Concerns;
 
 use Closure;
 use Filament\Support\Components\Attributes\Exposed;
-use Filament\Support\Livewire\Partials\PartialsComponentHook;
+use Filament\Support\Hosts\Hosts;
 use Filament\Support\State\LazyLoadedState;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\Contracts\Editable;
@@ -226,7 +226,7 @@ trait HasColumns
             }
         }
 
-        app(PartialsComponentHook::class)->renderPartial($this, function () use ($columnNames, $recordKey, $getRecordWithRowLoop): array {
+        Hosts::for($this)->renderPartial($this, function () use ($columnNames, $recordKey, $getRecordWithRowLoop): array {
             [$record, $rowLoop] = $getRecordWithRowLoop();
 
             if (! $record) {

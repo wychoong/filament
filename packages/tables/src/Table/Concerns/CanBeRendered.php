@@ -4,6 +4,7 @@ namespace Filament\Tables\Table\Concerns;
 
 use Filament\Actions\Contracts\HasActions;
 use Filament\Support\Facades\FilamentView;
+use Filament\Support\View\ComponentRendering;
 use Filament\Support\View\Concerns\CanGenerateBadgeHtml;
 use Filament\Support\View\Concerns\CanGenerateDropdownHtml;
 use Filament\Support\View\Concerns\CanGenerateLinkHtml;
@@ -14,7 +15,6 @@ use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\View\TablesRenderHook;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Js;
-use Livewire\Features\SupportCompiledWireKeys\SupportCompiledWireKeys;
 
 trait CanBeRendered
 {
@@ -28,7 +28,7 @@ trait CanBeRendered
     public function toEmbeddedHtml(): string
     {
         $viewFactory = app('view');
-        $previousRenderLoop = SupportCompiledWireKeys::$currentLoop;
+        $previousRenderLoop = ComponentRendering::getLoop();
 
         // Isolate record-dependent results across repeated and nested renders.
         $previousRecordActionScan = $this->cachedRenderRecordActionScan;
@@ -56,7 +56,7 @@ trait CanBeRendered
             $this->cachedHasRenderSummary = $previousHasSummary;
             $this->cachedRenderGroupedSummarySelectedState = $previousGroupedSummarySelectedState;
             $this->cachedRenderPartiallyRenderableColumnNames = $previousPartiallyRenderableColumnNames;
-            SupportCompiledWireKeys::$currentLoop = $previousRenderLoop;
+            ComponentRendering::setLoop($previousRenderLoop);
             $viewFactory->decrementRender();
             $viewFactory->flushStateIfDoneRendering();
         }

@@ -4,7 +4,6 @@ namespace Filament\Panel\Concerns;
 
 use Closure;
 use Filament\Livewire\Sidebar;
-use Livewire\Component;
 
 trait HasSidebar
 {
@@ -42,7 +41,7 @@ trait HasSidebar
     }
 
     /**
-     * @param  class-string<Component> | Closure | null  $component
+     * @param  class-string | Closure | null  $component
      */
     public function sidebarLivewireComponent(string | Closure | null $component): static
     {
@@ -91,7 +90,7 @@ trait HasSidebar
     }
 
     /**
-     * @return class-string<Component>
+     * @return class-string
      */
     public function getSidebarLivewireComponent(): string
     {

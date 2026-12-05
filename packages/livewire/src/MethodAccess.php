@@ -1,6 +1,6 @@
 <?php
 
-namespace Filament\Support\Livewire;
+namespace Filament\Livewire;
 
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;

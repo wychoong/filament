@@ -27,7 +27,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 use Illuminate\Support\Js;
 use Illuminate\View\ComponentAttributeBag;
-use Livewire\Component;
 use LogicException;
 
 use function Filament\Support\generate_href_html;
@@ -287,7 +286,7 @@ class Column extends ViewComponent implements SerializesToFrontend
             ob_start(); ?>
 
         <td
-            wire:key="<?= ($livewire instanceof Component) ? e($livewire->getId()) : '' ?>.table.record.<?= e($recordKey) ?>.column.<?= e($this->getName()) ?>"
+            wire:key="<?= e($livewire->getId()) ?>.table.record.<?= e($recordKey) ?>.column.<?= e($this->getName()) ?>"
             <?php if ($isPartiallyRenderable) { ?>
                 wire:partial="<?= e($this->getTableCellPartialName()) ?>"
             <?php } ?>

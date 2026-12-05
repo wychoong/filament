@@ -8,6 +8,7 @@ use Filament\Actions\ActionsServiceProvider;
 use Filament\FilamentServiceProvider;
 use Filament\Forms\FormsServiceProvider;
 use Filament\Infolists\InfolistsServiceProvider;
+use Filament\Livewire\LivewireDriverServiceProvider;
 use Filament\Notifications\NotificationsServiceProvider;
 use Filament\QueryBuilder\QueryBuilderServiceProvider;
 use Filament\Schemas\SchemasServiceProvider;
@@ -72,6 +73,7 @@ abstract class TestCase extends BaseTestCase
             FilamentServiceProvider::class,
             FormsServiceProvider::class,
             InfolistsServiceProvider::class,
+            LivewireDriverServiceProvider::class,
             LivewireServiceProvider::class,
             NotificationsServiceProvider::class,
             QueryBuilderServiceProvider::class,

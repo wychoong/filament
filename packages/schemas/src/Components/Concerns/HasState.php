@@ -11,18 +11,14 @@ use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
-use Filament\Support\Drivers\InstalledDrivers;
-use Filament\Support\Hosts\HostContext;
+use Filament\Support\Hosts\Hosts;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
-use Livewire\Livewire;
 use LogicException;
-
-use function Livewire\store;
 
 trait HasState
 {
@@ -216,19 +212,16 @@ trait HasState
         foreach ($this->afterStateUpdated as $callbackIndex => $callback) {
             $runId = $callbackIndex . ':' . md5(json_encode($this->getState()));
 
-            $hostContext = $this->getHostContextOfLivewire();
+            $host = $this->getLivewire();
+            $hostDriver = Hosts::for($host);
 
-            if ($hostContext?->hasInRequestStore('executedAfterStateUpdatedCallbacks', $runId) ?? store($this)->has('executedAfterStateUpdatedCallbacks', iKey: $runId)) {
+            if ($hostDriver->hasInRequestStore($host, $this, 'executedAfterStateUpdatedCallbacks', $runId)) {
                 continue;
             }
 
             $this->callAfterStateUpdatedHook($callback);
 
-            if ($hostContext) {
-                $hostContext->pushToRequestStore('executedAfterStateUpdatedCallbacks', $runId, $runId);
-            } else {
-                store($this)->push('executedAfterStateUpdatedCallbacks', value: $runId, iKey: $runId);
-            }
+            $hostDriver->pushToRequestStore($host, $this, 'executedAfterStateUpdatedCallbacks', $runId, $runId);
         }
 
         $this->clearCachedChildSchemas();
@@ -763,21 +756,9 @@ trait HasState
      */
     protected function isHostUpdateRequest(): bool
     {
-        if ($hostContext = $this->getHostContextOfLivewire()) {
-            return $hostContext->isUpdateRequest();
-        }
+        $host = $this->getLivewire();
 
-        return InstalledDrivers::hasLivewire() && Livewire::isLivewireRequest();
-    }
-
-    /**
-     * The request state of a host driven by a front end other than Livewire. `null` in a Livewire request.
-     */
-    protected function getHostContextOfLivewire(): ?HostContext
-    {
-        $livewire = $this->getLivewire();
-
-        return method_exists($livewire, 'getHostContext') ? $livewire->getHostContext() : null;
+        return Hosts::for($host)->isUpdateRequest($host);
     }
 
     public function getStatePath(bool $isAbsolute = true): ?string

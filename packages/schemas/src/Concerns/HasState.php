@@ -6,7 +6,7 @@ use Closure;
 use Filament\Infolists\Components\Entry;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Schema;
-use Filament\Support\Livewire\Partials\PartialsComponentHook;
+use Filament\Support\Hosts\Hosts;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Support\Arr;
 use LogicException;
@@ -144,7 +144,7 @@ trait HasState
             return false;
         } finally {
             if ($this->shouldPartiallyRender($path)) {
-                app(PartialsComponentHook::class)->renderPartial($this->getLivewire(), function (): array {
+                Hosts::for($this->getLivewire())->renderPartial($this->getLivewire(), function (): array {
                     for ($schema = $this; $schema !== null; $schema = $schema->getParentComponent()?->getContainer()) {
                         if ($schema->isHidden()) {
                             return [];

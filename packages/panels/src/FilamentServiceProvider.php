@@ -21,26 +21,16 @@ use Filament\Auth\Http\Responses\LoginResponse;
 use Filament\Auth\Http\Responses\LogoutResponse;
 use Filament\Auth\Http\Responses\PasswordResetResponse;
 use Filament\Auth\Http\Responses\RegistrationResponse;
-use Filament\Drivers\LivewirePanelDriver;
 use Filament\Facades\Filament;
-use Filament\Http\Middleware\Authenticate;
-use Filament\Http\Middleware\AuthenticateSession;
-use Filament\Http\Middleware\DisableBladeIconComponents;
-use Filament\Http\Middleware\DispatchServingFilamentEvent;
 use Filament\Http\Middleware\IdentifyPageConfiguration;
 use Filament\Http\Middleware\IdentifyResourceConfiguration;
-use Filament\Http\Middleware\IdentifyTenant;
 use Filament\Http\Middleware\SetUpPanel;
-use Filament\Livewire\ScopedModelPropertiesComponentHook;
-use Filament\Livewire\ValidatePanelOrigin;
 use Filament\Navigation\NavigationManager;
 use Filament\Queue\Middleware\RestoreExportPanel;
 use Filament\Queue\Middleware\RestoreImportPanel;
-use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Assets\Font;
 use Filament\Support\Assets\Js;
 use Filament\Support\Assets\Theme;
-use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\View\LegacyComponents;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -48,8 +38,6 @@ use Illuminate\Filesystem\Filesystem;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\Facades\RateLimiter;
-use Livewire\Component;
-use Livewire\Livewire;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -91,8 +79,6 @@ class FilamentServiceProvider extends PackageServiceProvider
             return new NavigationManager;
         });
 
-        $this->app->scoped(ValidatePanelOrigin::class);
-
         $this->app->bind(BlockEmailChangeVerificationResponseContract::class, BlockEmailChangeVerificationResponse::class);
         $this->app->bind(EmailChangeVerificationResponseContract::class, EmailChangeVerificationResponse::class);
         $this->app->bind(EmailVerificationResponseContract::class, EmailVerificationResponse::class);
@@ -101,19 +87,9 @@ class FilamentServiceProvider extends PackageServiceProvider
         $this->app->bind(PasswordResetResponseContract::class, PasswordResetResponse::class);
         $this->app->bind(RegistrationResponseContract::class, RegistrationResponse::class);
 
-        if (InstalledDrivers::hasLivewire()) {
-            FilamentManager::registerFrontendDriverBinding('livewire', LivewirePanelDriver::class);
-        }
-
         app(Router::class)->aliasMiddleware('panel', SetUpPanel::class);
         app(Router::class)->aliasMiddleware('resource-configuration', IdentifyResourceConfiguration::class);
         app(Router::class)->aliasMiddleware('page-configuration', IdentifyPageConfiguration::class);
-
-        if (InstalledDrivers::hasLivewire()) {
-            $this->app->booting(static function (): void {
-                app('livewire')->componentHook(app(ScopedModelPropertiesComponentHook::class));
-            });
-        }
 
         foreach ([
             ImportCsv::class => RestoreImportPanel::class,
@@ -143,10 +119,6 @@ class FilamentServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        if (InstalledDrivers::hasLivewire()) {
-            $this->bootLivewire();
-        }
-
         RateLimiter::for(
             'filament:auth',
             static fn (): Limit => Limit::perMinute(6)
@@ -180,32 +152,5 @@ class FilamentServiceProvider extends PackageServiceProvider
                 ], 'filament-stubs');
             }
         }
-    }
-
-    /**
-     * Livewire hooks and persistent middleware, registered only when pages extend the Livewire host base.
-     */
-    protected function bootLivewire(): void
-    {
-        ValidatePanelOrigin::register();
-
-        Livewire::listen('hydrate', static function (Component $component, array $memo): void {
-            // Livewire skips lifecycle hooks for lazy components that have not mounted yet.
-            if (($component instanceof RelationManager) && (($memo['lazyLoaded'] ?? null) === false)) {
-                $component->bootCanAuthorizeAccess();
-            }
-        });
-
-        Livewire::addPersistentMiddleware([
-            Authenticate::class,
-            AuthenticateSession::class,
-            \Illuminate\Session\Middleware\AuthenticateSession::class,
-            DisableBladeIconComponents::class,
-            DispatchServingFilamentEvent::class,
-            IdentifyPageConfiguration::class,
-            IdentifyResourceConfiguration::class,
-            IdentifyTenant::class,
-            SetUpPanel::class,
-        ]);
     }
 }

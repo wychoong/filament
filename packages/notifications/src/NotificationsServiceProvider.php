@@ -4,19 +4,13 @@ namespace Filament\Notifications;
 
 use Filament\Notifications\Http\Middleware\InitializeNotificationMailbox;
 use Filament\Notifications\Http\Middleware\PublishNotifications;
-use Filament\Notifications\Livewire\DatabaseNotifications;
-use Filament\Notifications\Livewire\Notifications;
-use Filament\Notifications\Testing\TestsNotifications;
 use Filament\Support\Assets\Js;
-use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Session\Middleware\StartSession;
-use Livewire\Features\SupportTesting\Testable;
-use Livewire\Livewire;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -40,14 +34,6 @@ class NotificationsServiceProvider extends PackageServiceProvider
         FilamentAsset::register([
             Js::make('notifications', __DIR__ . '/../dist/index.js'),
         ], 'filament/notifications');
-
-        if (InstalledDrivers::hasLivewire()) {
-            Livewire::component('database-notifications', DatabaseNotifications::class);
-
-            Livewire::component('notifications', Notifications::class);
-
-            Testable::mixin(new TestsNotifications);
-        }
 
         $this->callAfterResolving(Kernel::class, static function (Kernel $kernel): void {
             $kernel->prependMiddleware(PublishNotifications::class);

@@ -5,6 +5,8 @@ namespace Filament\Panel\Concerns;
 use Closure;
 use Filament\Auth\Pages\EditProfile;
 use Filament\Clusters\Cluster;
+use Filament\Drivers\Contracts\PanelDriver;
+use Filament\Facades\Filament;
 use Filament\Livewire\GlobalSearch;
 use Filament\Livewire\Notifications;
 use Filament\Livewire\SimpleUserMenu;
@@ -17,15 +19,11 @@ use Filament\Resources\RelationManagers\RelationManagerConfiguration;
 use Filament\Resources\Resource;
 use Filament\Resources\ResourceConfiguration;
 use Filament\Support\Drivers\DriverClasses;
-use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Widgets\Widget;
 use Filament\Widgets\WidgetConfiguration;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Arr;
-use Livewire\Component;
-use Livewire\Finder\Finder;
-use Livewire\Livewire;
 use LogicException;
 use ReflectionClass;
 
@@ -430,7 +428,7 @@ trait HasComponents
         $components = [];
 
         $this->discoverComponents(
-            Component::class,
+            fn (string $class): bool => $this->isLivewireComponent($class),
             $components,
             directory: $in,
             namespace: $for,
@@ -501,7 +499,7 @@ trait HasComponents
     /**
      * @param  array<array-key, class-string | WidgetConfiguration>  $register
      */
-    public function discoverComponents(string $baseClass, array &$register, ?string $directory, ?string $namespace): void
+    public function discoverComponents(string | Closure $baseClass, array &$register, ?string $directory, ?string $namespace): void
     {
         if (blank($directory) || blank($namespace)) {
             return;
@@ -539,11 +537,11 @@ trait HasComponents
                 continue;
             }
 
-            if (is_subclass_of($class, Component::class)) {
+            if ($this->isLivewireComponent($class)) {
                 $this->queueLivewireComponentForRegistration($class);
             }
 
-            if (! DriverClasses::isSubclassOf($class, $baseClass)) { /** @phpstan-ignore function.alreadyNarrowedType */
+            if (! (($baseClass instanceof Closure) ? $baseClass($class) : DriverClasses::isSubclassOf($class, $baseClass))) { /** @phpstan-ignore function.alreadyNarrowedType */
                 continue;
             }
 
@@ -560,7 +558,7 @@ trait HasComponents
     }
 
     /**
-     * @param  array<class-string<Component>>  $components
+     * @param  array<class-string>  $components
      */
     public function livewireComponents(array $components): static
     {
@@ -577,7 +575,7 @@ trait HasComponents
 
     protected function registerLivewireComponents(): void
     {
-        if ((! InstalledDrivers::hasLivewire()) || $this->usesInertia()) {
+        if (! $this->getLivewireDriver()) {
             return;
         }
 
@@ -590,41 +588,41 @@ trait HasComponents
             $this->queueLivewireComponentForRegistration(SimpleUserMenu::class);
             $this->queueLivewireComponentForRegistration($this->getTopbarLivewireComponent());
 
-            if ($this->hasEmailVerification() && is_subclass_of($emailVerificationPromptRouteAction = $this->getEmailVerificationPromptRouteAction(), Component::class)) {
+            if ($this->hasEmailVerification() && $this->isLivewireComponent($emailVerificationPromptRouteAction = $this->getEmailVerificationPromptRouteAction())) {
                 $this->queueLivewireComponentForRegistration($emailVerificationPromptRouteAction);
             }
 
-            if ($this->hasLogin() && is_subclass_of($loginRouteAction = $this->getLoginRouteAction(), Component::class)) {
+            if ($this->hasLogin() && $this->isLivewireComponent($loginRouteAction = $this->getLoginRouteAction())) {
                 $this->queueLivewireComponentForRegistration($loginRouteAction);
             }
 
-            if ($this->isMultiFactorAuthenticationRequired() && is_subclass_of($setUpRequiredMultiFactorAuthenticationRouteAction = $this->getSetUpRequiredMultiFactorAuthenticationRouteAction(), Component::class)) {
+            if ($this->isMultiFactorAuthenticationRequired() && $this->isLivewireComponent($setUpRequiredMultiFactorAuthenticationRouteAction = $this->getSetUpRequiredMultiFactorAuthenticationRouteAction())) {
                 $this->queueLivewireComponentForRegistration($setUpRequiredMultiFactorAuthenticationRouteAction);
             }
 
             if ($this->hasPasswordReset()) {
-                if (is_subclass_of($requestPasswordResetRouteAction = $this->getRequestPasswordResetRouteAction(), Component::class)) {
+                if ($this->isLivewireComponent($requestPasswordResetRouteAction = $this->getRequestPasswordResetRouteAction())) {
                     $this->queueLivewireComponentForRegistration($requestPasswordResetRouteAction);
                 }
 
-                if (is_subclass_of($resetPasswordRouteAction = $this->getResetPasswordRouteAction(), Component::class)) {
+                if ($this->isLivewireComponent($resetPasswordRouteAction = $this->getResetPasswordRouteAction())) {
                     $this->queueLivewireComponentForRegistration($resetPasswordRouteAction);
                 }
             }
 
-            if ($this->hasProfile() && is_subclass_of($profilePageComponent = $this->getProfilePage(), Component::class)) {
+            if ($this->hasProfile() && $this->isLivewireComponent($profilePageComponent = $this->getProfilePage())) {
                 $this->queueLivewireComponentForRegistration($profilePageComponent);
             }
 
-            if ($this->hasRegistration() && is_subclass_of($registrationRouteAction = $this->getRegistrationRouteAction(), Component::class)) {
+            if ($this->hasRegistration() && $this->isLivewireComponent($registrationRouteAction = $this->getRegistrationRouteAction())) {
                 $this->queueLivewireComponentForRegistration($registrationRouteAction);
             }
 
-            if ($this->hasTenantRegistration() && is_subclass_of($tenantRegistrationComponent = $this->getTenantRegistrationPage(), Component::class)) {
+            if ($this->hasTenantRegistration() && $this->isLivewireComponent($tenantRegistrationComponent = $this->getTenantRegistrationPage())) {
                 $this->queueLivewireComponentForRegistration($tenantRegistrationComponent);
             }
 
-            if ($this->hasTenantProfile() && is_subclass_of($tenantProfileComponent = $this->getTenantProfilePage(), Component::class)) {
+            if ($this->hasTenantProfile() && $this->isLivewireComponent($tenantProfileComponent = $this->getTenantProfilePage())) {
                 $this->queueLivewireComponentForRegistration($tenantProfileComponent);
             }
 
@@ -659,9 +657,7 @@ trait HasComponents
             }
         }
 
-        foreach ($this->livewireComponents as $componentName => $componentClass) {
-            Livewire::component($componentName, $componentClass);
-        }
+        $this->getLivewireDriver()?->registerComponents($this->livewireComponents);
     }
 
     /**
@@ -698,22 +694,31 @@ trait HasComponents
 
     protected function queueLivewireComponentForRegistration(string $component): void
     {
-        if ((! InstalledDrivers::hasLivewire()) || $this->usesInertia()) {
+        if (! ($driver = $this->getLivewireDriver())) {
             return;
         }
 
-        [$namespace, $componentName] = app(Finder::class)->parseNamespaceAndName($component);
-
-        $class = class_exists($component) ? (new ReflectionClass($component))->getName() : $component;
-
-        // The older name of a Filament page (`Filament\\Auth\\Pages\\EditProfile`) is an alias of its Livewire class.
-        // Livewire looks components up by their real class, and names a component given by the alias the way it
-        // names any unregistered class, so the alias is registered under that name.
-        if ($class !== $component) {
-            $componentName = app('livewire.finder')->normalizeName($component);
-        }
+        [$componentName, $class] = $driver->getComponentRegistration($component);
 
         $this->livewireComponents[$componentName] = $class;
+    }
+
+    /**
+     * The Livewire driver, when it serves this panel: Livewire components (pages, relation managers, widgets and
+     * the layout's components) are registered with Livewire only then.
+     */
+    protected function getLivewireDriver(): ?PanelDriver
+    {
+        if ($this->usesInertia() || (! Filament::hasFrontendDriver('livewire'))) {
+            return null;
+        }
+
+        return Filament::getFrontendDriver('livewire', $this);
+    }
+
+    protected function isLivewireComponent(mixed $class): bool
+    {
+        return is_string($class) && ($this->getLivewireDriver()?->isComponent($class) ?? false);
     }
 
     public function readOnlyRelationManagersOnResourceViewPagesByDefault(bool | Closure $condition = true): static

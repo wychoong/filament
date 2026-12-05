@@ -3,6 +3,7 @@
 namespace Filament\Widgets\Concerns;
 
 use Filament\Resources\Pages\Page as ResourcePage;
+use Filament\Support\Hosts\Hosts;
 use Filament\Tables\Contracts\HasTable;
 use Illuminate\Contracts\Pagination\Paginator;
 use Illuminate\Database\Eloquent\Builder;
@@ -11,8 +12,6 @@ use Illuminate\Database\Eloquent\Model;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Reactive;
 use LogicException;
-
-use function Livewire\trigger;
 
 trait InteractsWithPageTable /** @phpstan-ignore trait.unused */
 {
@@ -78,7 +77,8 @@ trait InteractsWithPageTable /** @phpstan-ignore trait.unused */
         }
 
         /** @var HasTable $page */
-        $page = app('livewire')->new($this->getTablePage());
+        $hostDriver = Hosts::for($this->getTablePage());
+        $page = $hostDriver->make($this->getTablePage());
 
         $properties = [
             'activeTab' => $this->activeTab,
@@ -99,7 +99,7 @@ trait InteractsWithPageTable /** @phpstan-ignore trait.unused */
             $properties['parentRecord'] = $page->getParentRecord();
         }
 
-        trigger('mount', $page, [], null, null, []);
+        $hostDriver->triggerMountHooks($page);
 
         foreach ($properties as $property => $value) {
             $page->{$property} = $value;

@@ -1,7 +1,7 @@
 <?php
 
-use Filament\Drivers\LivewirePanelDriver;
 use Filament\Enums\FrontendFramework;
+use Filament\Livewire\Drivers\LivewirePanelDriver;
 use Filament\Panel;
 use Filament\Tests\TestCase;
 

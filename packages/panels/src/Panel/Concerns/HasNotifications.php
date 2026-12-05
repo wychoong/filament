@@ -5,7 +5,6 @@ namespace Filament\Panel\Concerns;
 use Closure;
 use Filament\Enums\DatabaseNotificationsPosition;
 use Filament\Livewire\DatabaseNotifications;
-use Livewire\Component;
 
 trait HasNotifications
 {
@@ -20,7 +19,7 @@ trait HasNotifications
     protected DatabaseNotificationsPosition | Closure | null $databaseNotificationsPosition = null;
 
     /**
-     * @param  class-string<Component> | Closure | null  $livewireComponent
+     * @param  class-string | Closure | null  $livewireComponent
      */
     public function databaseNotifications(bool | Closure $condition = true, string | Closure | null $livewireComponent = null, bool | Closure $isLazy = true, DatabaseNotificationsPosition | Closure | null $position = null): static
     {
@@ -33,7 +32,7 @@ trait HasNotifications
     }
 
     /**
-     * @param  class-string<Component> | Closure | null  $component
+     * @param  class-string | Closure | null  $component
      */
     public function databaseNotificationsLivewireComponent(string | Closure | null $component): static
     {
@@ -75,7 +74,7 @@ trait HasNotifications
     }
 
     /**
-     * @return class-string<Component>
+     * @return class-string
      */
     public function getDatabaseNotificationsLivewireComponent(): string
     {

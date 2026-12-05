@@ -4,8 +4,8 @@ namespace Filament\Schemas\Components;
 
 use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
+use Filament\Support\Hosts\Hosts;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
-use Livewire\Livewire as LivewireFacade;
 
 class Livewire extends Component implements HasEmbeddedView
 {
@@ -162,7 +162,7 @@ class Livewire extends Component implements HasEmbeddedView
         $properties = $this->getComponentProperties();
         $key = $this->getLivewireKey() ?? "{$this->getLivewire()->getId()}.{$component}";
 
-        $livewireHtml = LivewireFacade::mount($component, $properties, $key);
+        $livewireHtml = Hosts::renderNestedComponent($component, $properties, $key);
 
         if ($hasWrapper) {
             $attributes = (new FilamentComponentAttributeBag)

@@ -10,8 +10,6 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
-use function Livewire\invade;
-
 trait HasQuery
 {
     protected Builder | Closure | null $query = null;
@@ -130,7 +128,7 @@ trait HasQuery
         $columns = [
             $relationship->getTable() . '.*',
             $query->getModel()->getTable() . '.*',
-            ...invade($relationship)->aliasedPivotColumns(),
+            ...(fn (): array => $this->aliasedPivotColumns())->call($relationship),
         ];
 
         $baseQuery = $query instanceof Relation ? $query->getQuery()->getQuery() : $query->getQuery();

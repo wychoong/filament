@@ -20,16 +20,12 @@ use Filament\Support\Commands\UpgradeCommand;
 use Filament\Support\Components\ComponentManager;
 use Filament\Support\Components\Contracts\ScopedComponentManager;
 use Filament\Support\Contracts\LoadingIndicator;
-use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Enums\GridDirection;
 use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Facades\FilamentColor;
 use Filament\Support\Frontend\IconRegistry;
 use Filament\Support\Hosts\Exceptions\TooManyRequestsException;
 use Filament\Support\Icons\IconManager;
-use Filament\Support\Livewire\MethodAccess;
-use Filament\Support\Livewire\Partials\DataStoreOverride;
-use Filament\Support\Livewire\Partials\PartialsComponentHook;
 use Filament\Support\View\Components\Contracts\HasColor;
 use Filament\Support\View\DefaultLoadingIndicator;
 use Filament\Support\View\ViewManager;
@@ -42,16 +38,11 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Stringable;
 use Illuminate\View\ComponentAttributeBag;
 use Laravel\Octane\Events\RequestReceived;
-use Livewire\Mechanisms\DataStore;
-use Livewire\Mechanisms\HandleRequests\HandleRequests;
-use Livewire\Mechanisms\PersistentMiddleware\PersistentMiddleware;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerConfig;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizerInterface;
-
-use function Livewire\before;
 
 class SupportServiceProvider extends PackageServiceProvider
 {
@@ -144,30 +135,11 @@ class SupportServiceProvider extends PackageServiceProvider
             ),
         );
 
-        $this->app->bind(
-            'originalRequest',
-            function () {
-                // Use the matched route, not the `X-Livewire` header, so update requests always restore the page's route parameters from the snapshot.
-                // Without the Livewire host base (an Inertia-only application), no request is a Livewire request.
-                if ((! InstalledDrivers::hasLivewire()) || (! app(HandleRequests::class)->isLivewireRoute())) {
-                    return request();
-                }
-
-                $persistentMiddleware = app(PersistentMiddleware::class);
-
-                /** @phpstan-ignore-next-line */
-                $request = invade($persistentMiddleware)->makeFakeRequest();
-
-                /** @phpstan-ignore-next-line */
-                invade($persistentMiddleware)->getRouteFromRequest($request);
-
-                return $request;
-            },
-        );
-
-        if (InstalledDrivers::hasLivewire()) {
-            $this->app->singleton(DataStore::class, DataStoreOverride::class);
+        // The Livewire driver binds its own, which restores the page's request during a Livewire update request.
+        if (! $this->app->bound('originalRequest')) {
+            $this->app->bind('originalRequest', fn () => request());
         }
+
         $this->app->bind(LoadingIndicator::class, DefaultLoadingIndicator::class);
 
         $this->callAfterResolving(BladeIconsFactory::class, function (BladeIconsFactory $factory): void {
@@ -180,12 +152,6 @@ class SupportServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
-        if (InstalledDrivers::hasLivewire()) {
-            app('livewire')->componentHook(new PartialsComponentHook);
-
-            before('call', app(MethodAccess::class));
-        }
-
         FilamentAsset::register([
             Js::make('support', __DIR__ . '/../dist/index.js'),
         ], 'filament/support');

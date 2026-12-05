@@ -15,7 +15,7 @@ use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Contracts\TranslatableContentDriver;
 use Filament\Support\Hosts\Concerns\WithFileUploads;
 use Filament\Support\Hosts\Exceptions\HostPropertyNotFoundException;
-use Filament\Support\Livewire\Partials\PartialsComponentHook;
+use Filament\Support\Hosts\Hosts;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -113,7 +113,7 @@ trait InteractsWithSchemas
         }
 
         if ($methodReflection->getAttributes(Renderless::class)) {
-            app(PartialsComponentHook::class)->skipPartialRender($this);
+            Hosts::for($this)->skipPartialRender($this);
         } else {
             $schema = $component->getContainer();
             $schemaToPartiallyRender = null;
@@ -127,7 +127,7 @@ trait InteractsWithSchemas
             }
 
             if ($schemaToPartiallyRender) {
-                app(PartialsComponentHook::class)->renderPartial($this, function () use ($schemaToPartiallyRender): array {
+                Hosts::for($this)->renderPartial($this, function () use ($schemaToPartiallyRender): array {
                     for ($schema = $schemaToPartiallyRender; $schema !== null; $schema = $schema->getParentComponent()?->getContainer()) {
                         if ($schema->isHidden()) {
                             return [];
@@ -169,7 +169,7 @@ trait InteractsWithSchemas
     public function loadLazySchema(string $schemaKey): void
     {
         if ($this->loadedLazySchemas[$schemaKey] ?? false) {
-            app(PartialsComponentHook::class)->skipPartialRender($this);
+            Hosts::for($this)->skipPartialRender($this);
 
             return;
         }
@@ -179,7 +179,7 @@ trait InteractsWithSchemas
         $rootSchema = $this->getCachedSchema((string) str($schemaKey)->before('.'));
 
         if (! $rootSchema) {
-            app(PartialsComponentHook::class)->skipPartialRender($this);
+            Hosts::for($this)->skipPartialRender($this);
 
             return;
         }
@@ -229,14 +229,14 @@ trait InteractsWithSchemas
         $schema = $findSchema($rootSchema);
 
         if (! $schema) {
-            app(PartialsComponentHook::class)->skipPartialRender($this);
+            Hosts::for($this)->skipPartialRender($this);
 
             return;
         }
 
         $this->loadedLazySchemas[$schemaKey] = true;
 
-        app(PartialsComponentHook::class)->renderPartial($this, function () use ($schema, $schemaKey): array {
+        Hosts::for($this)->renderPartial($this, function () use ($schema, $schemaKey): array {
             for ($ancestorSchema = $schema; $ancestorSchema !== null; $ancestorSchema = $ancestorSchema->getParentComponent()?->getContainer()) {
                 if ($ancestorSchema->isHidden()) {
                     return [];

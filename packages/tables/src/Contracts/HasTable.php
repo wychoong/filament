@@ -4,6 +4,7 @@ namespace Filament\Tables\Contracts;
 
 use Closure;
 use Filament\Actions\Action;
+use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Schemas\Schema;
 use Filament\Support\Contracts\TranslatableContentDriver;
 use Filament\Tables\Filters\Indicator;
@@ -16,10 +17,9 @@ use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
-use Livewire\Component;
 
 /**
- * @mixin Component
+ * @mixin HasSchemas
  *
  * @method array<string> getGroupedSelectableTableRecordKeys(?string $group)
  * @method array<array-key, array<string, mixed>> getTableSummarySelectedState(?Builder $query = null, ?Closure $modifyQueryUsing = null)

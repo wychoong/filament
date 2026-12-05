@@ -6,9 +6,11 @@ use Filament\FilamentManager;
 use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Embedded\Widgets;
 use Filament\Inertia\Hosts\HostLifecycle;
+use Filament\Inertia\Hosts\InertiaHostDriver;
 use Filament\Schemas\Components\Livewire;
 use Filament\Support\Assets\Js;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Hosts\Hosts;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -26,6 +28,8 @@ class InertiaServiceProvider extends PackageServiceProvider
         $this->app->scoped(HostLifecycle::class);
 
         FilamentManager::registerFrontendDriverBinding('inertia', InertiaPanelDriver::class);
+
+        Hosts::registerDriver('inertia', new InertiaHostDriver);
     }
 
     public function packageBooted(): void

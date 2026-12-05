@@ -4,7 +4,6 @@ namespace Filament\Panel\Concerns;
 
 use Closure;
 use Filament\Livewire\Topbar;
-use Livewire\Component;
 
 trait HasTopbar
 {
@@ -20,7 +19,7 @@ trait HasTopbar
     }
 
     /**
-     * @param  class-string<Component> | Closure | null  $component
+     * @param  class-string | Closure | null  $component
      */
     public function topbarLivewireComponent(string | Closure | null $component): static
     {
@@ -35,7 +34,7 @@ trait HasTopbar
     }
 
     /**
-     * @return class-string<Component>
+     * @return class-string
      */
     public function getTopbarLivewireComponent(): string
     {

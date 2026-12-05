@@ -21,7 +21,6 @@ use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Js;
 use Illuminate\View\ComponentAttributeBag;
-use Livewire\Component as LivewireComponent;
 use LogicException;
 
 use function Filament\Support\generate_icon_html;
@@ -60,17 +59,11 @@ class Schema extends ViewComponent implements HasEmbeddedView
 
     protected bool | Closure $isLazyLoaded = false;
 
-    /**
-     * @param  (LivewireComponent & HasSchemas) | null  $livewire
-     */
     final public function __construct(?HasSchemas $livewire = null)
     {
         $this->livewire($livewire);
     }
 
-    /**
-     * @param  (LivewireComponent & HasSchemas) | null  $livewire
-     */
     public static function make(?HasSchemas $livewire = null): static
     {
         $static = app(static::class, ['livewire' => $livewire]);

@@ -1,6 +1,6 @@
 <?php
 
-namespace Filament\Support\Livewire\Partials;
+namespace Filament\Livewire\Partials;
 
 use Closure;
 use Illuminate\View\View;

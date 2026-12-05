@@ -4,16 +4,8 @@ namespace Filament\Tables;
 
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Js;
-use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
-use Filament\Tables\Testing\TestsActions;
-use Filament\Tables\Testing\TestsBulkActions;
-use Filament\Tables\Testing\TestsColumns;
-use Filament\Tables\Testing\TestsFilters;
-use Filament\Tables\Testing\TestsRecords;
-use Filament\Tables\Testing\TestsSummaries;
 use Illuminate\Filesystem\Filesystem;
-use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -50,13 +42,5 @@ class TablesServiceProvider extends PackageServiceProvider
             }
         }
 
-        if (InstalledDrivers::hasLivewire()) {
-            Testable::mixin(new TestsActions);
-            Testable::mixin(new TestsBulkActions);
-            Testable::mixin(new TestsColumns);
-            Testable::mixin(new TestsFilters);
-            Testable::mixin(new TestsRecords);
-            Testable::mixin(new TestsSummaries);
-        }
     }
 }

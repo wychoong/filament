@@ -42,8 +42,6 @@ use Illuminate\Support\HtmlString;
 use Illuminate\Support\Js;
 use Illuminate\Support\Str;
 use Illuminate\View\ComponentAttributeBag;
-use Livewire\Component;
-use Livewire\Drawer\Utils;
 
 use function Filament\Support\generate_href_html;
 use function Filament\Support\generate_icon_html;
@@ -385,7 +383,7 @@ class Action extends ViewComponent implements Arrayable, SerializesToFrontendCon
 
         $livewire = $this->getLivewire();
 
-        if (! ($livewire instanceof Component)) {
+        if (! (is_object($livewire) && method_exists($livewire, 'getId'))) {
             return null;
         }
 
@@ -797,9 +795,15 @@ class Action extends ViewComponent implements Arrayable, SerializesToFrontendCon
      */
     public function toModalHtmlable(): Htmlable
     {
-        return new HtmlString(Utils::insertAttributesIntoHtmlRoot($this->renderModal()->render(), [
-            'wire:partial' => "action-modals.{$this->getNestingIndex()}",
-        ]));
+        $attribute = 'wire:partial="' . e("action-modals.{$this->getNestingIndex()}") . '"';
+
+        // Adds the attribute to the root element of the modal's HTML.
+        return new HtmlString(preg_replace_callback(
+            '/(?:\n\s*|^\s*)<([a-zA-Z0-9\-]+)/',
+            static fn (array $matches): string => "{$matches[0]} {$attribute}",
+            $this->renderModal()->render(),
+            limit: 1,
+        ) ?? '');
     }
 
     public function toHtml(): string

@@ -4,13 +4,13 @@ namespace Filament\Resources\Pages\Concerns;
 
 use Filament\Resources\ParentResourceRegistration;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Hosts\Hosts;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Livewire\Attributes\Locked;
-use Livewire\Mechanisms\HandleRequests\HandleRequests;
 
 use function Filament\Support\original_request;
 
@@ -29,8 +29,8 @@ trait InteractsWithParentRecord
     #[Unexposed]
     public function bootInteractsWithParentRecord(): void
     {
-        // Use the matched route, not the `X-Livewire` header, so page loads always resolve the parent record. A page driven by another front end is mounted on every request.
-        if ((! (method_exists($this, 'isDrivenOutsideLivewire') && $this->isDrivenOutsideLivewire())) && app(HandleRequests::class)->isLivewireRoute()) {
+        // Use the matched route, not the `X-Livewire` header, so page loads always resolve the parent record. A page driven by the Inertia driver is mounted on every request.
+        if (Hosts::for($this)->isUpdateRoute($this)) {
             return;
         }
 

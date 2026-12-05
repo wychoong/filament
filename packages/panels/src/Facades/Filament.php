@@ -33,7 +33,6 @@ use Illuminate\Contracts\Auth\StatefulGuard;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Facade;
-use Livewire\Component;
 
 /**
  * @method static bool arePasswordsRevealable()
@@ -52,7 +51,7 @@ use Livewire\Component;
  * @method static Panel | null getCurrentPanel()
  * @method static Panel | null getCurrentOrDefaultPanel()
  * @method static string | Htmlable | null getDarkModeBrandLogo()
- * @method static class-string<Component> getDatabaseNotificationsLivewireComponent()
+ * @method static class-string getDatabaseNotificationsLivewireComponent()
  * @method static string | null getDatabaseNotificationsPollingInterval()
  * @method static DatabaseNotificationsPosition getDatabaseNotificationsPosition()
  * @method static string getDefaultAvatarProvider()
@@ -109,7 +108,7 @@ use Livewire\Component;
  * @method static string getResourceUrl(string | Model $model, string $name = 'index', array<string, mixed> $parameters = [], bool $isAbsolute = true, ?Model $tenant = null)
  * @method static ?string getResourceCreatePageRedirect()
  * @method static ?string getResourceEditPageRedirect()
- * @method static class-string<Component> getSidebarLivewireComponent()
+ * @method static class-string getSidebarLivewireComponent()
  * @method static string getSidebarWidth()
  * @method static Width | string | null getSimplePageMaxContentWidth()
  * @method static SubNavigationPosition getSubNavigationPosition()
@@ -127,7 +126,7 @@ use Livewire\Component;
  * @method static string | null getTenantProfileUrl(array<string, mixed> $parameters = [])
  * @method static string | null getTenantRegistrationUrl(array<string, mixed> $parameters = [])
  * @method static Theme getTheme()
- * @method static class-string<Component> getTopbarLivewireComponent()
+ * @method static class-string getTopbarLivewireComponent()
  * @method static ThemeMode getDefaultThemeMode()
  * @method static string getUserAvatarUrl(Model | Authenticatable $user)
  * @method static Model | null getUserDefaultTenant(HasTenants | Model | Authenticatable $user)

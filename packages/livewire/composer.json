@@ -18,6 +18,13 @@
             "Filament\\Livewire\\": "src"
         }
     },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Filament\\Livewire\\LivewireDriverServiceProvider"
+            ]
+        }
+    },
     "config": {
         "sort-packages": true
     },

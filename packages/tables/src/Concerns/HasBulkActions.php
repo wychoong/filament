@@ -16,8 +16,6 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\LazyCollection;
 use LogicException;
 
-use function Livewire\invade;
-
 trait HasBulkActions
 {
     /**
@@ -643,10 +641,10 @@ trait HasBulkActions
 
         if ($this->getTable()->getRelationship() instanceof BelongsToMany) {
             $relationship = $this->getTable()->getRelationship();
-            $invadedRelationship = invade($relationship);
+            $hydratePivotRelation = fn (array $models) => $this->hydratePivotRelation($models);
 
-            $records = $records->tapEach(function (Model $record) use ($relationship, $invadedRelationship): void {
-                $invadedRelationship->hydratePivotRelation([$record]);
+            $records = $records->tapEach(function (Model $record) use ($relationship, $hydratePivotRelation): void {
+                $hydratePivotRelation->call($relationship, [$record]);
                 $pivotAccessor = $relationship->getPivotAccessor();
                 $pivot = $record->relationLoaded($pivotAccessor) ? $record->getRelation($pivotAccessor) : $relationship->newPivot();
                 $hiddenPivotAttributes = $pivot->getHidden();

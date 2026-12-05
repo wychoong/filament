@@ -3,11 +3,11 @@
 namespace Filament\Pages\Dashboard\Actions;
 
 use Filament\Actions\Action;
+use Filament\Actions\Contracts\HasActions;
 use Filament\Pages\Dashboard;
 use Filament\Support\Facades\FilamentIcon;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsIconAlias;
-use Livewire\Component;
 use LogicException;
 
 class FilterAction extends Action
@@ -31,20 +31,20 @@ class FilterAction extends Action
 
         $this->defaultColor('gray');
 
-        $this->fillForm(function (Component $livewire): ?array {
-            if (! property_exists($livewire, 'filters')) {
-                throw new LogicException('The [' . $livewire::class . '] page must implement the [' . Dashboard\Concerns\HasFilters::class . '] trait.');
+        $this->fillForm(function (HasActions $host): ?array {
+            if (! property_exists($host, 'filters')) {
+                throw new LogicException('The [' . $host::class . '] page must implement the [' . Dashboard\Concerns\HasFilters::class . '] trait.');
             }
 
-            return $livewire->filters;
+            return $host->filters;
         });
 
-        $this->action(function (array $data, Component $livewire): void {
-            if (! property_exists($livewire, 'filters')) {
+        $this->action(function (array $data, HasActions $host): void {
+            if (! property_exists($host, 'filters')) {
                 return;
             }
 
-            $livewire->filters = $data;
+            $host->filters = $data;
 
             $this->success();
         });

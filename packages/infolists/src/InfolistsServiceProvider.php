@@ -2,10 +2,7 @@
 
 namespace Filament\Infolists;
 
-use Filament\Infolists\Testing\TestsInfolistActions;
-use Filament\Support\Drivers\InstalledDrivers;
 use Illuminate\Filesystem\Filesystem;
-use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 
@@ -32,8 +29,5 @@ class InfolistsServiceProvider extends PackageServiceProvider
             }
         }
 
-        if (InstalledDrivers::hasLivewire()) {
-            Testable::mixin(new TestsInfolistActions);
-        }
     }
 }

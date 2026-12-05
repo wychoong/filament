@@ -4,6 +4,7 @@ use Filament\Actions\ActionsServiceProvider;
 use Filament\FilamentServiceProvider;
 use Filament\Forms\FormsServiceProvider;
 use Filament\Infolists\InfolistsServiceProvider;
+use Filament\Livewire\LivewireDriverServiceProvider;
 use Filament\Notifications\NotificationsServiceProvider;
 use Filament\QueryBuilder\QueryBuilderServiceProvider;
 use Filament\Schemas\SchemasServiceProvider;
@@ -37,6 +38,7 @@ $app->register(SchemasServiceProvider::class);
 $app->register(SupportServiceProvider::class);
 $app->register(TablesServiceProvider::class);
 $app->register(WidgetsServiceProvider::class);
+$app->register(LivewireDriverServiceProvider::class);
 
 $app->register(AdminPanelProvider::class);
 

@@ -7,9 +7,9 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\RichEditor\EditorCommand;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Support\Enums\Width;
 use Illuminate\Support\Str;
-use Livewire\Component;
 
 class AttachFilesAction
 {
@@ -42,11 +42,11 @@ class AttachFilesAction
                         : __('filament-forms::components.rich_editor.actions.attach_files.modal.form.alt.label.new'))
                     ->maxLength(1000),
             ])
-            ->action(function (array $arguments, array $data, RichEditor $component, Component $livewire): void {
+            ->action(function (array $arguments, array $data, RichEditor $component, HasSchemas $host): void {
                 if ($data['file'] ?? null) {
                     $id = (string) Str::orderedUuid();
 
-                    data_set($livewire, "componentFileAttachments.{$component->getStatePath()}.{$id}", $data['file']);
+                    data_set($host, "componentFileAttachments.{$component->getStatePath()}.{$id}", $data['file']);
                     $src = $component->getUploadedFileAttachmentTemporaryUrl($data['file']);
                 }
 

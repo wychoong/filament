@@ -40,7 +40,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
-use Livewire\Component;
 use LogicException;
 
 use function Filament\Support\encode_key_segments;
@@ -582,7 +581,7 @@ class FilamentManager
     }
 
     /**
-     * @return class-string<Component>
+     * @return class-string
      */
     public function getSidebarLivewireComponent(): string
     {
@@ -590,7 +589,7 @@ class FilamentManager
     }
 
     /**
-     * @return class-string<Component>
+     * @return class-string
      */
     public function getTopbarLivewireComponent(): string
     {
@@ -890,7 +889,7 @@ class FilamentManager
     }
 
     /**
-     * @return class-string<Component>
+     * @return class-string
      */
     public function getDatabaseNotificationsLivewireComponent(): string
     {

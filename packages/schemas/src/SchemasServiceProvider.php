@@ -2,19 +2,12 @@
 
 namespace Filament\Schemas;
 
-use Closure;
-use Filament\Schemas\Contracts\HasSchemas;
-use Filament\Schemas\Testing\TestsSchemas;
 use Filament\Support\Assets\AlpineComponent;
 use Filament\Support\Assets\Js;
-use Filament\Support\Drivers\InstalledDrivers;
 use Filament\Support\Facades\FilamentAsset;
 use Illuminate\Filesystem\Filesystem;
-use Livewire\Features\SupportTesting\Testable;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
-
-use function Livewire\on;
 
 class SchemasServiceProvider extends PackageServiceProvider
 {
@@ -49,52 +42,5 @@ class SchemasServiceProvider extends PackageServiceProvider
             }
         }
 
-        if (InstalledDrivers::hasLivewire()) {
-            $this->bootLivewire();
-        }
-    }
-
-    /**
-     * Livewire testing helpers and request guards, registered only when pages extend the Livewire host base.
-     */
-    protected function bootLivewire(): void
-    {
-        Testable::mixin(new TestsSchemas);
-
-        on('call', function (object $component, string $method): void {
-            if (! in_array($method, ['validate', 'validateOnly'], strict: true)) {
-                return;
-            }
-
-            if (! ($component instanceof HasSchemas)) {
-                return;
-            }
-
-            abort(403);
-        });
-
-        on('call', function (object $component, string $method, array $params): void {
-            if (! in_array($method, ['_startUpload', '_finishUpload', '_uploadErrored', '_removeUpload'], strict: true)) {
-                return;
-            }
-
-            if (! (
-                method_exists($component, 'shouldRestrictFileUploadsToSchemaComponents') &&
-                method_exists($component, 'isFileUploadForSchemaComponent') &&
-                $component->shouldRestrictFileUploadsToSchemaComponents()
-            )) {
-                return;
-            }
-
-            abort_unless($component->isFileUploadForSchemaComponent($params[0] ?? ''), 403);
-        });
-
-        on('call', function (object $component, string $method, array $params): ?Closure {
-            if (($method !== '_uploadErrored') || ! method_exists($component, 'handleFileUploadValidationError')) {
-                return null;
-            }
-
-            return static fn () => $component->handleFileUploadValidationError($params['name'] ?? $params[0]);
-        });
     }
 }

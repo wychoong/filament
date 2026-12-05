@@ -8,6 +8,7 @@ use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\StateCasts\OptionsArrayStateCast;
 use Filament\Schemas\Components\StateCasts\OptionStateCast;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
+use Filament\Support\Hosts\Hosts;
 use Filament\Support\Services\RelationshipJoiner;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
@@ -21,7 +22,6 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\HasOneOrManyThrough;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Arr;
-use Livewire\Livewire;
 use LogicException;
 use Znck\Eloquent\Relations\BelongsToThrough;
 
@@ -503,7 +503,7 @@ class TableSelect extends Field implements HasEmbeddedView
             $this->applyStateBindingModifiers('wire:model') => $statePath,
         ];
 
-        $livewireHtml = Livewire::mount(TableSelectLivewireComponent::class, $properties, $this->getLivewireKey());
+        $livewireHtml = Hosts::renderNestedComponent(TableSelectLivewireComponent::class, $properties, $this->getLivewireKey());
 
         $attributes = (new FilamentComponentAttributeBag)
             ->merge([

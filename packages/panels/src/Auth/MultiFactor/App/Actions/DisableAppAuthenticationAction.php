@@ -13,6 +13,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Contracts\HasSchemas;
 use Filament\Support\Enums\Width;
 use Filament\Support\Facades\FilamentIcon;
 use Filament\Support\Icons\Heroicon;
@@ -20,7 +21,6 @@ use Filament\View\PanelsIconAlias;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
-use Livewire\Component;
 use SensitiveParameter;
 
 class DisableAppAuthenticationAction
@@ -107,12 +107,12 @@ class DisableAppAuthenticationAction
                     ->visible(fn (Get $get): bool => $isRecoverable && $get('useRecoveryCode'))
                     ->live(onBlur: true),
             ])
-            ->beforeFormValidated(function (Component $livewire) use ($passwordInput, $rateLimitAuthenticationAttempt): void {
+            ->beforeFormValidated(function (HasSchemas $host) use ($passwordInput, $rateLimitAuthenticationAttempt): void {
                 $passwordStatePath = $passwordInput->getStatePath();
 
                 $rateLimitAuthenticationAttempt($passwordStatePath);
 
-                $livewire->validateOnly(
+                $host->validateOnly(
                     $passwordStatePath,
                     [$passwordStatePath => $passwordInput->getValidationRules()],
                     attributes: [$passwordStatePath => $passwordInput->getValidationAttribute()],
