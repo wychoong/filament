@@ -126,8 +126,10 @@ class QueryStringState
         $type = $property->getType();
 
         if ($type === null) {
-            // An untyped property takes an array only when its default value is one.
-            $acceptsArrays = $property->hasDefaultValue() && is_array($property->getDefaultValue());
+            // An untyped property takes an array only when its default value is one, or its docblock
+            // declares it `mixed` or an array, as the default action properties (`?actionArguments[…]`) do.
+            $acceptsArrays = ($property->hasDefaultValue() && is_array($property->getDefaultValue()))
+                || (bool) preg_match('/@var\s+\??(mixed|array)\b/', (string) $property->getDocComment());
 
             return [is_array($value) ? $acceptsArrays : is_scalar($value), $value];
         }

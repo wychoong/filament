@@ -20,6 +20,7 @@ use Filament\Support\Contracts\ScalableIcon;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Width;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Contracts\SerializesToFrontend as SerializesToFrontendContract;
 use Filament\Support\Hosts\HostResolver;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
@@ -36,7 +37,7 @@ use Illuminate\Support\Str;
 use Illuminate\View\ComponentAttributeBag;
 use LogicException;
 
-class ActionGroup extends ViewComponent implements Arrayable, HasEmbeddedView
+class ActionGroup extends ViewComponent implements Arrayable, HasEmbeddedView, SerializesToFrontendContract
 {
     use CanGenerateBadgeHtml;
     use CanGenerateButtonHtml;
@@ -56,6 +57,7 @@ class ActionGroup extends ViewComponent implements Arrayable, HasEmbeddedView
     use Concerns\HasGroupedIcon;
     use Concerns\HasLabel;
     use Concerns\HasSize;
+    use Concerns\SerializesGroupToFrontend;
     use HasBadge;
     use HasBadgeTooltip;
     use HasColor;

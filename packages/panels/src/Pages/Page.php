@@ -760,8 +760,8 @@ abstract class Page extends BasePage
         return [
             ...parent::toFrontendArray(),
             'headerActions' => collect($this->getCachedHeaderActions())
-                ->filter(fn (Action | ActionGroup $action): bool => ($action instanceof Action) && $action->isVisible())
-                ->map(fn (Action $action): array => $action->toFrontendArray())
+                ->filter(fn (Action | ActionGroup $action): bool => $action->isVisible())
+                ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
                 ->values()
                 ->all(),
             'headerActionsAlignment' => $headerActionsAlignment?->value,

@@ -22,6 +22,10 @@ export type PageContextValue = {
     submit: (handler: string) => void
     refreshSchema: (statePath: string, oldValue: unknown) => void
     setState: (statePath: string, value: unknown) => void
+    /**
+     * Opens (when it has a modal) or runs an action. `nestingIndex` is the modal the action is in, if any:
+     * the action is nested in that modal's action and the ones below it.
+     */
     mountAction: (
         mount: {
             name: string
@@ -29,6 +33,7 @@ export type PageContextValue = {
             context?: Record<string, unknown>
         },
         opensModal: boolean,
+        nestingIndex?: number | null,
     ) => void
     callMountedAction: (args?: Record<string, unknown> | null) => void
     unmountAction: (nestingIndex?: number) => void
@@ -38,6 +43,13 @@ export type PageContextValue = {
 }
 
 export const PageContext = createContext<PageContextValue | null>(null)
+
+/** The nesting index of the modal a component is rendered in, or `null` outside modals. */
+export const ModalLevelContext = createContext<number | null>(null)
+
+export function useModalLevel(): number | null {
+    return useContext(ModalLevelContext)
+}
 
 export function usePage(): PageContextValue {
     const context = useContext(PageContext)

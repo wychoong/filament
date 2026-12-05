@@ -22,6 +22,12 @@ class HostLifecycle
     protected static array $traitCache = [];
 
     /**
+     * The host mounted for this request, which also hosts the actions of the panel's layout (the user
+     * menu's items), as the topbar component does in a Livewire panel.
+     */
+    protected ?object $host = null;
+
+    /**
      * @param  class-string  $class
      * @param  array<string, mixed>  $parameters
      */
@@ -34,6 +40,8 @@ class HostLifecycle
         }
 
         $host->setHostContext(new HostContext(Str::random(20)));
+
+        $this->host = $host;
 
         $this->callHook($host, 'boot');
         $this->callTraitHook($host, 'boot');
@@ -50,6 +58,11 @@ class HostLifecycle
         $this->callTraitHook($host, 'booted');
 
         return $host;
+    }
+
+    public function getHost(): ?object
+    {
+        return $this->host;
     }
 
     /**

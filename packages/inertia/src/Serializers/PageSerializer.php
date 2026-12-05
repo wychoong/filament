@@ -4,12 +4,29 @@ namespace Filament\Inertia\Serializers;
 
 use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Hosts\QueryStringState;
+use Filament\Inertia\Http\ActionIdentity;
 use Filament\Support\Frontend\Frontend;
 use Filament\Support\Frontend\IconRegistry;
+use Illuminate\Support\Arr;
 use LogicException;
 
 class PageSerializer
 {
+    /**
+     * The `#[Url]` properties of `InteractsWithActions` that open an action from the URL.
+     *
+     * @var array<string>
+     */
+    public const DEFAULT_ACTION_PROPERTIES = [
+        'defaultAction',
+        'defaultActionArguments',
+        'defaultActionContext',
+        'defaultActionComponent',
+        'defaultTableAction',
+        'defaultTableActionRecord',
+        'defaultTableActionArguments',
+    ];
+
     /**
      * @return array<string, mixed>
      */
@@ -34,14 +51,24 @@ class PageSerializer
     }
 
     /**
-     * The stack of mounted actions (with each entry's form data) and the modals of the open ones.
+     * The actions open on the page after this request, root first, and their modals. Each entry has what the
+     * browser sends back to name it (name, arguments, context) and its modal's form data, which fields bind
+     * to at `mountedActions.{index}.data`. Contexts only carry the keys the browser may send.
      *
-     * @return array{mountedActions: array<mixed>, modals: array<array<string, mixed>>, icons: array<string, array<string, mixed>>}
+     * `defaultActionParameters` lists the query string parameters that open an action from the URL
+     * (`?action=…`), which the browser removes once the modals they opened are closed.
+     *
+     * @return array{mountedActions: array<mixed>, modals: array<array<string, mixed>>, icons: array<string, array<string, mixed>>, defaultActionParameters: array<string>}
      */
     public function serializeMountedActions(object $page): array
     {
+        $defaultActionParameters = array_values(array_intersect_key(
+            QueryStringState::getParameters($page),
+            array_flip(static::DEFAULT_ACTION_PROPERTIES),
+        ));
+
         if ((! method_exists($page, 'getMountedActionModalsForFrontend')) || blank($page->mountedActions ?? [])) {
-            return ['mountedActions' => [], 'modals' => [], 'icons' => []];
+            return ['mountedActions' => [], 'modals' => [], 'icons' => [], 'defaultActionParameters' => $defaultActionParameters];
         }
 
         $modals = $page->getMountedActionModalsForFrontend();
@@ -49,9 +76,19 @@ class PageSerializer
         ComponentRegistry::ensureViewsAreAvailable($modals);
 
         return [
-            'mountedActions' => Frontend::value($page->mountedActions),
+            'mountedActions' => array_map(
+                fn (array $mountedAction): array => [
+                    'name' => $mountedAction['name'],
+                    // Empty maps are sent as objects, so the browser can add keys to them.
+                    'arguments' => (object) Frontend::value($mountedAction['arguments'] ?? []),
+                    'context' => (object) Arr::only($mountedAction['context'] ?? [], ActionIdentity::CONTEXT_KEYS),
+                    'data' => (object) Frontend::value($mountedAction['data'] ?? []),
+                ],
+                array_values($page->mountedActions),
+            ),
             'modals' => $modals,
             'icons' => app(IconRegistry::class)->all(),
+            'defaultActionParameters' => $defaultActionParameters,
         ];
     }
 

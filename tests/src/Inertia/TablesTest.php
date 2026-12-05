@@ -2,7 +2,6 @@
 
 use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Exceptions\ViewNotAvailableException;
-use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tables\Columns\CheckboxColumn;
 use Filament\Tables\Columns\ColorColumn;
 use Filament\Tables\Columns\IconColumn;
@@ -16,10 +15,12 @@ use Filament\Tests\Fixtures\Inertia\Columns\HtmlRecordingTextColumn;
 use Filament\Tests\Fixtures\Inertia\Columns\HtmlRenderingRecorder;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
+use Filament\Tests\Inertia\ActionRequests;
 use Filament\Tests\Inertia\InertiaTestCase;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\View;
+use Illuminate\Testing\Fluent\AssertableJson;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia;
 
@@ -28,14 +29,6 @@ uses(InertiaTestCase::class);
 beforeEach(function (): void {
     $this->actingAs(User::factory()->create());
 });
-
-function postTableAction(string $url, array $data): TestResponse
-{
-    return test()->post($url, [
-        '_state' => [],
-        ...$data,
-    ], [PageController::ENDPOINT_HEADER => 'action']);
-}
 
 /**
  * @return array<string>
@@ -195,13 +188,13 @@ it('mounts the action of a column from its cell', function (): void {
     $post = Post::factory()->create(['title' => 'Plain']);
     $mount = ['name' => 'feature', 'context' => ['table' => true, 'recordKey' => (string) $post->getKey()]];
 
-    postTableAction('/react/columns', ['_operation' => 'mount', '_action' => $mount])
+    ActionRequests::open('/react/columns', $mount)
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('actions.modals.0.name', 'feature')
+        ->assertJson(fn (AssertableJson $page) => $page
+            ->where('props.actions.modals.0.name', 'feature')
             ->etc());
 
-    postTableAction('/react/columns', ['_operation' => 'call', '_mountedActions' => [$mount]])
+    ActionRequests::run('/react/columns', $mount)
         ->assertOk();
 
     expect($post->refresh()->title)->toBe('Featured: Plain');
@@ -272,16 +265,16 @@ it('deletes a record through the confirmation modal of its record action', funct
     $post = Post::factory()->create();
     $mount = ['name' => 'delete', 'context' => ['recordKey' => (string) $post->getKey(), 'table' => true]];
 
-    postTableAction('/react/posts', ['_operation' => 'mount', '_action' => $mount])
+    ActionRequests::open('/react/posts', $mount)
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('actions.modals.0.name', 'delete')
-            ->where('actions.modals.0.isAlert', true)
+        ->assertJson(fn (AssertableJson $page) => $page
+            ->where('props.actions.modals.0.name', 'delete')
+            ->where('props.actions.modals.0.isAlert', true)
             ->etc());
 
     $this->assertNotSoftDeleted($post);
 
-    postTableAction('/react/posts', ['_operation' => 'call', '_mountedActions' => [$mount]])
+    ActionRequests::run('/react/posts', $mount)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('table.records', [])
@@ -295,11 +288,52 @@ it('cannot run a record action on a record the table query does not return', fun
     $hidden = Post::factory()->create(['string_backed_enum' => 'two']);
     $mount = ['name' => 'delete', 'context' => ['recordKey' => (string) $hidden->getKey(), 'table' => true]];
 
-    postTableAction('/react/posts?filters[string_backed_enum][value]=one', ['_operation' => 'call', '_mountedActions' => [$mount]])
+    ActionRequests::run('/react/posts?filters[string_backed_enum][value]=one', $mount)
         ->assertOk();
 
     $this->assertNotSoftDeleted($hidden);
     $this->assertNotSoftDeleted($shown);
+});
+
+it('opens a record action from Filament\'s table action query parameters, only for a record the table query returns', function (): void {
+    $shown = Post::factory()->create(['string_backed_enum' => 'one']);
+    $hidden = Post::factory()->create(['string_backed_enum' => 'two']);
+
+    $this->get("/react/posts?tableAction=delete&tableActionRecord={$shown->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('actions.mountedActions.0.name', 'delete')
+            ->where('actions.mountedActions.0.context', ['table' => true, 'recordKey' => (string) $shown->getKey()])
+            ->where('actions.modals.0.name', 'delete')
+            ->etc());
+
+    $this->get("/react/posts?filters[string_backed_enum][value]=one&tableAction=delete&tableActionRecord={$hidden->getKey()}")
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('actions.mountedActions', [])
+            ->etc());
+
+    $this->assertNotSoftDeleted($shown);
+    $this->assertNotSoftDeleted($hidden);
+});
+
+it('refuses to open a record action for a record the table query does not return, or with a tampered context', function (): void {
+    $hidden = Post::factory()->create(['string_backed_enum' => 'two']);
+
+    ActionRequests::open('/react/posts?filters[string_backed_enum][value]=one', ['name' => 'delete', 'context' => ['table' => true, 'recordKey' => (string) $hidden->getKey()]])
+        ->assertOk()
+        ->assertJsonPath('props.actions.mountedActions', [])
+        ->assertJsonPath('props.actions.shouldRun', false);
+
+    // Without the table context, `delete` is looked up among the page's own actions, which have none.
+    ActionRequests::run('/react/posts', ['name' => 'delete', 'context' => ['recordKey' => (string) $hidden->getKey()]])
+        ->assertOk();
+
+    // A bulk action is not a record action.
+    ActionRequests::run('/react/posts', ['name' => 'delete', 'context' => ['table' => true, 'bulk' => true, 'recordKey' => (string) $hidden->getKey()]])
+        ->assertOk();
+
+    $this->assertNotSoftDeleted($hidden);
 });
 
 it('runs a bulk action on the selected records that the table query returns', function (): void {
@@ -311,21 +345,13 @@ it('runs a bulk action on the selected records that the table query returns', fu
     $mount = ['name' => 'delete', 'context' => ['table' => true, 'bulk' => true]];
     $selected = [(string) $first->getKey(), (string) $second->getKey(), (string) $outsideQuery->getKey()];
 
-    postTableAction('/react/posts?search=Keep', [
-        '_operation' => 'mount',
-        '_action' => $mount,
-        '_selectedTableRecords' => $selected,
-    ])
+    ActionRequests::open('/react/posts?search=Keep', $mount, ['_selectedTableRecords' => $selected])
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('actions.modals.0.name', 'delete')
+        ->assertJson(fn (AssertableJson $page) => $page
+            ->where('props.actions.modals.0.name', 'delete')
             ->etc());
 
-    $response = postTableAction('/react/posts?search=Keep', [
-        '_operation' => 'call',
-        '_mountedActions' => [$mount],
-        '_selectedTableRecords' => $selected,
-    ])->assertOk();
+    $response = ActionRequests::run('/react/posts?search=Keep', $mount, ['_selectedTableRecords' => $selected])->assertOk();
 
     expect(tableRecordKeys($response))->toBe([(string) $unselected->getKey()]);
 

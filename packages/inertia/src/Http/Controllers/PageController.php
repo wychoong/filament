@@ -3,7 +3,10 @@
 namespace Filament\Inertia\Http\Controllers;
 
 use Filament\Actions\Action;
+use Filament\Actions\Exceptions\ActionNotResolvableException;
+use Filament\Facades\Filament;
 use Filament\Inertia\Hosts\HostLifecycle;
+use Filament\Inertia\Http\ActionIdentity;
 use Filament\Inertia\Serializers\PageSerializer;
 use Filament\Notifications\NotificationMailbox;
 use Filament\Schemas\Components\Form;
@@ -47,113 +50,231 @@ class PageController
             return $response;
         }
 
+        $endpoint = $request->header(static::ENDPOINT_HEADER);
+
         if ($request->isMethod('GET') || $request->isMethod('HEAD')) {
-            return $this->render($page);
+            // A browser following a redirect sends the headers of the request that was redirected, so the
+            // endpoint header alone does not make a `GET` open an action: it must also name one.
+            if (($endpoint === 'action') && ActionIdentity::hasIdentity($request)) {
+                return $this->openAction($page, $request);
+            }
+
+            return $this->show($page, $request);
         }
 
-        return match ($request->header(static::ENDPOINT_HEADER, 'submit')) {
+        return match ($endpoint ?? 'submit') {
             'submit' => $this->submit($page, $request),
             'schema' => $this->refreshSchema($page, $request),
-            'action' => $this->handleAction($page, $request),
+            'action' => $this->runAction($page, $request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
     }
 
-    protected function render(object $page): InertiaResponse
-    {
-        return Inertia::render($page->getView(), [
-            'page' => fn (): array => app(PageSerializer::class)->serialize($page),
-            'actions' => fn (): array => app(PageSerializer::class)->serializeMountedActions($page),
-            'table' => fn (): ?array => app(PageSerializer::class)->serializeTable($page),
-        ]);
-    }
-
     /**
-     * Mounts an action (`_operation: mount`, with `_action` holding its name, arguments and context) or
-     * runs the action on top of the mounted stack (`_operation: call`, with optional `_arguments`).
-     *
-     * The browser keeps the stack of open modals and sends it back as `_mountedActions`, as a Livewire
-     * component's `$mountedActions` property is sent. Filament resolves every entry again from the freshly
-     * built page, with the same checks as in a Livewire request: the action must exist, be visible,
-     * enabled and authorised, and a table record must be one the table's query returns. An entry that
-     * fails them is dropped, so a hidden or disabled action can be neither opened nor run.
-     *
-     * The response is the page with the modals that are open afterwards (the `actions` prop), the
-     * redirect the action asked for, or validation errors keyed by state path
-     * (`mountedActions.0.data.title`). When the browser expected a modal to open and asked only for the
-     * `actions` prop, but the action ran instead, the whole page is sent.
+     * A visit to the page. When the URL carries Filament's default action parameters (`?action=…`,
+     * `?tableAction=…&tableActionRecord=…`), the action is opened as Livewire opens it after the page
+     * loads, so these URLs keep working as deep links to a modal. An action without a modal is never run
+     * from the URL (`mountedFromUrl`).
      */
-    protected function handleAction(object $page, Request $request): Response | InertiaResponse
+    protected function show(object $page, Request $request): Response | InertiaResponse
     {
-        abort_unless(method_exists($page, 'mountAction'), 400, 'The page has no actions.');
+        $isPartialReload = filled($request->header(Header::PARTIAL_COMPONENT));
 
-        $this->fillState($page, $request);
-        $this->fillTableSelection($page, $request);
-        $this->fillMountedActions($page, $request);
+        if ((! $isPartialReload) && method_exists($page, 'shouldMountDefaultActions') && $page->shouldMountDefaultActions()) {
+            try {
+                $page->mountDefaultActions();
+            } catch (ValidationException $exception) {
+                $this->shareValidationErrors($exception);
+            }
 
-        $mountedActionsCount = count($page->mountedActions ?? []);
-
-        try {
-            match ($request->input('_operation')) {
-                'mount' => $page->mountAction(
-                    (string) $request->input('_action.name'),
-                    $this->getArrayInput($request, '_action.arguments'),
-                    $this->getArrayInput($request, '_action.context'),
-                ),
-                'call' => $mountedActionsCount
-                    ? $page->callMountedAction($this->getArrayInput($request, '_arguments'))
-                    : null,
-                default => abort(400, 'Unknown action operation.'),
-            };
-        } catch (ValidationException $exception) {
-            Inertia::share('errors', (object) array_map(
-                fn (array $messages): string => $messages[0],
-                $exception->errors(),
-            ));
-
-            return $this->render($page);
-        }
-
-        if ($response = $this->getResponseFromHost($page)) {
-            return $response;
-        }
-
-        $hasOpenedModal = ($request->input('_operation') === 'mount') && (count($page->mountedActions ?? []) > $mountedActionsCount);
-
-        if (! $hasOpenedModal) {
-            // The action ran or was refused, which can change the page, so the whole page is sent.
-            $request->headers->remove(Header::PARTIAL_COMPONENT);
-            $request->headers->remove(Header::PARTIAL_ONLY);
-            $request->headers->remove(Header::PARTIAL_EXCEPT);
+            if ($response = $this->getResponseFromHost($page)) {
+                return $response;
+            }
         }
 
         return $this->render($page);
     }
 
     /**
-     * Restores the stack of mounted actions sent by the browser. Only the shape is checked here: each entry
-     * is resolved and authorised again by the page, as in a Livewire request.
+     * @param  bool  $shouldRunAction  whether the browser should run the action it tried to open, because it has no modal
      */
-    protected function fillMountedActions(object $page, Request $request): void
+    protected function render(object $page, bool $shouldRunAction = false): InertiaResponse
     {
-        $mountedActions = [];
+        return Inertia::render($page->getView(), [
+            'page' => fn (): array => app(PageSerializer::class)->serialize($page),
+            'actions' => fn (): array => [
+                ...app(PageSerializer::class)->serializeMountedActions($page),
+                'shouldRun' => $shouldRunAction,
+            ],
+            'table' => fn (): ?array => app(PageSerializer::class)->serializeTable($page),
+        ]);
+    }
 
-        foreach (array_values($this->getArrayInput($request, '_mountedActions')) as $mountedAction) {
-            if ((! is_array($mountedAction)) || (! is_string($mountedAction['name'] ?? null))) {
-                abort(400, 'The mounted actions are invalid.');
-            }
+    /**
+     * Opens an action's modal: a read, sent by the browser as an Inertia partial reload (`GET`) of the
+     * `actions` prop, with the action identified by `_action` (see `ActionIdentity`).
+     *
+     * The parent actions of a nested action are restored with the data the browser sent, and must all
+     * still resolve and be available. The action is then mounted as Filament mounts it (its mount hooks
+     * fill its form), but never run: an action that turns out to have no modal is left for the browser to
+     * run with a `POST`, which the response asks for with `actions.shouldRun`. A hidden, disabled or
+     * unauthorised action is refused, with the authorisation notification if it has one.
+     */
+    protected function openAction(object $page, Request $request): Response | InertiaResponse
+    {
+        abort_unless(method_exists($page, 'mountAction'), 400, 'The page has no actions.');
 
-            $mountedActions[] = [
-                'name' => $mountedAction['name'],
-                'arguments' => is_array($mountedAction['arguments'] ?? null) ? $mountedAction['arguments'] : [],
-                'context' => is_array($mountedAction['context'] ?? null) ? $mountedAction['context'] : [],
-                'data' => is_array($mountedAction['data'] ?? null) ? $mountedAction['data'] : [],
-            ];
+        $identity = ActionIdentity::fromRequest($request);
+
+        $this->fillState($page, $request);
+        $this->fillTableSelection($page, $request);
+        $this->prepareUserMenuAction($page, $identity);
+
+        if (! $this->restoreMountedActions($page, $identity->getParents())) {
+            return $this->render($page);
         }
 
-        $page->mountedActions = $mountedActions;
+        $action = $identity->getAction();
+
+        if ($this->probeMountedAction($page, $action) === false) {
+            return $this->render($page, shouldRunAction: true);
+        }
+
+        try {
+            $page->mountAction($action['name'], $action['arguments'], [
+                ...$action['context'],
+                'mountedFromUrl' => true,
+            ]);
+        } catch (ValidationException $exception) {
+            $this->shareValidationErrors($exception);
+        }
+
+        return $this->getResponseFromHost($page) ?? $this->render($page);
+    }
+
+    /**
+     * Runs an action: a write, sent by the browser as an Inertia `POST` to the page URL with the action
+     * identified by `_action` (see `ActionIdentity`), including its modal's form data, and optional call
+     * arguments in `_arguments` (such as those of a "create another" button).
+     *
+     * The parents are restored first, then the action: one with a modal is restored with its form data
+     * and run as Livewire runs it (`callMountedAction()`), one without a modal is mounted, which runs it.
+     * Every level is resolved again from the freshly built page and must be visible, enabled and
+     * authorised, and a table record must be one the table's query returns.
+     *
+     * The response is the page with the modals still open afterwards (the `actions` prop: none after a
+     * successful run, the same ones after `halt()` or a validation error), the redirect the action asked
+     * for, or validation errors keyed by state path (`mountedActions.0.data.title`).
+     */
+    protected function runAction(object $page, Request $request): Response | InertiaResponse
+    {
+        abort_unless(method_exists($page, 'mountAction'), 400, 'The page has no actions.');
+
+        $identity = ActionIdentity::fromRequest($request);
+
+        $this->fillState($page, $request);
+        $this->fillTableSelection($page, $request);
+        $this->prepareUserMenuAction($page, $identity);
+
+        if (! $this->restoreMountedActions($page, $identity->getParents())) {
+            return $this->render($page);
+        }
+
+        $action = $identity->getAction();
+
+        try {
+            if ($this->probeMountedAction($page, $action) === true) {
+                if ($this->restoreMountedActions($page, $identity->getLevels())) {
+                    $page->callMountedAction($this->getArrayInput($request, '_arguments'));
+                }
+            } else {
+                $page->mountAction($action['name'], $action['arguments'], $action['context']);
+            }
+        } catch (ValidationException $exception) {
+            $this->shareValidationErrors($exception);
+
+            return $this->render($page);
+        }
+
+        return $this->getResponseFromHost($page) ?? $this->render($page);
+    }
+
+    /**
+     * Whether the action would open a modal on top of the mounted ones: `true` or `false`, or `null` when
+     * it does not resolve or is not available (hidden, disabled, unauthorised). The page's stack is left
+     * as it was.
+     *
+     * @param  array{name: string, arguments: array<string, mixed>, context: array<string, mixed>, data: array<string, mixed>}  $action
+     */
+    protected function probeMountedAction(object $page, array $action): ?bool
+    {
+        $parents = $page->mountedActions;
+
+        $page->mountedActions = [...$parents, $action];
         $page->updatedInteractsWithActions('mountedActions');
+
+        try {
+            $mountedAction = $page->getMountedAction();
+
+            return $mountedAction ? $page->mountedActionShouldOpenModal($mountedAction) : null;
+        } catch (ActionNotResolvableException) {
+            return null;
+        } finally {
+            $page->mountedActions = $parents;
+            $page->updatedInteractsWithActions('mountedActions');
+        }
+    }
+
+    /**
+     * Restores mounted actions from the levels the browser sent, as a Livewire request restores
+     * `$mountedActions`, and checks that every one of them still resolves and is available. Nothing
+     * from the browser decides which action is mounted beyond its name, context and arguments.
+     *
+     * @param  array<array{name: string, arguments: array<string, mixed>, context: array<string, mixed>, data: array<string, mixed>}>  $levels
+     */
+    protected function restoreMountedActions(object $page, array $levels): bool
+    {
+        $page->mountedActions = $levels;
+        $page->updatedInteractsWithActions('mountedActions');
+
+        if (blank($levels)) {
+            return true;
+        }
+
         $page->unmountUnavailableActions();
+
+        return count($page->getMountedActions()) === count($levels);
+    }
+
+    /**
+     * The panel's user menu items are actions of the topbar in a Livewire panel. In a `->react()` panel
+     * the page hosts them: an action whose root level has the `userMenu` context is resolved from the
+     * panel's visible user menu items, never from the page's own actions.
+     */
+    protected function prepareUserMenuAction(object $page, ActionIdentity $identity): void
+    {
+        if (! $identity->isUserMenuAction()) {
+            return;
+        }
+
+        $name = $identity->getLevels()[0]['name'];
+
+        $action = collect(Filament::getCurrentOrDefaultPanel()->getUserMenuItems())
+            ->first(fn (Action $action): bool => $action->getName() === $name);
+
+        abort_unless($action instanceof Action, 404, 'The user menu item does not exist.');
+
+        $action->defaultView($action::GROUPED_VIEW);
+
+        $page->cacheAction($action);
+    }
+
+    protected function shareValidationErrors(ValidationException $exception): void
+    {
+        Inertia::share('errors', (object) array_map(
+            fn (array $messages): string => $messages[0],
+            $exception->errors(),
+        ));
     }
 
     /**
@@ -179,7 +300,7 @@ class PageController
      */
     protected function getArrayInput(Request $request, string $key): array
     {
-        $value = $request->input($key, []);
+        $value = ActionIdentity::decode($request->input($key, []));
 
         return is_array($value) ? $value : [];
     }
@@ -204,10 +325,7 @@ class PageController
         try {
             $result = $page->{$method}();
         } catch (ValidationException $exception) {
-            Inertia::share('errors', (object) array_map(
-                fn (array $messages): string => $messages[0],
-                $exception->errors(),
-            ));
+            $this->shareValidationErrors($exception);
 
             return $this->render($page);
         }
@@ -244,18 +362,36 @@ class PageController
      * Runs the `afterStateUpdated()` hooks of a live field after the browser changed it, then renders the
      * page, so closures that depend on other fields' state are evaluated again. The old value is sent by
      * the browser, so hooks receive `$old` as they do in a Livewire request.
+     *
+     * A live field in an action's modal (`mountedActions.0.data.title`) is sent with the open actions in
+     * `_action`, as for running the top one; they are restored, and must all be available, before the
+     * field's hooks run, and the response carries the modals as the hooks left them.
      */
     protected function refreshSchema(object $page, Request $request): Response | InertiaResponse
     {
         $statePath = (string) $request->input('_updated');
 
-        abort_unless(
-            filled($statePath) && $this->isFillableStateProperty($page, Str::before($statePath, '.')),
-            403,
-            'The state path cannot be updated.',
-        );
+        abort_unless(filled($statePath), 403, 'The state path cannot be updated.');
 
         $this->fillState($page, $request);
+
+        if (str_starts_with($statePath, 'mountedActions.')) {
+            abort_unless(method_exists($page, 'mountAction') && ActionIdentity::hasIdentity($request), 403, 'The state path cannot be updated.');
+
+            $identity = ActionIdentity::fromRequest($request);
+
+            $this->prepareUserMenuAction($page, $identity);
+
+            abort_unless(
+                $this->restoreMountedActions($page, $identity->getLevels()) &&
+                preg_match('/^mountedActions\.(\d+)\.data\./', $statePath, $matches) &&
+                ((int) $matches[1] < count($identity->getLevels())),
+                403,
+                'The state path cannot be updated.',
+            );
+        } else {
+            abort_unless($this->isFillableStateProperty($page, Str::before($statePath, '.')), 403, 'The state path cannot be updated.');
+        }
 
         $state = data_get($page, $statePath);
 
@@ -274,11 +410,19 @@ class PageController
         return $this->getResponseFromHost($page) ?? $this->render($page);
     }
 
+    /**
+     * Fills the page's schema state from `_state`. A `GET` that opens an action sends it, as JSON, only
+     * when the action belongs to a schema component, whose closures can read the form's state.
+     */
     protected function fillState(object $page, Request $request): void
     {
+        if ($request->isMethod('GET') && (! $request->has('_state'))) {
+            return;
+        }
+
         $page->getHostContext()?->markAsUpdateRequest();
 
-        foreach ($request->input('_state', []) as $property => $state) {
+        foreach ($this->getArrayInput($request, '_state') as $property => $state) {
             if (! $this->isFillableStateProperty($page, (string) $property)) {
                 continue;
             }

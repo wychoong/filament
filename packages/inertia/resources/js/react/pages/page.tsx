@@ -24,9 +24,10 @@ import { classNames, isFilled, textProps } from '../utilities.tsx'
 
 export const ENDPOINT_HEADER = 'X-Filament-Endpoint'
 
-/** The props a request that only opens a modal asks for, as an Inertia partial reload. */
+/** The props a request that opens a modal asks for, as an Inertia partial reload. */
 const MODAL_PROPS = ['actions', 'filament', 'errors']
 
+/** An open action, as the server sends it and as the browser names it in requests. */
 export type MountedAction = {
     name: string
     arguments?: Record<string, unknown>
@@ -38,6 +39,8 @@ type ActionsProp = {
     mountedActions: MountedAction[]
     modals: ModalNode[]
     icons: PageNode['icons']
+    defaultActionParameters?: string[]
+    shouldRun?: boolean
 }
 
 type SharedProps = {
@@ -53,6 +56,24 @@ type SharedProps = {
         icons: PageNode['icons']
     }
     errors: Record<string, string | string[]>
+}
+
+/**
+ * The `_action` field that names an action to the server: its name, context and arguments (and its
+ * modal's form data when it is running), with the open actions it is nested in, root first.
+ */
+export function identifyAction(
+    action: MountedAction,
+    parents: MountedAction[],
+): Record<string, unknown> {
+    const level = (entry: MountedAction) => ({
+        name: entry.name,
+        context: entry.context ?? {},
+        arguments: entry.arguments ?? {},
+        data: entry.data ?? {},
+    })
+
+    return { ...level(action), parents: parents.map(level) }
 }
 
 /**
@@ -90,12 +111,21 @@ export default function FilamentPage({
     )
     const [isSubmitting, setIsSubmitting] = useState(false)
 
-    // The modals of the mounted actions. The browser owns the stack: closing a modal never asks the server.
+    // The modals of the open actions. Closing a modal never asks the server.
     const [modals, setModals] = useState<ModalNode[]>(actions?.modals ?? [])
 
-    // Edits made while a request is in flight are applied again on top of the state it returns.
+    // Edits made while a request is in flight are applied again on top of the state it returns. They are
+    // kept until the next request starts, as a response can be applied more than once.
     const pendingRequests = useRef(0)
     const editsDuringRequest = useRef(new Map<string, unknown>())
+
+    const replayEdits = (prefix?: string) => {
+        for (const [statePath, value] of editsDuringRequest.current) {
+            if (!prefix || statePath.startsWith(prefix)) {
+                store.set(statePath, value)
+            }
+        }
+    }
 
     useEffect(() => {
         store.replace({
@@ -104,11 +134,7 @@ export default function FilamentPage({
             mountedActions: store.get('mountedActions') ?? [],
         })
 
-        for (const [statePath, value] of editsDuringRequest.current) {
-            store.set(statePath, value)
-        }
-
-        editsDuringRequest.current.clear()
+        replayEdits()
     }, [page.state])
 
     // The filters form shows the filters the table was loaded with.
@@ -120,66 +146,168 @@ export default function FilamentPage({
         }
     }, [table?.filters?.state])
 
-    const applyActions = (nextActions: ActionsProp | undefined) => {
-        store.set('mountedActions', nextActions?.mountedActions ?? [])
-        setModals(nextActions?.modals ?? [])
+    /**
+     * The URL without the parameters that open an action from the URL (`?action=…`), once the modals
+     * they opened are closed, so reloading the page does not open them again.
+     */
+    const forgetDefaultActionParameters = (parameters: string[]) => {
+        const url = new URL(window.location.href)
+        const names = [...url.searchParams.keys()]
+        const isDefaultActionParameter = (name: string) =>
+            parameters.some(
+                (parameter) =>
+                    name === parameter || name.startsWith(`${parameter}[`),
+            )
+
+        if (!names.some(isDefaultActionParameter)) {
+            return
+        }
+
+        for (const name of names.filter(isDefaultActionParameter)) {
+            url.searchParams.delete(name)
+        }
+
+        router.replace({
+            url: url.toString(),
+            preserveState: true,
+            preserveScroll: true,
+        })
     }
 
-    // Runs after the page's state is replaced, so the stack the server sent wins.
+    const applyActions = (nextActions: ActionsProp | undefined) => {
+        const mountedActions = nextActions?.mountedActions ?? []
+
+        store.set('mountedActions', mountedActions)
+        setModals(nextActions?.modals ?? [])
+        replayEdits('mountedActions.')
+
+        if (mountedActions.length === 0) {
+            forgetDefaultActionParameters(
+                nextActions?.defaultActionParameters ?? [],
+            )
+        }
+    }
+
+    // Applies the actions of a visit this page did not make itself, such as the first one.
     useEffect(() => applyActions(actions), [actions])
 
-    const post = (
-        endpoint: string,
-        data: Record<string, unknown>,
-        only?: string[],
-    ) => {
-        const { mountedActions, ...state } = store.getState()
+    const getMountedActions = () =>
+        (store.get('mountedActions') ?? []) as MountedAction[]
 
-        // Sent to the URL in the address bar, so query string state (such as a table's) applies.
+    const getPageState = () => {
+        const { mountedActions: _mountedActions, ...state } = store.getState()
+
+        return state
+    }
+
+    const visitCallbacks = (isWrite: boolean) => ({
+        onStart: () => {
+            pendingRequests.current++
+            editsDuringRequest.current.clear()
+            setIsSubmitting(isWrite)
+        },
+        onFinish: () => {
+            pendingRequests.current--
+            setIsSubmitting(false)
+        },
+    })
+
+    /**
+     * Posts to the page's own URL, as in the address bar, so query string state (such as a table's)
+     * applies. The response is the page as the request left it, or a redirect.
+     */
+    const post = (
+        endpoint: 'submit' | 'schema' | 'action',
+        data: Record<string, unknown>,
+        onSuccess?: () => void,
+    ) => {
         router.post(
             window.location.href,
             {
                 ...data,
-                _state: state,
-                _mountedActions: mountedActions ?? [],
+                _state: getPageState(),
                 _selectedTableRecords: selectedTableRecords,
             } as never,
             {
                 headers: { [ENDPOINT_HEADER]: endpoint },
-                only,
                 preserveScroll: true,
                 preserveState: true,
-                onStart: () => {
-                    pendingRequests.current++
-                    setIsSubmitting(
-                        endpoint === 'submit' || data._operation === 'call',
-                    )
-                },
-                // A response whose `actions` prop equals the previous one may not update it, so a modal that opens
-                // again after it was closed in the browser is applied from the response itself.
+                ...visitCallbacks(endpoint !== 'schema'),
+                // A response whose `actions` prop equals the previous one may not update it, so the actions are
+                // applied from the response itself.
                 onSuccess: (response) => {
                     applyActions(
                         (response.props as { actions?: ActionsProp }).actions,
                     )
-
-                    // Records an action ran on, such as deleted ones, are no longer selected.
-                    if (data._operation === 'call') {
-                        setSelectedTableRecords([])
-                    }
-                },
-                onFinish: () => {
-                    pendingRequests.current--
-                    setIsSubmitting(false)
+                    onSuccess?.()
                 },
             },
         )
     }
 
     /**
+     * Runs an action: its name, context, arguments and modal form data, with the open actions it is
+     * nested in, are posted to the page. Records it ran on, such as deleted ones, are no longer selected.
+     */
+    const runAction = (
+        action: MountedAction,
+        parents: MountedAction[],
+        callArguments?: Record<string, unknown> | null,
+    ) =>
+        post(
+            'action',
+            {
+                _action: identifyAction(action, parents),
+                _arguments: callArguments ?? {},
+            },
+            () => setSelectedTableRecords([]),
+        )
+
+    /**
+     * Opens an action's modal with a partial reload (`GET`) of the `actions` prop, without changing the
+     * URL in the address bar. An action that turns out to have no modal is run instead.
+     */
+    const openAction = (action: MountedAction, parents: MountedAction[]) => {
+        const query: Record<string, string> = {
+            _action: JSON.stringify(identifyAction(action, parents)),
+        }
+
+        // Closures of a schema component's action can read the form it belongs to.
+        if (action.context?.schemaComponent) {
+            query._state = JSON.stringify(getPageState())
+        }
+
+        if (action.context?.bulk) {
+            query._selectedTableRecords = JSON.stringify(selectedTableRecords)
+        }
+
+        router.get(window.location.href, query, {
+            headers: { [ENDPOINT_HEADER]: 'action' },
+            only: MODAL_PROPS,
+            preserveUrl: true,
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+            ...visitCallbacks(false),
+            onSuccess: (response) => {
+                const nextActions = (
+                    response.props as { actions?: ActionsProp }
+                ).actions
+
+                applyActions(nextActions)
+
+                if (nextActions?.shouldRun) {
+                    runAction(action, parents)
+                }
+            },
+        })
+    }
+
+    /**
      * Closes the modal at a nesting index and every modal above it, and the parents it cancels.
      */
     const unmountAction = (nestingIndex?: number) => {
-        const stack = (store.get('mountedActions') ?? []) as MountedAction[]
+        const stack = getMountedActions()
         const index = nestingIndex ?? stack.length - 1
 
         if (index < 0) {
@@ -206,6 +334,12 @@ export default function FilamentPage({
         setModals((current) =>
             current.filter((modal) => modal.nestingIndex < length),
         )
+
+        if (length === 0) {
+            forgetDefaultActionParameters(
+                actions?.defaultActionParameters ?? [],
+            )
+        }
     }
 
     const context: PageContextValue = {
@@ -220,24 +354,58 @@ export default function FilamentPage({
         },
         isSubmitting,
         submit: (handler: string) => post('submit', { _method_name: handler }),
-        mountAction: (mount: MountedAction, opensModal: boolean) =>
-            post(
-                'action',
-                { _operation: 'mount', _action: mount },
-                opensModal ? MODAL_PROPS : undefined,
-            ),
-        callMountedAction: (args?: Record<string, unknown> | null) =>
-            post('action', { _operation: 'call', _arguments: args ?? {} }),
+        mountAction: (
+            mount: MountedAction,
+            opensModal: boolean,
+            nestingIndex: number | null = null,
+        ) => {
+            // An action in a modal is nested in that modal's action and the ones below it.
+            const parents =
+                nestingIndex === null
+                    ? []
+                    : getMountedActions().slice(0, nestingIndex + 1)
+
+            if (opensModal) {
+                openAction(mount, parents)
+            } else {
+                runAction(mount, parents)
+            }
+        },
+        callMountedAction: (args?: Record<string, unknown> | null) => {
+            const stack = getMountedActions()
+            const action = stack[stack.length - 1]
+
+            if (action) {
+                runAction(action, stack.slice(0, -1), args)
+            }
+        },
         unmountAction,
         selectedTableRecords,
         setSelectedTableRecords,
-        refreshSchema: (statePath: string, oldValue: unknown) =>
-            post('schema', { _updated: statePath, _old: oldValue ?? null }),
+        refreshSchema: (statePath: string, oldValue: unknown) => {
+            const stack = getMountedActions()
+
+            // A live field in a modal is sent with the open actions, which the server restores first.
+            post('schema', {
+                _updated: statePath,
+                _old: oldValue ?? null,
+                ...(statePath.startsWith('mountedActions.') && stack.length > 0
+                    ? {
+                          _action: identifyAction(
+                              stack[stack.length - 1],
+                              stack.slice(0, -1),
+                          ),
+                      }
+                    : {}),
+            })
+        },
         setState: (statePath: string, value: unknown) => {
             store.set(statePath, value)
 
             if (pendingRequests.current > 0) {
                 editsDuringRequest.current.set(statePath, value)
+            } else {
+                editsDuringRequest.current.delete(statePath)
             }
         },
     }

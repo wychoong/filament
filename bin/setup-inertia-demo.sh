@@ -332,8 +332,10 @@ class TaskResource extends Resource
             ])
             ->recordActions([
                 EditAction::make(),
-                static::getPostponeAction(),
-                DeleteAction::make(),
+                ActionGroup::make([
+                    static::getPostponeAction(),
+                    DeleteAction::make(),
+                ]),
             ])
             ->toolbarActions([
                 static::getMarkDoneBulkAction(),
@@ -345,7 +347,6 @@ class TaskResource extends Resource
     {
         return Action::make('postpone')
             ->icon(Heroicon::OutlinedClock)
-            ->color('gray')
             ->modalHeading(fn (Task $record): string => "Postpone \"{$record->title}\"")
             ->fillForm(['days' => 7])
             ->schema([

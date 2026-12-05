@@ -575,7 +575,8 @@ function Cell({ cell, column }: { cell: CellNode; column: ColumnNode }) {
                 onClick={(event) => {
                     event.preventDefault()
                     event.stopPropagation()
-                    mountAction(action, false)
+                    // Whether it has a modal is not known here: the server runs it when it has none.
+                    mountAction(action, true)
                 }}
             >
                 {content}

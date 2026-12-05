@@ -75,6 +75,10 @@ class ReactivityPage extends Page
                         default => ['paris' => 'Paris', 'lyon' => 'Lyon'],
                     })
                     ->native(),
+                Actions::make([
+                    Action::make('fillSlug')
+                        ->action(fn (Set $set, Get $get) => $set('slug', Str::slug($get('title') ?? '') . '-filled')),
+                ])->key('slugActions'),
             ])
             ->statePath('data');
     }

@@ -2,7 +2,7 @@ import { AlertDialog, AlertDialogContent } from '@ui-sdk/react/alert-dialog'
 import { Dialog, DialogContent } from '@ui-sdk/react/dialog'
 import type { FormEvent, MouseEvent, ReactNode } from 'react'
 import type { ComponentNode, SchemaNode, Text } from '../../../core/types.ts'
-import { usePage } from '../../context.tsx'
+import { ModalLevelContext, usePage } from '../../context.tsx'
 import { classNames, isFilled, textProps } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
 import { MissingView } from '../missing.tsx'
@@ -189,71 +189,76 @@ export function Modal({ modal }: { modal: ModalNode }) {
     const Content = modal.isAlert ? AlertDialogContent : DialogContent
 
     return (
-        <Root
-            open
-            modal={modal.isClickThrough ? 'trap-focus' : true}
-            dismissible={modal.isClosedByEscaping}
-            onOpenChange={(
-                open: boolean,
-                details: { reason: string; cancel: () => void },
-            ) => {
-                if (open) {
-                    return
-                }
+        <ModalLevelContext.Provider value={modal.nestingIndex}>
+            <Root
+                open
+                modal={modal.isClickThrough ? 'trap-focus' : true}
+                dismissible={modal.isClosedByEscaping}
+                onOpenChange={(
+                    open: boolean,
+                    details: { reason: string; cancel: () => void },
+                ) => {
+                    if (open) {
+                        return
+                    }
 
-                if (details.reason === 'outside-press') {
-                    // Clicks outside the window land on its container, inside the dialog's content.
-                    details.cancel()
+                    if (details.reason === 'outside-press') {
+                        // Clicks outside the window land on its container, inside the dialog's content.
+                        details.cancel()
 
-                    return
-                }
+                        return
+                    }
 
-                close()
-            }}
-        >
-            <Content
-                initialFocus={modal.isAutofocused ? 'auto' : 'content'}
-                className={classNames('fi-modal', 'fi-modal-open', {
-                    'fi-modal-slide-over': modal.isSlideOver,
-                    'fi-modal-slide-over-from-start':
-                        modal.isSlideOver &&
-                        modal.slideOverPosition === 'start',
-                    'fi-modal-slide-over-from-end':
-                        modal.isSlideOver && modal.slideOverPosition === 'end',
-                    'fi-modal-has-sticky-header': modal.isHeaderSticky,
-                    'fi-modal-has-sticky-footer': modal.isFooterSticky,
-                    'fi-width-screen': modal.isWidthScreen,
-                    'fi-modal-click-through': modal.isClickThrough,
-                })}
-                data-fi-modal-id={modal.name}
+                    close()
+                }}
             >
-                {!modal.isClickThrough && (
-                    <div
-                        aria-hidden="true"
-                        className="fi-modal-close-overlay"
-                    />
-                )}
-
-                <div
-                    className={classNames('fi-modal-window-ctn', {
-                        'fi-clickable': modal.isClosedByClickingAway,
+                <Content
+                    initialFocus={modal.isAutofocused ? 'auto' : 'content'}
+                    className={classNames('fi-modal', 'fi-modal-open', {
+                        'fi-modal-slide-over': modal.isSlideOver,
+                        'fi-modal-slide-over-from-start':
+                            modal.isSlideOver &&
+                            modal.slideOverPosition === 'start',
+                        'fi-modal-slide-over-from-end':
+                            modal.isSlideOver &&
+                            modal.slideOverPosition === 'end',
+                        'fi-modal-has-sticky-header': modal.isHeaderSticky,
+                        'fi-modal-has-sticky-footer': modal.isFooterSticky,
+                        'fi-width-screen': modal.isWidthScreen,
+                        'fi-modal-click-through': modal.isClickThrough,
                     })}
-                    onClick={onWindowContainerClick}
+                    data-fi-modal-id={modal.name}
                 >
-                    {modal.hasFormWrapper ? (
-                        <form
-                            className={windowClassName}
-                            noValidate
-                            onSubmit={onSubmit}
-                        >
-                            {windowContent}
-                        </form>
-                    ) : (
-                        <div className={windowClassName}>{windowContent}</div>
+                    {!modal.isClickThrough && (
+                        <div
+                            aria-hidden="true"
+                            className="fi-modal-close-overlay"
+                        />
                     )}
-                </div>
-            </Content>
-        </Root>
+
+                    <div
+                        className={classNames('fi-modal-window-ctn', {
+                            'fi-clickable': modal.isClosedByClickingAway,
+                        })}
+                        onClick={onWindowContainerClick}
+                    >
+                        {modal.hasFormWrapper ? (
+                            <form
+                                className={windowClassName}
+                                noValidate
+                                onSubmit={onSubmit}
+                            >
+                                {windowContent}
+                            </form>
+                        ) : (
+                            <div className={windowClassName}>
+                                {windowContent}
+                            </div>
+                        )}
+                    </div>
+                </Content>
+            </Root>
+        </ModalLevelContext.Provider>
     )
 }
 

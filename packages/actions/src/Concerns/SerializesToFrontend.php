@@ -3,6 +3,7 @@
 namespace Filament\Actions\Concerns;
 
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Enums\Alignment;
@@ -15,6 +16,8 @@ use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\BadgeComponent;
 use Filament\Support\View\Components\ButtonComponent;
+use Filament\Support\View\Components\DropdownComponent\ItemComponent as DropdownItemComponent;
+use Filament\Support\View\Components\DropdownComponent\ItemComponent\IconComponent as DropdownItemIconComponent;
 use Filament\Support\View\Components\IconButtonComponent;
 use Filament\Support\View\Components\LinkComponent;
 use Filament\Support\View\Components\ModalComponent\IconComponent as ModalIconComponent;
@@ -66,6 +69,9 @@ trait SerializesToFrontend
         };
 
         $attributes = $this->getFrontendAttributes($view, $size, $isDisabled);
+        $iconAttributes = ($view === 'grouped')
+            ? (new FilamentComponentAttributeBag)->color(DropdownItemIconComponent::class, $this->getColor() ?? 'gray')
+            : null;
 
         return [
             'type' => $this->getView(),
@@ -79,7 +85,12 @@ trait SerializesToFrontend
                 'class' => $attributes->get('class'),
                 'style' => $attributes->get('style'),
             ],
-            'icon' => Frontend::icon($this->getIcon(default: $this->getTable() ? $this->getTableIcon() : null), size: $iconSize ?? IconSize::Medium),
+            'icon' => Frontend::icon($this->getIcon(default: match (true) {
+                $view === 'grouped' => $this->getGroupedIcon(),
+                (bool) $this->getTable() => $this->getTableIcon(),
+                default => null,
+            }), size: $iconSize ?? IconSize::Medium),
+            'iconClass' => $iconAttributes?->get('class'),
             'iconSize' => $iconSize?->value,
             'iconPosition' => $this->getIconPosition()->value,
             'badge' => Frontend::text($badge = $this->getBadge()),
@@ -87,6 +98,7 @@ trait SerializesToFrontend
             'isDisabled' => $isDisabled,
             'url' => $isDisabled ? null : $url,
             'shouldOpenUrlInNewTab' => filled($url) && $this->shouldOpenUrlInNewTab(),
+            'shouldPostToUrl' => filled($url) && $this->shouldPostToUrl(),
             'submit' => $this->canSubmitForm() ? $this->getFormToSubmit() : null,
             'formId' => $this->getFormId(),
             'method' => $this->getFrontendMethod(),
@@ -210,8 +222,7 @@ trait SerializesToFrontend
             'contentFooter' => $this->getFrontendModalContent($this->getModalContentFooter()),
             'schema' => $schema?->toFrontendArray(),
             'footerActions' => collect($this->getVisibleModalFooterActions())
-                ->filter(fn (mixed $action): bool => $action instanceof Action)
-                ->map(fn (Action $action): array => $action->toFrontendArray())
+                ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
                 ->values()
                 ->all(),
             'footerActionsAlignment' => ($footerActionsAlignment instanceof Alignment) ? $footerActionsAlignment->value : null,
@@ -241,6 +252,7 @@ trait SerializesToFrontend
     protected function getFrontendView(): string
     {
         return match (true) {
+            $this->getView() === static::GROUPED_VIEW => 'grouped',
             $this->isLink() => 'link',
             $this->isIconButton() => 'icon-button',
             $this->isBadge() => 'badge',
@@ -256,6 +268,9 @@ trait SerializesToFrontend
         $color = $this->getColor() ?? 'primary';
 
         return match ($view) {
+            'grouped' => $attributes
+                ->class(['fi-ac-grouped-action', 'fi-dropdown-list-item', 'fi-disabled' => $isDisabled])
+                ->color(DropdownItemComponent::class, $this->getColor() ?? 'gray'),
             'link' => $attributes
                 ->class(['fi-ac-link-action', 'fi-link', 'fi-disabled' => $isDisabled, $sizeClass])
                 ->color(LinkComponent::class, $color),

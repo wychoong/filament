@@ -107,8 +107,8 @@ trait SerializesToFrontend
                 'description' => Frontend::text($this->getEmptyStateDescription()),
                 'icon' => Frontend::icon($this->getEmptyStateIcon(), size: IconSize::Large),
                 'actions' => collect($this->getEmptyStateActions())
-                    ->filter(fn (Action | ActionGroup $action): bool => ($action instanceof Action) && $action->isVisible())
-                    ->map(fn (Action $action): array => $action->toFrontendArray())
+                    ->filter(fn (Action | ActionGroup $action): bool => $action->isVisible())
+                    ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
                     ->values()
                     ->all(),
             ],
@@ -218,8 +218,7 @@ trait SerializesToFrontend
             'checkboxLabel' => __('filament-tables::table.fields.bulk_select_record.label', ['key' => $recordKey]),
             'cells' => $cells,
             'actions' => collect($this->getVisibleRenderRecordActions($record))
-                ->filter(fn (Action | ActionGroup $action): bool => $action instanceof Action)
-                ->map(fn (Action $action): array => $action->toFrontendArray())
+                ->map(fn (Action | ActionGroup $action): array => $action->toFrontendArray())
                 ->values()
                 ->all(),
         ];

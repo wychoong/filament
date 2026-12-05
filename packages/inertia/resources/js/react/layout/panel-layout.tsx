@@ -1,7 +1,8 @@
 import { Link, router } from '@inertiajs/react'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useState, type ReactNode } from 'react'
-import type { Text } from '../../core/types.ts'
+import type { ComponentNode, Text } from '../../core/types.ts'
+import { Action, type ActionNode } from '../components/actions/action.tsx'
 import { Icon } from '../components/icon.tsx'
 import { classNames, isFilled, plainText, textProps } from '../utilities.tsx'
 
@@ -25,14 +26,8 @@ type NavigationGroup = {
     items: NavigationItem[]
 }
 
-type UserMenuItem = {
-    name: string
-    label: Text
-    url: string | null
-    shouldPostToUrl: boolean
-    shouldOpenUrlInNewTab: boolean
-    icon: string | null
-}
+/** A user menu item: a serialised action in the dropdown item view. */
+type UserMenuItem = ActionNode & { isBeforeThemeSwitcher: boolean }
 
 type Theme = 'light' | 'dark' | 'system'
 
@@ -414,10 +409,10 @@ function UserMenu({
         items.length > 0 && (
             <div className="fi-dropdown-list">
                 {items.map((item) => (
-                    <UserMenuLink
-                        key={item.name}
-                        item={item}
-                        onClick={() => setIsOpen(false)}
+                    <Action
+                        key={item.key}
+                        node={item as unknown as ComponentNode}
+                        onClicked={() => setIsOpen(false)}
                     />
                 ))}
             </div>
@@ -463,56 +458,6 @@ function UserMenu({
                 </PopoverContent>
             </Popover>
         </div>
-    )
-}
-
-function UserMenuLink({
-    item,
-    onClick,
-}: {
-    item: UserMenuItem
-    onClick: () => void
-}) {
-    const content = (
-        <>
-            <Icon icon={item.icon} />
-            <span
-                className="fi-dropdown-list-item-label"
-                {...textProps(item.label)}
-            />
-        </>
-    )
-
-    // Signing out posts to the logout URL, which redirects to the login page.
-    if (item.shouldPostToUrl && item.url) {
-        const url = item.url
-
-        return (
-            <button
-                type="button"
-                role="menuitem"
-                className="fi-dropdown-list-item"
-                onClick={() => {
-                    onClick()
-                    router.post(url)
-                }}
-            >
-                {content}
-            </button>
-        )
-    }
-
-    return (
-        <a
-            href={item.url ?? undefined}
-            role="menuitem"
-            target={item.shouldOpenUrlInNewTab ? '_blank' : undefined}
-            rel={item.shouldOpenUrlInNewTab ? 'noopener noreferrer' : undefined}
-            className="fi-dropdown-list-item"
-            onClick={onClick}
-        >
-            {content}
-        </a>
     )
 }
 

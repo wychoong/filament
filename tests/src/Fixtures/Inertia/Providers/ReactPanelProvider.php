@@ -2,10 +2,13 @@
 
 namespace Filament\Tests\Fixtures\Inertia\Providers;
 
+use Filament\Actions\Action;
+use Filament\Forms\Components\TextInput;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Notifications\Notification;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Tests\Fixtures\Inertia\Pages\ActionsPage;
@@ -32,6 +35,17 @@ class ReactPanelProvider extends PanelProvider
             ->path('react')
             ->react()
             ->login()
+            ->userMenuItems([
+                Action::make('leaveNote')
+                    ->label('Leave a note')
+                    ->schema([
+                        TextInput::make('note')
+                            ->required(),
+                    ])
+                    ->action(fn (array $data): Notification => Notification::make()
+                        ->title("Noted {$data['note']}")
+                        ->send()),
+            ])
             ->resources([
                 PostResource::class,
             ])

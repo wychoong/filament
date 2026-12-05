@@ -4,6 +4,7 @@ namespace Filament\Inertia\Serializers;
 
 use Filament\Actions\Action;
 use Filament\Facades\Filament;
+use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
 use Filament\Panel;
@@ -119,16 +120,28 @@ class LayoutSerializer
      */
     protected function getUserMenu(Panel $panel): array
     {
+        $host = app(HostLifecycle::class)->getHost();
+
         $items = collect($panel->getUserMenuItems())
-            ->map(fn (Action $action): array => [
-                'name' => $action->getName(),
-                'label' => Frontend::text($action->getLabel()),
-                'url' => $action->getUrl(),
-                'shouldPostToUrl' => $action->shouldPostToUrl(),
-                'shouldOpenUrlInNewTab' => $action->shouldOpenUrlInNewTab(),
-                'icon' => Frontend::icon($action->getIcon()),
-                'isBeforeThemeSwitcher' => $action->getSort() < 0,
-            ])
+            ->map(function (Action $action) use ($host): array {
+                $action->defaultView($action::GROUPED_VIEW);
+
+                if ($host && method_exists($host, 'cacheAction') && (! $action->getLivewire())) {
+                    $action->livewire($host);
+                }
+
+                $node = $action->toFrontendArray();
+
+                // The page resolves the action from the user menu when the browser opens or runs it.
+                if ($node['mount'] !== null) {
+                    $node['mount']['context'] = [...$node['mount']['context'], 'userMenu' => true];
+                }
+
+                return [
+                    ...$node,
+                    'isBeforeThemeSwitcher' => $action->getSort() < 0,
+                ];
+            })
             ->values();
 
         return [

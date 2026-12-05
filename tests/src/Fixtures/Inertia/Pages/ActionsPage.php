@@ -3,9 +3,15 @@
 namespace Filament\Tests\Fixtures\Inertia\Pages;
 
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Support\Icons\Heroicon;
+use Illuminate\Support\Str;
 
 class ActionsPage extends Page
 {
@@ -26,7 +32,82 @@ class ActionsPage extends Page
             $this->getLeaveAction(),
             $this->getSecretAction(),
             $this->getLockedAction(),
+            $this->getComposeAction(),
+            $this->getMoreActionGroup(),
         ];
+    }
+
+    private function getComposeAction(): Action
+    {
+        return Action::make('compose')
+            ->schema([
+                Select::make('kind')
+                    ->options([
+                        'note' => 'Note',
+                        'other' => 'Other',
+                    ])
+                    ->native()
+                    ->live(),
+                TextInput::make('other')
+                    ->required()
+                    ->visible(fn (Get $get): bool => $get('kind') === 'other'),
+                TextInput::make('title')
+                    ->required()
+                    ->live(onBlur: true)
+                    ->afterStateUpdated(fn (Set $set, ?string $state) => $set('slug', Str::slug($state ?? ''))),
+                TextInput::make('slug'),
+            ])
+            ->extraModalFooterActions([
+                Action::make('suggest')
+                    ->fillForm(fn (array $mountedActions): array => ['suggestion' => 'Re: ' . ($mountedActions[0]->getRawData()['title'] ?? '')])
+                    ->schema([
+                        TextInput::make('suggestion')
+                            ->required(),
+                    ])
+                    ->action(fn (array $data): Notification => Notification::make()
+                        ->title("Suggested {$data['suggestion']}")
+                        ->send()),
+            ])
+            ->action(function (array $data, Action $action): void {
+                if ($data['title'] === 'halt') {
+                    Notification::make()->title('Halted')->send();
+
+                    $action->halt();
+                }
+
+                if ($data['title'] === 'cancel') {
+                    $action->cancel();
+                }
+
+                Notification::make()
+                    ->title("Composed {$data['title']} ({$data['slug']})")
+                    ->success()
+                    ->send();
+            });
+    }
+
+    private function getMoreActionGroup(): ActionGroup
+    {
+        return ActionGroup::make([
+            Action::make('archive')
+                ->icon(Heroicon::OutlinedArchiveBox)
+                ->action(fn (): Notification => Notification::make()
+                    ->title('Archived')
+                    ->send()),
+            Action::make('tag')
+                ->schema([
+                    TextInput::make('tag')
+                        ->required(),
+                ])
+                ->action(fn (array $data): Notification => Notification::make()
+                    ->title("Tagged {$data['tag']}")
+                    ->send()),
+            Action::make('hiddenInGroup')
+                ->hidden()
+                ->action(fn (): Notification => Notification::make()
+                    ->title('Hidden ran')
+                    ->send()),
+        ])->label('More actions');
     }
 
     private function getGreetAction(): Action

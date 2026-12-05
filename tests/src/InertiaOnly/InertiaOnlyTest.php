@@ -11,6 +11,7 @@ use Filament\Tests\Fixtures\Inertia\Columns\HtmlRenderingRecorder;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
+use Filament\Tests\Inertia\ActionRequests;
 use Filament\Tests\InertiaOnly\InertiaOnlyTestCase;
 use Illuminate\Contracts\View\View as ViewContract;
 use Illuminate\Support\Facades\View;
@@ -109,11 +110,7 @@ it('creates and edits a record of a resource without loading a `Livewire\` class
 
     expect($post->refresh()->title)->toBe('Renamed');
 
-    $this->post("/react/posts/{$post->getKey()}/edit", [
-        '_state' => [],
-        '_operation' => 'call',
-        '_mountedActions' => [['name' => 'delete']],
-    ], [PageController::ENDPOINT_HEADER => 'action'])
+    ActionRequests::run("/react/posts/{$post->getKey()}/edit", ['name' => 'delete'])
         ->assertRedirect('/react/posts');
 
     $this->assertSoftDeleted($post);
@@ -125,43 +122,25 @@ it('creates and edits a record of a resource without loading a `Livewire\` class
 it('opens a modal, validates its form and runs actions without loading a `Livewire\` class', function (): void {
     $this->get('/react/actions')->assertOk();
 
-    $this->post('/react/actions', [
-        '_state' => [],
-        '_operation' => 'mount',
-        '_action' => ['name' => 'rename'],
-    ], [PageController::ENDPOINT_HEADER => 'action'])
+    ActionRequests::open('/react/actions', ['name' => 'rename'])
         ->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page
-            ->where('actions.modals.0.name', 'rename')
-            ->where('actions.mountedActions.0.data.name', 'Draft')
-            ->etc());
+        ->assertJsonPath('props.actions.modals.0.name', 'rename')
+        ->assertJsonPath('props.actions.mountedActions.0.data.name', 'Draft');
 
-    $this->post('/react/actions', [
-        '_state' => [],
-        '_operation' => 'call',
-        '_mountedActions' => [['name' => 'rename', 'data' => ['name' => '']]],
-    ], [PageController::ENDPOINT_HEADER => 'action'])
+    ActionRequests::run('/react/actions', ['name' => 'rename', 'data' => ['name' => '']])
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('errors', fn ($errors): bool => collect($errors)->keys()->all() === ['mountedActions.0.data.name'])
             ->etc());
 
-    $this->post('/react/actions', [
-        '_state' => [],
-        '_operation' => 'call',
-        '_mountedActions' => [['name' => 'rename', 'data' => ['name' => 'Final']]],
-    ], [PageController::ENDPOINT_HEADER => 'action'])
+    ActionRequests::run('/react/actions', ['name' => 'rename', 'data' => ['name' => 'Final']])
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filament.notifications.0.title.html', 'Renamed to Final')
             ->where('actions.modals', [])
             ->etc());
 
-    $this->post('/react/actions', [
-        '_state' => [],
-        '_operation' => 'mount',
-        '_action' => ['name' => 'greet'],
-    ], [PageController::ENDPOINT_HEADER => 'action'])
+    ActionRequests::run('/react/actions', ['name' => 'greet'])
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
             ->where('filament.notifications.0.title.html', 'Hello from ActionsPage')
@@ -193,19 +172,12 @@ it('lists, searches, filters and deletes records in a table without loading a `L
         ->assertJsonPath('props.table.records.0.key', (string) $selected->getKey())
         ->assertJsonMissingPath('props.page');
 
-    $this->post('/react/posts', [
-        '_state' => [],
-        '_operation' => 'call',
-        '_mountedActions' => [['name' => 'delete', 'context' => ['recordKey' => (string) $deleted->getKey(), 'table' => true]]],
-    ], [PageController::ENDPOINT_HEADER => 'action'])
+    ActionRequests::run('/react/posts', ['name' => 'delete', 'context' => ['recordKey' => (string) $deleted->getKey(), 'table' => true]])
         ->assertOk();
 
-    $this->post('/react/posts?filters[string_backed_enum][value]=two', [
-        '_state' => [],
-        '_operation' => 'call',
-        '_mountedActions' => [['name' => 'delete', 'context' => ['table' => true, 'bulk' => true]]],
+    ActionRequests::run('/react/posts?filters[string_backed_enum][value]=two', ['name' => 'delete', 'context' => ['table' => true, 'bulk' => true]], [
         '_selectedTableRecords' => [(string) $selected->getKey(), (string) $kept->getKey()],
-    ], [PageController::ENDPOINT_HEADER => 'action'])
+    ])
         ->assertOk();
 
     $this->assertSoftDeleted($deleted);
