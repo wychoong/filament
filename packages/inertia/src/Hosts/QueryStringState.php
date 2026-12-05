@@ -42,6 +42,15 @@ class QueryStringState
     ];
 
     /**
+     * The state an embedded chart widget keeps in the URL, under its prefix: its filter select's value.
+     *
+     * @var array<string, string>
+     */
+    public const EMBEDDED_WIDGET_PROPERTIES = [
+        'filter' => 'filter',
+    ];
+
+    /**
      * @var array<class-string, array<string, string>>
      */
     protected static array $cache = [];
@@ -82,7 +91,7 @@ class QueryStringState
 
         // An embedded table (a relation manager's) keeps its state in the URL under a prefix, as a list page's
         // table does without one, even though its properties carry no `#[Url]` attribute in Livewire.
-        foreach (static::EMBEDDED_TABLE_PROPERTIES as $property => $parameter) {
+        foreach ([...static::EMBEDDED_TABLE_PROPERTIES, ...static::EMBEDDED_WIDGET_PROPERTIES] as $property => $parameter) {
             if (property_exists($host, $property) && (! array_key_exists($property, $parameters))) {
                 $parameters[$property] = $parameter;
             }

@@ -30,6 +30,7 @@ import { MissingView } from '../missing.tsx'
 import { Schema } from '../schema.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import type { CellNode, ColumnComponentProps, ColumnNode } from './columns.tsx'
+import { StatChart, Widget } from '../widgets/widgets.tsx'
 
 /** The props a table visit asks for, as an Inertia partial reload. */
 export const TABLE_PROPS = ['table', 'filament', 'errors']
@@ -159,24 +160,9 @@ export function EmbeddedTable() {
 export function EmbeddedComponent({ node }: FilamentComponentProps) {
     const table = node.props.table as TableNode | undefined
 
-    // A widget: a stats overview is sent as its content schema, a table widget as its table.
+    // A widget: its content is the page's `widgets` prop under its key.
     if (node.props.widget) {
-        return (
-            <div
-                className={classNames(
-                    'fi-wi-widget',
-                    node.props.widgetClass as string,
-                    node.props.widgetGridColumn?.class,
-                )}
-                style={parseStyle(node.props.widgetGridColumn?.style)}
-            >
-                {table ? (
-                    <Table table={table} isEmbedded />
-                ) : (
-                    <Schema schema={node.props.content as SchemaNode | null} />
-                )}
-            </div>
-        )
+        return <Widget node={node} />
     }
 
     if (!table) {
@@ -191,7 +177,7 @@ export function EmbeddedComponent({ node }: FilamentComponentProps) {
 }
 
 /**
- * A stat of a stats overview widget, with the same markup as its Blade view (without the chart).
+ * A stat of a stats overview widget, with the same markup as its Blade view, and its chart.
  */
 export function Stat({ node }: FilamentComponentProps) {
     const props = node.props
@@ -240,6 +226,8 @@ export function Stat({ node }: FilamentComponentProps) {
                     </div>
                 )}
             </div>
+
+            {props.chart && <StatChart chart={props.chart} />}
         </Tag>
     )
 }

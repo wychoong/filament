@@ -2,8 +2,11 @@
 
 namespace Filament\Inertia\Embedded;
 
+use Closure;
+use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Serializers\PageSerializer;
+use Filament\Inertia\Widgets\ChartWidget;
 use Filament\Inertia\Widgets\StatsOverviewWidget;
 use Filament\Inertia\Widgets\TableWidget;
 use Filament\Inertia\Widgets\Widget;
@@ -11,13 +14,15 @@ use Filament\Schemas\Components\Livewire;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Widgets\WidgetConfiguration;
 use Illuminate\Support\Str;
+use Inertia\DeferProp;
+use Inertia\Inertia;
 
 /**
  * Widgets on a page of a `->react()` panel (the dashboard's, and a page's header and footer widgets). Each one
  * is built on the server for the request, with the data the page gives it, and only when `canView()` allows
  * it. A stats overview widget is sent as its content schema, a table widget as its table (with its query
- * string state under a prefix, and its actions naming the widget in their context, `widget`). Other widgets
- * show the "not available" placeholder.
+ * string state under a prefix, and its actions naming the widget in their context, `widget`), a chart widget as
+ * its chart's data for the `chart` Alpine component. Other widgets show the "not available" placeholder.
  */
 class Widgets
 {
@@ -35,6 +40,23 @@ class Widgets
      */
     public function resolve(object $page, string $key): ?object
     {
+        $configuration = $this->getConfigurations($page)[$key] ?? null;
+
+        if (! $configuration) {
+            return null;
+        }
+
+        return $this->build($configuration['class'], $configuration['properties']);
+    }
+
+    /**
+     * The page's visible widgets (dashboard, header and footer), keyed by their key, with the properties they are
+     * built with: the page's widget data and the widget's own (`lazy` among them).
+     *
+     * @return array<string, array{class: class-string, properties: array<string, mixed>}>
+     */
+    public function getConfigurations(object $page): array
+    {
         $widgets = [];
 
         foreach (['getVisibleWidgets', 'getVisibleHeaderWidgets', 'getVisibleFooterWidgets'] as $method) {
@@ -43,24 +65,63 @@ class Widgets
             }
         }
 
+        $configurations = [];
+
         foreach ($widgets as $widget) {
             $class = ($widget instanceof WidgetConfiguration) ? $widget->widget : $widget;
-
-            if (static::getKey($class) !== $key) {
-                continue;
-            }
 
             $properties = ($widget instanceof WidgetConfiguration)
                 ? [...$class::getDefaultProperties(), ...$widget->getProperties()]
                 : $class::getDefaultProperties();
 
-            return $this->build($class, [
-                ...(method_exists($page, 'getWidgetData') ? $page->getWidgetData() : []),
-                ...$properties,
-            ]);
+            $configurations[static::getKey($class)] ??= [
+                'class' => $class,
+                'properties' => [
+                    ...(method_exists($page, 'getWidgetData') ? $page->getWidgetData() : []),
+                    ...$properties,
+                ],
+            ];
         }
 
-        return null;
+        return $configurations;
+    }
+
+    /**
+     * The page's `widgets` prop: each visible widget's content, keyed by the widget's key, as a closure, or, for a
+     * lazy widget, as a deferred prop, which the browser asks for once the page is shown. One widget can be reloaded
+     * alone (`only: ['widgets.latest-posts']`), as polling does.
+     *
+     * @return array<string, Closure | DeferProp>
+     */
+    public function getProps(object $page): array
+    {
+        $props = [];
+
+        foreach ($this->getConfigurations($page) as $key => $configuration) {
+            if (! is_subclass_of($configuration['class'], Widget::class)) {
+                continue;
+            }
+
+            $serialize = function () use ($configuration, $key): ?array {
+                $host = $this->build($configuration['class'], $configuration['properties']);
+
+                if (! $host) {
+                    return null;
+                }
+
+                $content = $this->serializeContent($host, $key);
+
+                ComponentRegistry::ensureViewsAreAvailable($content);
+
+                return $content;
+            };
+
+            $props[$key] = ($configuration['properties']['lazy'] ?? false)
+                ? Inertia::defer($serialize, 'widgets')
+                : $serialize;
+        }
+
+        return $props;
     }
 
     /**
@@ -108,10 +169,15 @@ class Widgets
         $key = static::getKey($class);
         $gridColumn = (new FilamentComponentAttributeBag)->gridColumn($host->getColumnSpan(), $host->getColumnStart());
 
+        // The content is the page's `widgets` prop (`getProps()`), so a lazy widget can be deferred and a polling one
+        // reloaded alone; the schema only places the widget.
         return [
+            'widget' => $key,
             // The widget is the grid item of the page's widget grid, as its Blade root element is.
             'widgetGridColumn' => ['class' => $gridColumn->get('class'), 'style' => $gridColumn->get('style')],
-            ...$this->serializeContent($host, $key),
+            'isLazy' => (bool) ($component->getComponentProperties()['lazy'] ?? false),
+            'pollingInterval' => method_exists($host, 'getPollingIntervalInMilliseconds') ? $host->getPollingIntervalInMilliseconds() : null,
+            'loadingLabel' => __('filament::loading.label'),
         ];
     }
 
@@ -134,6 +200,14 @@ class Widgets
                 'widget' => $key,
                 'widgetClass' => 'fi-wi-stats-overview',
                 'content' => $host->getSchema('content')?->toFrontendArray(),
+            ],
+            $host instanceof ChartWidget => [
+                'widget' => $key,
+                'widgetClass' => 'fi-wi-chart',
+                'chart' => [
+                    ...$host->getFrontendChartData(),
+                    'filterParameter' => RelationManagers::getQueryStringPrefix($key) . 'filter',
+                ],
             ],
             default => [],
         };

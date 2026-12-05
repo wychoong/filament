@@ -5,8 +5,12 @@ namespace Filament\Widgets\Concerns;
 use Filament\Schemas\Concerns\InteractsWithSchemas;
 use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\RawJs;
+use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Widgets\ChartWidget\Concerns\HasEmptyState;
+use Filament\Widgets\View\Components\ChartWidgetComponent;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
@@ -144,5 +148,59 @@ trait RendersChartWidget
     public function isEmpty(): bool
     {
         return empty($this->getCachedData());
+    }
+
+    /**
+     * The chart for a JavaScript front end: what the `chart-widget` Blade view renders and passes to the `chart`
+     * Alpine component (data, options, type), with the filter select's options and the empty state. Options given
+     * as `RawJs` are sent as `['code' => …]`, which the Blade view also inlines as JavaScript.
+     *
+     * @return array<string, mixed>
+     */
+    #[Unexposed]
+    public function getFrontendChartData(): array
+    {
+        $heading = $this->getHeading();
+        $description = $this->getDescription();
+        $maxHeight = $this->getMaxHeight();
+        $options = $this->getOptions();
+        $isEmpty = $this->isEmpty();
+        $assistiveContent = $isEmpty ? null : $this->getChartAssistiveContent();
+
+        return [
+            'type' => $this->getType(),
+            'cachedData' => $this->getCachedData(),
+            'options' => ($options instanceof RawJs) ? ['code' => $options->toHtml()] : $options,
+            'heading' => Frontend::text($heading),
+            'description' => Frontend::text($description),
+            'accessibleLabel' => trim(implode('. ', array_filter([
+                $heading instanceof Htmlable ? strip_tags($heading->toHtml()) : $heading,
+                $description instanceof Htmlable ? strip_tags($description->toHtml()) : $description,
+            ], fn ($value): bool => filled($value)))),
+            'isCollapsible' => $this->isCollapsible(),
+            'filters' => collect($this->getFilters() ?? [])
+                ->map(fn (mixed $label, mixed $value): array => ['value' => (string) $value, 'label' => (string) $label])
+                ->values()
+                ->all(),
+            'filter' => $this->filter,
+            'filterLabel' => __('filament-widgets::chart.filter.label'),
+            'hasFiltersForm' => method_exists($this, 'getFiltersForm'),
+            'frameClass' => (new FilamentComponentAttributeBag)
+                ->color(ChartWidgetComponent::class, $this->getColor())
+                ->class([
+                    'fi-wi-chart-frame',
+                    'fi-wi-chart-canvas-ctn',
+                    'fi-wi-chart-frame-no-aspect-ratio' => filled($maxHeight) && ($maxHeight !== '100%'),
+                ])
+                ->get('class'),
+            'maxHeight' => (filled($maxHeight) && ($maxHeight !== '100%')) ? $maxHeight : null,
+            'isEmpty' => $isEmpty,
+            'emptyStateHeading' => Frontend::text($this->getEmptyStateHeading()),
+            'emptyStateDescription' => Frontend::text($this->getEmptyStateDescription()),
+            'emptyStateIcon' => Frontend::icon($this->getEmptyStateIcon()),
+            'assistiveContent' => is_string($assistiveContent) ? $assistiveContent : null,
+            'componentSrc' => FilamentAsset::getAlpineComponentSrc('chart', 'filament/widgets'),
+            'loadingLabel' => __('filament::loading.label'),
+        ];
     }
 }

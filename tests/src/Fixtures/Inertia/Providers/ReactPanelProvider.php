@@ -22,6 +22,7 @@ use Filament\Tests\Fixtures\Inertia\Pages\TabsPage;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\UserResource;
 use Filament\Tests\Fixtures\Inertia\Widgets\LatestPosts;
+use Filament\Tests\Fixtures\Inertia\Widgets\PostsChart;
 use Filament\Tests\Fixtures\Inertia\Widgets\PostsStats;
 use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
 use Illuminate\Cookie\Middleware\EncryptCookies;
@@ -58,6 +59,7 @@ class ReactPanelProvider extends PanelProvider
             ->widgets([
                 PostsStats::class,
                 LatestPosts::class,
+                PostsChart::class,
             ])
             ->pages([
                 Dashboard::class,

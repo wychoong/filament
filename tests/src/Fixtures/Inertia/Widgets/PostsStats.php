@@ -14,7 +14,8 @@ class PostsStats extends StatsOverviewWidget
     {
         return [
             Stat::make('Posts', Post::query()->count())
-                ->description('All posts'),
+                ->description('All posts')
+                ->chart([1, 3, 2, Post::query()->count()]),
             Stat::make('Published', Post::query()->where('is_published', true)->count()),
         ];
     }

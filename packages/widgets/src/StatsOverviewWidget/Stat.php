@@ -11,9 +11,12 @@ use Filament\Schemas\Components\Concerns\HasLabel;
 use Filament\Support\Concerns\HasColor;
 use Filament\Support\Concerns\HasPlaceholder;
 use Filament\Support\Enums\IconPosition;
+use Filament\Support\Facades\FilamentAsset;
 use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
+use Filament\Widgets\View\Components\StatsOverviewWidgetComponent\StatComponent\ChartComponent;
 use Filament\Widgets\View\Components\StatsOverviewWidgetComponent\StatComponent\DescriptionComponent;
+use Filament\Widgets\View\Components\StatsOverviewWidgetComponent\StatComponent\StatsOverviewWidgetStatChartComponent;
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Contracts\Support\Htmlable;
 
@@ -185,8 +188,8 @@ class Stat extends Component
     }
 
     /**
-     * The stat for a JavaScript front end, with the data and classes its Blade view renders. The chart is not
-     * sent yet.
+     * The stat for a JavaScript front end, with the data and classes its Blade view renders, and its chart's
+     * data for the `stats-overview/stat/chart` Alpine component.
      *
      * @return array<string, mixed>
      */
@@ -206,6 +209,16 @@ class Stat extends Component
             'url' => $this->getUrl(),
             'shouldOpenUrlInNewTab' => $this->shouldOpenUrlInNewTab(),
             'class' => $this->getExtraAttributeBag()->class(['fi-wi-stats-overview-stat'])->get('class'),
+            'chart' => (($chart = $this->getChart()) !== null) ? [
+                'key' => $this->getKey(isAbsolute: false),
+                'labels' => array_keys($chart),
+                'values' => array_values($chart),
+                'class' => (new FilamentComponentAttributeBag)
+                    ->color(app()->bound(ChartComponent::class) ? ChartComponent::class : StatsOverviewWidgetStatChartComponent::class, $this->getChartColor() ?? 'gray')
+                    ->class(['fi-wi-stats-overview-stat-chart'])
+                    ->get('class'),
+                'componentSrc' => FilamentAsset::getAlpineComponentSrc('stats-overview/stat/chart', 'filament/widgets'),
+            ] : null,
         ];
     }
 }

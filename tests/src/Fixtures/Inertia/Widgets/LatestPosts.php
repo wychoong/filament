@@ -16,6 +16,8 @@ class LatestPosts extends TableWidget
 {
     protected static ?int $sort = 2;
 
+    protected static ?bool $isLazyLoaded = false;
+
     public function table(Table $table): Table
     {
         return $table

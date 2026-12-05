@@ -112,6 +112,8 @@ class PageController
                 'shouldRun' => $shouldRunAction,
             ],
             'table' => fn (): ?array => app(PageSerializer::class)->serializeTable($page),
+            // Each widget's content, deferred for a lazy widget, so one widget can be loaded or polled alone.
+            'widgets' => app(Widgets::class)->getProps($page),
         ]);
     }
 

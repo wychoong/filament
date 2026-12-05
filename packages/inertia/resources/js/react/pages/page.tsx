@@ -402,7 +402,7 @@ export default function FilamentPage({
                 url,
                 {},
                 {
-                    only: ['page', 'filament', 'errors'],
+                    only: ['page', 'widgets', 'filament', 'errors'],
                     preserveState: true,
                     preserveScroll: true,
                     replace: true,
