@@ -4,6 +4,7 @@ namespace Filament\Schemas\Components;
 
 use Closure;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
+use Filament\Support\Frontend\Frontend;
 use Illuminate\Contracts\Support\Htmlable;
 
 class Html extends Component implements HasEmbeddedView
@@ -44,5 +45,17 @@ class Html extends Component implements HasEmbeddedView
         }
 
         return $content ?? '';
+    }
+
+    /**
+     * The content is HTML the developer gave as `Htmlable`, or text.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            'content' => Frontend::text($this->getContent()),
+        ];
     }
 }

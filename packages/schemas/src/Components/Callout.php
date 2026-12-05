@@ -20,6 +20,7 @@ use Filament\Support\Enums\Alignment;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Enums\Size;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\CalloutComponent;
@@ -335,5 +336,40 @@ class Callout extends Component implements HasEmbeddedView
         }
 
         return $schema;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $color = $this->getColor() ?? 'gray';
+        $iconSize = $this->getIconSize() ?? IconSize::Large;
+
+        if (filled($iconSize) && (! $iconSize instanceof IconSize)) {
+            $iconSize = IconSize::tryFrom($iconSize) ?? $iconSize;
+        }
+
+        $status = $this->getStatus();
+        $statusLabel = filled($status) ? __("filament-schemas::components.callout.statuses.{$status}") : null;
+
+        if (filled($statusLabel) && str_contains($statusLabel, 'filament-schemas::')) {
+            $statusLabel = null;
+        }
+
+        $attributes = (new FilamentComponentAttributeBag)->color(CalloutComponent::class, $color)->class(['fi-sc-callout', 'fi-callout']);
+        $iconAttributes = (new FilamentComponentAttributeBag)->color(IconComponent::class, $this->getIconColor() ?? $color)->class(['fi-callout-icon']);
+
+        return [
+            'class' => $attributes->get('class'),
+            'style' => $attributes->get('style'),
+            'heading' => Frontend::text($this->getHeading()),
+            'description' => Frontend::text($this->getDescription()),
+            'icon' => Frontend::icon($this->getIcon(), size: ($iconSize instanceof IconSize) ? $iconSize : IconSize::Large),
+            'iconSize' => ($iconSize instanceof IconSize) ? $iconSize->value : $iconSize,
+            'iconClass' => $iconAttributes->get('class'),
+            'iconStyle' => $iconAttributes->get('style'),
+            'statusLabel' => $statusLabel,
+        ];
     }
 }

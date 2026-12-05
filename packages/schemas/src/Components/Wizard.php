@@ -15,6 +15,7 @@ use Filament\Support\Enums\IconPosition;
 use Filament\Support\Enums\IconSize;
 use Filament\Support\Exceptions\Halt;
 use Filament\Support\Facades\FilamentAsset;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
@@ -594,5 +595,35 @@ class Wizard extends Component implements HasEmbeddedView
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * Moving to the next step validates the current one on the server, through the page's component endpoint
+     * (`nextStep()`, exposed); the previous step and the header's completed steps need no request.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $previousAction = $this->getAction('previous');
+        $nextAction = $this->getAction('next');
+
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()),
+            'isContained' => $this->isContained(),
+            'isHeaderHidden' => $this->isHeaderHidden(),
+            'isSkippable' => $this->isSkippable(),
+            'startStep' => $this->getStartStep(),
+            'isStepPersistedInQueryString' => $this->isStepPersistedInQueryString(),
+            'stepQueryStringKey' => $this->getStepQueryStringKey(),
+            'previousAction' => $previousAction?->toFrontendArray(),
+            'nextAction' => $nextAction?->toFrontendArray(),
+            'cancelAction' => Frontend::text($this->getCancelAction()),
+            'submitAction' => Frontend::text($this->getSubmitAction()),
+            'completedIcon' => Frontend::icon(Heroicon::OutlinedCheck, SchemasIconAlias::COMPONENTS_WIZARD_COMPLETED_STEP, IconSize::Large),
+            'completedStatusLabel' => __('filament-schemas::components.wizard.header.step.statuses.completed'),
+            'upcomingStatusLabel' => __('filament-schemas::components.wizard.header.step.statuses.upcoming'),
+        ];
     }
 }

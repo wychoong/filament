@@ -8,6 +8,7 @@ use Filament\Actions\ActionGroup;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Enums\GridDirection;
 use Filament\Support\Enums\TextSize;
+use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Js;
 
@@ -90,5 +91,21 @@ class UnorderedList extends Component implements HasEmbeddedView
         </ul>
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $size = $this->getSize();
+        $attributes = (new FilamentComponentAttributeBag)
+            ->grid($this->getColumns(), GridDirection::Column)
+            ->class(['fi-sc-unordered-list', ($size instanceof TextSize) ? "fi-size-{$size->value}" : $size]);
+
+        return [
+            'class' => $attributes->get('class'),
+            'style' => $attributes->get('style'),
+        ];
     }
 }

@@ -8,6 +8,8 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Concerns\HasLabel;
 use Filament\Schemas\Components\Wizard;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
+use Filament\Support\Enums\IconSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Js;
@@ -212,5 +214,21 @@ class Step extends Component implements HasEmbeddedView
         </<?= $tag ?>>
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            'id' => $this->getId(),
+            'stepKey' => $this->getKey(),
+            'label' => Frontend::text($this->getLabel()),
+            'isLabelHidden' => $this->isLabelHidden(),
+            'description' => Frontend::text($this->getDescription()),
+            'icon' => Frontend::icon($this->getIcon(), size: IconSize::Large),
+            'completedIcon' => Frontend::icon($this->getCompletedIcon(), size: IconSize::Large),
+        ];
     }
 }

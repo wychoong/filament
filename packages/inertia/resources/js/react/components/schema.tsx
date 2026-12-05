@@ -133,3 +133,14 @@ export function ChildSchema({
 }) {
     return <Schema schema={node.schemas?.[name]} />
 }
+
+/**
+ * A child component rendered without the grid cell around it (as `Flex` and `UnorderedList` render their children),
+ * shown or hidden by its client-side visibility condition.
+ */
+export function BareSchemaComponent({ node }: { node: ComponentNode }) {
+    const isVisible = useCondition(node.visibility)
+    const Component = resolveComponent(node.type) ?? Missing
+
+    return isVisible ? <Component node={node} /> : null
+}

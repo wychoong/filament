@@ -9,6 +9,7 @@ use Filament\Schemas\Components\Concerns\HasLabel;
 use Filament\Schemas\Components\Contracts\CanEntangleWithSingularRelationships;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\CanBeContained;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 
@@ -72,5 +73,20 @@ class Fieldset extends Component implements CanEntangleWithSingularRelationships
             <?= $this->getChildSchema()->toHtml() ?>
         </fieldset>
         <?php return ob_get_clean();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()),
+            'isLabelHidden' => $this->isLabelHidden(),
+            'isContained' => $this->isContained(),
+            'isMarkedAsRequired' => $this->isMarkedAsRequired(),
+            'requiredMarkLabel' => __('filament::components/required-mark.label'),
+        ];
     }
 }

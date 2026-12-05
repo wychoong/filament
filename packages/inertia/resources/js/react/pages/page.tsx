@@ -119,6 +119,12 @@ export default function FilamentPage({
         [],
     )
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const [clientErrors, setClientErrors] = useState<Record<string, string>>(
+        {},
+    )
+
+    // Errors from the server's next response replace the ones a component method raised.
+    useEffect(() => setClientErrors({}), [props.errors])
 
     // The modals of the open actions. Closing a modal never asks the server.
     const [modals, setModals] = useState<ModalNode[]>(actions?.modals ?? [])
@@ -359,7 +365,7 @@ export default function FilamentPage({
 
     const context: PageContextValue = {
         store,
-        errors: props.errors ?? {},
+        errors: { ...(props.errors ?? {}), ...clientErrors },
         url: page.url,
         icons: {
             ...shared?.icons,
@@ -434,7 +440,7 @@ export default function FilamentPage({
                     ? null
                     : Math.min(nestingIndex, stack.length - 1)
 
-            return callComponentMethodRequest(
+            return callComponentMethodRequest<any>(
                 {
                     _component: componentKey,
                     _componentMethod: method,
@@ -450,7 +456,20 @@ export default function FilamentPage({
                         : {}),
                 },
                 signal,
-            )
+            ).then((response) => {
+                // Validation errors of a component method (such as a wizard step's) are shown like a submit's.
+                setClientErrors(
+                    response.errors
+                        ? Object.fromEntries(
+                              Object.entries(response.errors).map(
+                                  ([path, messages]) => [path, messages[0]],
+                              ),
+                          )
+                        : {},
+                )
+
+                return response
+            })
         },
         selectedTableRecords,
         setSelectedTableRecords,

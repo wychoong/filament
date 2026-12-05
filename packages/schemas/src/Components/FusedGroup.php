@@ -18,6 +18,7 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Components\ViewComponent;
 use Filament\Support\Enums\Size;
 use Filament\Support\Enums\VerticalAlignment;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Arr;
@@ -485,5 +486,35 @@ class FusedGroup extends Component implements CanEntangleWithSingularRelationshi
         }
 
         return false;
+    }
+
+    /**
+     * The field wrapper's props, and the state paths of the child fields, whose first error the group shows.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $errorStatePaths = [];
+
+        foreach ($this->getChildSchema()->getComponents() as $childComponent) {
+            if ((! $childComponent instanceof Field) || blank($statePath = $childComponent->getStatePath())) {
+                continue;
+            }
+
+            $errorStatePaths[] = $statePath;
+        }
+
+        return [
+            'id' => $this->getId(),
+            'label' => Frontend::text($this->getLabel()),
+            'isLabelHidden' => $this->isLabelHidden(),
+            'isMarkedAsRequired' => $this->isMarkedAsRequired(),
+            'isDisabled' => $this->isDisabled(),
+            'hasInlineLabel' => $this->hasInlineLabel(),
+            'requiredMarkLabel' => __('filament::components/required-mark.label'),
+            'helperTextId' => $this->getHelperTextId(),
+            'errorStatePaths' => $errorStatePaths,
+        ];
     }
 }

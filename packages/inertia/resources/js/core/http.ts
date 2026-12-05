@@ -58,9 +58,14 @@ export async function requestPageData<T>(
  * The answer of the page's `component` endpoint, which calls a method a schema component exposes to the front
  * end (`#[Exposed]` in PHP): its result, or the validation errors it raised (`422`).
  */
+export type DispatchedEvent = {
+    name: string
+    parameters: Record<string, unknown>
+}
+
 export type ComponentMethodResponse<T = unknown> =
-    | { result: T; errors?: undefined }
-    | { result?: undefined; errors: Record<string, string[]> }
+    | { result: T; errors?: undefined; events?: DispatchedEvent[] }
+    | { result?: undefined; errors: Record<string, string[]>; events?: undefined }
 
 export async function callComponentMethodRequest<T>(
     body: Record<string, unknown>,

@@ -148,7 +148,14 @@ class PageController
             return response()->json(['errors' => $exception->errors()], 422);
         }
 
-        return response()->json(['result' => Frontend::value($result)]);
+        /** @var ?HostContext $context */
+        $context = $host->getHostContext();
+
+        // Events the method dispatched, such as a wizard's `next-wizard-step`, for the component that called it.
+        return response()->json([
+            'result' => Frontend::value($result),
+            'events' => array_map(fn ($event): array => $event->toArray(), $context?->getDispatchedEvents() ?? []),
+        ]);
     }
 
     /**

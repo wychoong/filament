@@ -7,6 +7,8 @@ use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Concerns\HasAlignment;
 use Filament\Support\Concerns\HasTooltip;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Frontend\Frontend;
+use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\Js;
 
@@ -152,5 +154,31 @@ class Image extends Component implements HasEmbeddedView
         />
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $alignment = $this->getAlignment();
+        $height = $this->getImageHeight() ?? '8rem';
+        $width = $this->getImageWidth();
+
+        if (! $alignment instanceof Alignment) {
+            $alignment = filled($alignment) ? (Alignment::tryFrom($alignment) ?? $alignment) : null;
+        }
+
+        $attributes = (new FilamentComponentAttributeBag)
+            ->class(['fi-sc-image', ($alignment instanceof Alignment) ? "fi-align-{$alignment->value}" : $alignment])
+            ->style([('height: ' . e($height)) => $height, ('width: ' . e($width)) => $width]);
+
+        return [
+            'url' => $this->getUrl(),
+            'alt' => $this->getAlt(),
+            'tooltip' => Frontend::text($this->getTooltip()),
+            'class' => $attributes->get('class'),
+            'style' => $attributes->get('style'),
+        ];
     }
 }

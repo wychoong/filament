@@ -114,4 +114,26 @@ class Flex extends Component implements HasEmbeddedView
 
         <?php return ob_get_clean();
     }
+
+    /**
+     * Each child is rendered without a grid cell, as the Blade loop does; `growable` says which children grow.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $verticalAlignment = $this->getVerticalAlignment();
+        $alignment = $this->getAlignment();
+
+        return [
+            'fromBreakpoint' => $this->getFromBreakpoint() ?? 'default',
+            'isDense' => $this->isDense(),
+            'verticalAlignment' => ($verticalAlignment instanceof VerticalAlignment) ? $verticalAlignment->value : $verticalAlignment,
+            'alignment' => ($alignment instanceof Alignment) ? $alignment->value : $alignment,
+            'growable' => collect($this->getChildSchema()->getComponents(withHidden: true))
+                ->map(fn (mixed $component): bool => ($component instanceof Component) && $component->canGrow())
+                ->values()
+                ->all(),
+        ];
+    }
 }

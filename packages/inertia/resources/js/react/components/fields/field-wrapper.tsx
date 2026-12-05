@@ -18,6 +18,7 @@ export function FieldWrapper({
     labelPrefix,
     labelSuffix,
     labelTag = 'label',
+    error: errorOverride,
 }: {
     node: ComponentNode
     children: ReactNode
@@ -25,10 +26,13 @@ export function FieldWrapper({
     labelPrefix?: ReactNode
     labelSuffix?: ReactNode
     labelTag?: 'label' | 'div'
+    /** The error to show instead of the field's own, for a group showing its fields' first error. */
+    error?: string | null
 }) {
     const props = node.props
     const schemas = node.schemas ?? {}
-    const error = useFieldError(node.statePath)
+    const ownError = useFieldError(node.statePath)
+    const error = errorOverride !== undefined ? errorOverride : ownError
     const LabelTag = labelTag
     const hasLabel = isFilled(props.label)
     const labelAttributes =
@@ -43,6 +47,22 @@ export function FieldWrapper({
     ].some((name) => schemas[name])
     const hasBeforeContent = Boolean(schemas.before_content)
     const hasAfterContent = Boolean(schemas.after_content)
+
+    // `filament-forms::plain-field-wrapper` (fields fused in a group): a visually hidden label and the content only.
+    if (props.isPlainWrapper) {
+        return (
+            <div data-field-wrapper="" className="fi-fo-field">
+                {hasLabel && (
+                    <LabelTag
+                        {...labelAttributes}
+                        className="fi-fo-field-label fi-sr-only"
+                        {...textProps(props.label)}
+                    />
+                )}
+                {children}
+            </div>
+        )
+    }
 
     return (
         <div

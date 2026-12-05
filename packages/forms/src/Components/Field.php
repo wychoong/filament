@@ -821,6 +821,7 @@ class Field extends Component implements Contracts\HasValidationRules
             'isLive' => $this->isLive(),
             'liveDebounce' => $this->getLiveDebounce(),
             'isLiveOnBlur' => $this->isLiveOnBlur(),
+            'isPlainWrapper' => $this->getFieldWrapperView() === 'filament-forms::plain-field-wrapper',
         ];
     }
 

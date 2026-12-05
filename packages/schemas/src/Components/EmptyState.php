@@ -14,6 +14,7 @@ use Filament\Support\Concerns\HasIcon;
 use Filament\Support\Concerns\HasIconColor;
 use Filament\Support\Concerns\HasIconSize;
 use Filament\Support\Enums\IconSize;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
 use Filament\Support\View\Components\SectionComponent\IconComponent;
 use Illuminate\Contracts\Support\Htmlable;
@@ -153,5 +154,32 @@ class EmptyState extends Component implements HasEmbeddedView
         </div>
 
         <?php return ob_get_clean();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $iconColor = $this->getIconColor() ?? 'primary';
+        $iconSize = $this->getIconSize();
+
+        if (filled($iconSize) && (! $iconSize instanceof IconSize)) {
+            $iconSize = IconSize::tryFrom($iconSize) ?? $iconSize;
+        }
+
+        $iconSize = ($iconSize instanceof IconSize) ? $iconSize : IconSize::Large;
+
+        return [
+            'heading' => Frontend::text($this->getHeading()),
+            'headingTag' => $this->getHeadingTag(),
+            'description' => Frontend::text($this->getDescription()),
+            'icon' => Frontend::icon($this->getIcon(), size: $iconSize),
+            'iconSize' => $iconSize->value,
+            'iconClass' => (new FilamentComponentAttributeBag)->color(IconComponent::class, $iconColor)->get('class'),
+            'iconBackgroundClass' => (new FilamentComponentAttributeBag)->class(['fi-empty-state-icon-bg', 'fi-color fi-color-' . (is_string($iconColor) ? $iconColor : 'primary') => $iconColor !== 'gray'])->get('class'),
+            'isCompact' => $this->isCompact(),
+            'isContained' => $this->isContained(),
+        ];
     }
 }
