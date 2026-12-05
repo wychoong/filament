@@ -65,6 +65,8 @@ class LayoutSerializer
                 'sidebarClose' => Frontend::icon(Heroicon::OutlinedXMark, PanelsIconAlias::TOPBAR_CLOSE_SIDEBAR_BUTTON),
                 'groupCollapse' => Frontend::icon(Heroicon::ChevronUp, PanelsIconAlias::SIDEBAR_GROUP_COLLAPSE_BUTTON),
             ],
+            'globalSearch' => app(GlobalSearchSerializer::class)->serialize($panel),
+            'databaseNotifications' => app(DatabaseNotificationsSerializer::class)->serialize($panel),
         ];
     }
 

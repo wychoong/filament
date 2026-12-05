@@ -11,6 +11,7 @@ import {
     getDependencies,
     looselyEquals,
 } from '../../packages/inertia/resources/js/core/expressions.ts'
+import { matchesKeyBinding } from '../../packages/inertia/resources/js/core/http.ts'
 
 test('`getPath()` reads nested state by dot path', () => {
     const state = { data: { name: 'Dan', tags: ['a', 'b'] } }
@@ -189,4 +190,22 @@ test('`pluralize()` chooses the form of a translation as `trans_choice()` does',
     assert.equal(pluralize(selected, 3, { count: '3' }), '3 records selected')
     assert.equal(pluralize(overview, 1, { total: '1' }), 'Showing 1 result')
     assert.equal(pluralize(overview, 7, { total: '7' }), 'Showing 7 results')
+})
+
+test('`matchesKeyBinding()` reads key bindings as Mousetrap does, with `mod` per platform', () => {
+    const key = (key, modifiers = {}) => ({
+        key,
+        metaKey: false,
+        ctrlKey: false,
+        altKey: false,
+        shiftKey: false,
+        ...modifiers,
+    })
+
+    assert.equal(matchesKeyBinding(key('k', { metaKey: true }), 'mod+k', true), true)
+    assert.equal(matchesKeyBinding(key('k', { ctrlKey: true }), 'mod+k', true), false)
+    assert.equal(matchesKeyBinding(key('k', { ctrlKey: true }), 'mod+k', false), true)
+    assert.equal(matchesKeyBinding(key('K', { ctrlKey: true, shiftKey: true }), 'ctrl+shift+k', false), true)
+    assert.equal(matchesKeyBinding(key('k'), 'mod+k', false), false)
+    assert.equal(matchesKeyBinding(key('/'), '/', false), true)
 })

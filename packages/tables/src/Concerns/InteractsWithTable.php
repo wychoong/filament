@@ -299,6 +299,12 @@ trait InteractsWithTable
     {
         $namespace = $this::class;
 
+        // Filament's own Livewire components moved to `Filament\Livewire\…` and keep their older names as aliases: the
+        // older name is used, so table state stored in the session before the move is still found.
+        if (str_starts_with($namespace, 'Filament\\Livewire\\') && class_exists($olderName = 'Filament\\' . substr($namespace, strlen('Filament\\Livewire\\')))) {
+            $namespace = $olderName;
+        }
+
         if ($isTenantScoped && class_exists(Filament::class) && filled($tenantKey = Filament::getTenant()?->getKey())) {
             $namespace = encode_key_segments($namespace, (string) $tenantKey);
         }

@@ -475,6 +475,7 @@ class Notification extends ViewComponent implements Arrayable, HasEmbeddedView
                 ->color(NotificationComponent::class, $this->getColor() ?? 'gray')
                 ->class([
                     'fi-no-notification',
+                    'fi-inline' => $this->isInline,
                     "fi-status-{$status}" => $status,
                 ])
                 ->get('class'),

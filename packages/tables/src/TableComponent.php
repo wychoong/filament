@@ -2,15 +2,14 @@
 
 namespace Filament\Tables;
 
-use Filament\Actions\Concerns\InteractsWithActions;
-use Filament\Actions\Contracts\HasActions;
-use Filament\Schemas\Concerns\InteractsWithSchemas;
-use Filament\Schemas\Contracts\HasSchemas;
-use Livewire\Component;
+use Filament\Support\Drivers\LivewireAliases;
 
-abstract class TableComponent extends Component implements Contracts\HasTable, HasActions, HasSchemas
-{
-    use Concerns\InteractsWithTable;
-    use InteractsWithActions;
-    use InteractsWithSchemas;
+/*
+ * `Filament\Tables\TableComponent` is the Livewire driver's `Filament\Livewire\Tables\TableComponent`, under the name existing applications use. Without
+ * `filament/livewire` it throws an exception naming the package.
+ */
+LivewireAliases::alias(TableComponent::class);
+
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    abstract class TableComponent extends \Filament\Livewire\Tables\TableComponent {}
 }

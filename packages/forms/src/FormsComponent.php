@@ -2,14 +2,14 @@
 
 namespace Filament\Forms;
 
-use Filament\Actions\Concerns\InteractsWithActions;
-use Filament\Actions\Contracts\HasActions;
-use Filament\Schemas\Concerns\InteractsWithSchemas;
-use Filament\Schemas\Contracts\HasSchemas;
-use Livewire\Component;
+use Filament\Support\Drivers\LivewireAliases;
 
-abstract class FormsComponent extends Component implements HasActions, HasSchemas
-{
-    use InteractsWithActions;
-    use InteractsWithSchemas;
+/*
+ * `Filament\Forms\FormsComponent` is the Livewire driver's `Filament\Livewire\Forms\FormsComponent`, under the name existing applications use. Without
+ * `filament/livewire` it throws an exception naming the package.
+ */
+LivewireAliases::alias(FormsComponent::class);
+
+if (false) { /** @phpstan-ignore if.alwaysFalse */
+    abstract class FormsComponent extends \Filament\Livewire\Forms\FormsComponent {}
 }

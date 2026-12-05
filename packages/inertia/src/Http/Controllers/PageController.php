@@ -9,12 +9,15 @@ use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Embedded\Widgets;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Http\ActionIdentity;
+use Filament\Inertia\Serializers\DatabaseNotificationsSerializer;
+use Filament\Inertia\Serializers\GlobalSearchSerializer;
 use Filament\Inertia\Serializers\PageSerializer;
 use Filament\Notifications\NotificationMailbox;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Schema;
 use Filament\Support\Hosts\HostContext;
 use Illuminate\Contracts\Support\Responsable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -61,6 +64,15 @@ class PageController
                 return $this->openAction($page, $request);
             }
 
+            // Data endpoints answer with JSON, and only to a request that names them with the header and asks for JSON.
+            if (($endpoint === 'global-search') && $request->expectsJson() && $request->has('_globalSearch')) {
+                return $this->globalSearch($request);
+            }
+
+            if (($endpoint === 'database-notifications') && $request->expectsJson()) {
+                return $this->databaseNotifications($request);
+            }
+
             return $this->show($page, $request);
         }
 
@@ -68,8 +80,33 @@ class PageController
             'submit' => $this->submit($page, $request),
             'schema' => $this->refreshSchema($page, $request),
             'action' => $this->runAction($page, $request),
+            'database-notifications' => $this->databaseNotifications($request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
+    }
+
+    /**
+     * The results of a global search, as data, for the panel's global search field. The page has been mounted and
+     * authorised as for a visit, and the panel's search provider applies its own resource authorisation.
+     */
+    protected function globalSearch(Request $request): JsonResponse
+    {
+        abort_unless(Filament::isGlobalSearchEnabled(), 404);
+
+        $search = $request->query('_globalSearch');
+
+        return response()->json(app(GlobalSearchSerializer::class)->search(is_string($search) ? $search : ''));
+    }
+
+    /**
+     * The signed-in user's database notifications, as data: a `GET` reads them (or only the unread count), a `POST`
+     * runs an operation on them first.
+     */
+    protected function databaseNotifications(Request $request): JsonResponse
+    {
+        abort_unless(Filament::hasDatabaseNotifications(), 404);
+
+        return response()->json(app(DatabaseNotificationsSerializer::class)->respond($request));
     }
 
     /**

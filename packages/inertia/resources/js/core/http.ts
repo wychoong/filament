@@ -1,0 +1,94 @@
+/**
+ * A JSON request to the current page's URL for one of Filament's data endpoints (global search, database
+ * notifications), chosen with `X-Filament-Endpoint`, as the page's other requests are. These answer with data, not
+ * an Inertia page, so they are plain `fetch()` calls with Laravel's CSRF cookie.
+ */
+export async function requestPageData<T>(
+    endpoint: string,
+    {
+        method = 'GET',
+        query = {},
+        body,
+        signal,
+    }: {
+        method?: 'GET' | 'POST'
+        query?: Record<string, string>
+        body?: Record<string, unknown>
+        signal?: AbortSignal
+    } = {},
+): Promise<T> {
+    const url = new URL(window.location.href)
+
+    for (const [key, value] of Object.entries(query)) {
+        url.searchParams.set(key, value)
+    }
+
+    const headers: Record<string, string> = {
+        Accept: 'application/json',
+        'X-Filament-Endpoint': endpoint,
+        'X-Requested-With': 'XMLHttpRequest',
+    }
+
+    const xsrfToken = readCookie('XSRF-TOKEN')
+
+    if (xsrfToken) {
+        headers['X-XSRF-TOKEN'] = xsrfToken
+    }
+
+    if (body) {
+        headers['Content-Type'] = 'application/json'
+    }
+
+    const response = await fetch(url.toString(), {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+        credentials: 'same-origin',
+        signal,
+    })
+
+    if (!response.ok) {
+        throw new Error(`Filament's [${endpoint}] endpoint answered ${response.status}.`)
+    }
+
+    return (await response.json()) as T
+}
+
+export function readCookie(name: string): string | null {
+    const match = document.cookie
+        .split('; ')
+        .find((cookie) => cookie.startsWith(`${name}=`))
+
+    return match ? decodeURIComponent(match.slice(name.length + 1)) : null
+}
+
+/**
+ * Whether a keyboard event matches one of Filament's key bindings (`mod+k`, `ctrl+shift+f`…), as Mousetrap reads
+ * them: `mod` is Command on Apple platforms and Control elsewhere.
+ */
+export function matchesKeyBinding(
+    event: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,
+    binding: string,
+    isApple: boolean,
+): boolean {
+    const parts = binding.toLowerCase().split('+')
+    const key = parts.pop()
+
+    if (!key || event.key.toLowerCase() !== key) {
+        return false
+    }
+
+    const wants = {
+        meta: parts.includes('meta') || parts.includes('command') || (isApple && parts.includes('mod')),
+        ctrl: parts.includes('ctrl') || (!isApple && parts.includes('mod')),
+        alt: parts.includes('alt') || parts.includes('option'),
+        shift: parts.includes('shift'),
+    }
+
+    return (
+        wants.meta === event.metaKey &&
+        wants.ctrl === event.ctrlKey &&
+        wants.alt === event.altKey &&
+        wants.shift === event.shiftKey
+    )
+}

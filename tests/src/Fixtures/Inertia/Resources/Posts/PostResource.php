@@ -22,10 +22,26 @@ use Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages\CreatePost;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages\EditPost;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\Pages\ListPosts;
 use Filament\Tests\Fixtures\Models\Post;
+use Illuminate\Database\Eloquent\Model;
 
 class PostResource extends Resource
 {
     protected static ?string $model = Post::class;
+
+    /**
+     * Searched by title in the global search; the record title (and so page headings) stays the default.
+     *
+     * @return array<string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['title'];
+    }
+
+    public static function getGlobalSearchResultTitle(Model $record): string
+    {
+        return $record->getAttribute('title');
+    }
 
     public static function form(Schema $schema): Schema
     {

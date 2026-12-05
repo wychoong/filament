@@ -41,6 +41,8 @@ class ReactPanelProvider extends PanelProvider
             ->path('react')
             ->react()
             ->login()
+            ->databaseNotifications()
+            ->globalSearchKeyBindings(['mod+k'])
             ->userMenuItems([
                 Action::make('leaveNote')
                     ->label('Leave a note')

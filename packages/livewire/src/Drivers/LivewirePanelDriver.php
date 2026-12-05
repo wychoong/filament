@@ -5,13 +5,13 @@ namespace Filament\Livewire\Drivers;
 use Filament\Drivers\Contracts\PanelDriver;
 use Filament\Panel;
 use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Route as RouteFacade;
 use Illuminate\Support\Str;
 use Livewire\Component;
 use Livewire\Finder\Finder;
 use Livewire\Livewire;
-use ReflectionClass;
-use Illuminate\Support\Facades\Route as RouteFacade;
 use LogicException;
+use ReflectionClass;
 
 /**
  * Serves pages as full-page Livewire components. This belongs to the Livewire driver.

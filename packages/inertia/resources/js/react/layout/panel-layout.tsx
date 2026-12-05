@@ -3,6 +3,14 @@ import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ComponentNode, Text } from '../../core/types.ts'
 import { Action, type ActionNode } from '../components/actions/action.tsx'
+import {
+    DatabaseNotifications,
+    type DatabaseNotificationsNode,
+} from '../components/panel/database-notifications.tsx'
+import {
+    GlobalSearch,
+    type GlobalSearchNode,
+} from '../components/panel/global-search.tsx'
 import { Icon } from '../components/icon.tsx'
 import { classNames, isFilled, plainText, textProps } from '../utilities.tsx'
 
@@ -58,6 +66,8 @@ export type LayoutNode = {
         'sidebarOpen' | 'sidebarClose' | 'groupCollapse',
         string | null
     >
+    globalSearch: (GlobalSearchNode & { position: 'topbar' | 'sidebar' }) | null
+    databaseNotifications: DatabaseNotificationsNode | null
 }
 
 const THEME_STORAGE_KEY = 'filament:theme:mode'
@@ -235,6 +245,16 @@ function Topbar({
                 </div>
 
                 <div className="fi-topbar-end">
+                    {layout.globalSearch?.position === 'topbar' && (
+                        <GlobalSearch search={layout.globalSearch} />
+                    )}
+
+                    {layout.databaseNotifications?.position === 'topbar' && (
+                        <DatabaseNotifications
+                            notifications={layout.databaseNotifications}
+                        />
+                    )}
+
                     {layout.userMenu && (
                         <UserMenu layout={layout} menu={layout.userMenu} />
                     )}
@@ -258,6 +278,16 @@ function Sidebar({ layout, isOpen }: { layout: LayoutNode; isOpen: boolean }) {
                         <Logo layout={layout} />
                     </div>
                 </header>
+
+                {layout.globalSearch?.position === 'sidebar' && (
+                    <GlobalSearch search={layout.globalSearch} />
+                )}
+
+                {layout.databaseNotifications?.position === 'sidebar' && (
+                    <DatabaseNotifications
+                        notifications={layout.databaseNotifications}
+                    />
+                )}
             </div>
 
             <nav aria-label={layout.navigationLabel} className="fi-sidebar-nav">
