@@ -150,8 +150,8 @@ trait CanUpdateState
 
             // Match record resolution without adding display-column eager loads.
             if ($this->hasTable() && ($query = $this->getTable()->getQuery(isResolvingRecord: true))) {
-                $query = (fn () => $this->applyFiltersToTableQuery($query, isResolvingRecord: true))->call($this->getLivewire());
-
+                // `applyFiltersToTableQuery()` is protected on the host, so it is called from a closure bound to it.
+                $query = (fn () => $this->applyFiltersToTableQuery($query, isResolvingRecord: true))->call($this->getLivewire()); /** @phpstan-ignore method.notFound */
                 foreach ($query->applyScopes()->getEagerLoads() as $relationshipName => $constraints) {
                     if (($relationshipName === $columnRelationshipName) || str_starts_with($columnRelationshipName, "{$relationshipName}.")) {
                         $relationshipsToLoad[$relationshipName] = $constraints;

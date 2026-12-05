@@ -137,6 +137,8 @@ class DemoPanelProvider extends PanelProvider
             ->path('admin')
             ->__FRONTEND__()
             ->login()
+            ->databaseNotifications()
+            ->globalSearchKeyBindings(['mod+k'])
             ->colors([
                 'primary' => Color::Indigo,
             ])
@@ -354,6 +356,21 @@ use Illuminate\Database\Eloquent\Collection;
 class TaskResource extends Resource
 {
     protected static ?string $model = Task::class;
+
+    /**
+     * Tasks are found by title in the global search.
+     *
+     * @return array<string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['title'];
+    }
+
+    public static function getGlobalSearchResultTitle(\Illuminate\Database\Eloquent\Model $record): string
+    {
+        return $record->getAttribute('title');
+    }
 
     protected static string | \BackedEnum | null $navigationIcon = Heroicon::OutlinedCheckCircle;
 
@@ -811,10 +828,18 @@ class DemoSeeder extends Seeder
 {
     public function run(): void
     {
-        User::query()->updateOrCreate(
+        $user = User::query()->updateOrCreate(
             ['email' => 'demo@example.com'],
             ['name' => 'Demo User', 'password' => Hash::make('password')],
         );
+
+        if (! $user->notifications()->exists()) {
+            \Filament\Notifications\Notification::make()
+                ->title('Welcome to the demo')
+                ->body('Search tasks with Ctrl+K or Cmd+K.')
+                ->success()
+                ->sendToDatabase($user);
+        }
 
         if (Task::query()->exists()) {
             return;
@@ -873,6 +898,10 @@ composer dump-autoload --no-interaction
 
 if ! grep -q '^APP_KEY=base64' .env; then
     php artisan key:generate --no-interaction
+fi
+
+if ! ls database/migrations/*_create_notifications_table.php >/dev/null 2>&1; then
+    php artisan make:notifications-table --no-interaction
 fi
 
 php artisan migrate --force --no-interaction

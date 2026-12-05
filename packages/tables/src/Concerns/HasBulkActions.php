@@ -641,7 +641,8 @@ trait HasBulkActions
 
         if ($this->getTable()->getRelationship() instanceof BelongsToMany) {
             $relationship = $this->getTable()->getRelationship();
-            $hydratePivotRelation = fn (array $models) => $this->hydratePivotRelation($models);
+            /** @var BelongsToMany $relationship */
+            $hydratePivotRelation = fn (array $models) => $relationship->hydratePivotRelation($models);
 
             $records = $records->tapEach(function (Model $record) use ($relationship, $hydratePivotRelation): void {
                 $hydratePivotRelation->call($relationship, [$record]);

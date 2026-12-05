@@ -97,6 +97,7 @@ class DatabaseNotificationsSerializer
                 'remove' => $this->notifications->deleteDatabaseNotification($id),
                 'markAllAsRead' => $this->notifications->markAllDatabaseNotificationsAsRead(),
                 'clear' => $this->notifications->deleteAllDatabaseNotifications(),
+                default => null,
             };
         } elseif ($request->boolean('_summary')) {
             return $this->summarize();
