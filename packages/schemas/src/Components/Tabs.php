@@ -1061,8 +1061,9 @@ class Tabs extends Component implements HasEmbeddedView
             'isVertical' => $this->isVertical(),
             'isTabPersisted' => $this->isTabPersisted(),
             'tabQueryStringKey' => $this->getTabQueryStringKey(),
-            'startRenderHooks' => array_map(fn (string $hook): string => FilamentView::renderHook($hook, scopes: $renderHookScopes)->toHtml(), $this->getStartRenderHooks()),
-            'endRenderHooks' => array_map(fn (string $hook): string => FilamentView::renderHook($hook, scopes: $renderHookScopes)->toHtml(), $this->getEndRenderHooks()),
+            // Render hooks are HTML supplied by the application: only registered ones are rendered and sent.
+            'startRenderHooks' => array_values(array_map(fn (string $hook): string => FilamentView::renderHook($hook, scopes: $renderHookScopes)->toHtml(), array_filter($this->getStartRenderHooks(), fn (string $hook): bool => FilamentView::hasRenderHook($hook, $renderHookScopes)))),
+            'endRenderHooks' => array_values(array_map(fn (string $hook): string => FilamentView::renderHook($hook, scopes: $renderHookScopes)->toHtml(), array_filter($this->getEndRenderHooks(), fn (string $hook): bool => FilamentView::hasRenderHook($hook, $renderHookScopes)))),
         ];
     }
 }

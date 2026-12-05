@@ -1,5 +1,11 @@
 <?php
 
+use Filament\Schemas\Components\RenderHook;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Schema;
+use Filament\Support\Facades\FilamentView;
+use Filament\Tests\Fixtures\Inertia\Pages\TabsPage;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\InertiaTestCase;
 use Illuminate\Support\Facades\Artisan;
@@ -81,4 +87,22 @@ it('selects, persists in the query string and reveals tabs in the browser', func
         ->assertNoJavaScriptErrors();
 
     $page->screenshot(filename: 'inertia-tabs');
+});
+
+it('renders and sends only the render hooks that are registered', function (): void {
+    $tabs = Tabs::make('Tabs')
+        ->startRenderHooks(['test.tabs.start', 'test.tabs.unregistered'])
+        ->tabs([Tab::make('One')]);
+
+    FilamentView::registerRenderHook('test.tabs.start', fn (): string => '<span>Start</span>');
+
+    $props = (fn (): array => $this->getFrontendProps())->call($tabs->container(Schema::make(new TabsPage)));
+
+    expect($props['startRenderHooks'])->toBe(['<span>Start</span>'])
+        ->and($props['endRenderHooks'])->toBe([]);
+
+    $hookProps = fn (string $name): array => (fn (): array => $this->getFrontendProps())->call(RenderHook::make($name)->container(Schema::make(new TabsPage)));
+
+    expect($hookProps('test.tabs.unregistered')['html'])->toBeNull()
+        ->and($hookProps('test.tabs.start')['html'])->toBe('<span>Start</span>');
 });

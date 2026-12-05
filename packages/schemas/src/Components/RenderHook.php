@@ -92,8 +92,9 @@ class RenderHook extends Component implements HasEmbeddedView
      */
     protected function getFrontendProps(): array
     {
+        // A render hook's output is HTML supplied by the application, so nothing is rendered or sent unless a hook is registered.
         return [
-            'html' => $this->toEmbeddedHtml(),
+            'html' => FilamentView::hasRenderHook($this->getName(), $this->getScopes()) ? $this->toEmbeddedHtml() : null,
         ];
     }
 
