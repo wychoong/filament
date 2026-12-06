@@ -19,8 +19,8 @@ trait HasFrontendFramework
 
     public function frontendFramework(?FrontendFramework $framework): static
     {
-        if (in_array($framework, [FrontendFramework::Vue, FrontendFramework::Svelte], strict: true)) {
-            throw new LogicException("The [{$framework->value}] front end is not supported yet. Use [react] or [livewire].");
+        if ($framework === FrontendFramework::Svelte) {
+            throw new LogicException("The [{$framework->value}] front end is not supported yet. Use [react], [vue] or [livewire].");
         }
 
         $this->frontendFramework = $framework;
@@ -44,6 +44,9 @@ trait HasFrontendFramework
         return $this->frontendFramework(FrontendFramework::React);
     }
 
+    /**
+     * Serves this panel with the Inertia driver's Vue front end. Needs `filament/inertia`.
+     */
     public function vue(): static
     {
         return $this->frontendFramework(FrontendFramework::Vue);

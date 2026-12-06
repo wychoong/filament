@@ -23,6 +23,19 @@ enum FrontendFramework: string
         };
     }
 
+    /**
+     * The framework's name as people write it, for messages such as "not available in the Vue front end".
+     */
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::Livewire => 'Livewire',
+            self::React => 'React',
+            self::Vue => 'Vue',
+            self::Svelte => 'Svelte',
+        };
+    }
+
     public function usesInertia(): bool
     {
         return $this->getDriver() === 'inertia';

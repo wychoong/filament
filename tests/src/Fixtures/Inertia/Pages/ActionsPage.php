@@ -148,7 +148,7 @@ class ActionsPage extends Page
     private function getLeaveAction(): Action
     {
         return Action::make('leave')
-            ->action(fn () => $this->redirect('/react/spike'));
+            ->action(fn () => $this->redirect(SpikePage::getUrl()));
     }
 
     private function getSecretAction(): Action

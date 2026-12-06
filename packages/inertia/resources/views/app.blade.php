@@ -1,4 +1,5 @@
 @php
+    use Filament\Inertia\FrontendBundle;
     use Filament\Support\Facades\FilamentAsset;
     use Illuminate\Support\Facades\Vite;
 
@@ -61,7 +62,7 @@
 
         <script
             type="module"
-            src="{{ FilamentAsset::getScriptSrc('react', 'filament/inertia') }}"
+            src="{{ FilamentAsset::getScriptSrc(FrontendBundle::getEntryAssetId(FrontendBundle::current()), 'filament/inertia') }}"
             @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif
         ></script>
 

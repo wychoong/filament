@@ -1,5 +1,6 @@
 import * as esbuild from 'esbuild'
 import * as fs from 'fs'
+import Vue from 'unplugin-vue/esbuild'
 import { buildInter } from './fonts.js'
 
 const isDev = process.argv.includes('--dev')
@@ -205,15 +206,17 @@ compile({
     outdir: './packages/inertia/dist/react',
 })
 
-// The view names the React bundle registers, for the server's check in tests (see `ComponentRegistry`).
-if (!isDev) {
+// The view names each front end's bundle registers, for the server's check in tests (see `ComponentRegistry`).
+async function writeComponentsManifest(framework, entry, options = {}) {
+    if (isDev) {
+        return
+    }
+
     // Split like the bundle, so the chunks the components load on demand (FilePond, dayjs locales…) are not run here.
-    const builtInsOutdir = './packages/inertia/dist/react/.built-ins'
+    const builtInsOutdir = `./packages/inertia/dist/${framework}/.built-ins`
 
     await esbuild.build({
-        entryPoints: {
-            'built-ins': './packages/inertia/resources/js/react/built-ins.tsx',
-        },
+        entryPoints: { 'built-ins': entry },
         bundle: true,
         splitting: true,
         format: 'esm',
@@ -223,6 +226,7 @@ if (!isDev) {
         outdir: builtInsOutdir,
         outExtension: { '.js': '.mjs' },
         logLevel: 'error',
+        ...options,
     })
 
     try {
@@ -231,7 +235,7 @@ if (!isDev) {
         )
 
         fs.writeFileSync(
-            './packages/inertia/dist/react/components.json',
+            `./packages/inertia/dist/${framework}/components.json`,
             JSON.stringify(
                 {
                     components: Object.keys(builtInComponents).sort(),
@@ -245,3 +249,47 @@ if (!isDev) {
         fs.rmSync(builtInsOutdir, { recursive: true })
     }
 }
+
+await writeComponentsManifest(
+    'react',
+    './packages/inertia/resources/js/react/built-ins.tsx',
+)
+
+// The Vue bundle: the same layout as React's (`app.js` and `chunks/`), its components written as single-file
+// components and compiled by `unplugin-vue`. It shares `core/` with the React bundle, and ships its own copies of
+// Vue, Inertia's Vue adapter and UI SDK's Vue package.
+const vueOptions = {
+    define: {
+        __VUE_OPTIONS_API__: 'true',
+        __VUE_PROD_DEVTOOLS__: 'false',
+        __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false',
+    },
+    plugins: [Vue({ isProduction: !isDev })],
+}
+
+if (!isDev) {
+    cleanDirectory('./packages/inertia/dist/vue/chunks')
+}
+
+compile({
+    ...defaultOptions,
+    platform: 'browser',
+    format: 'esm',
+    target: ['es2022'],
+    splitting: true,
+    entryPoints: { app: './packages/inertia/resources/js/vue/app.ts' },
+    entryNames: '[name]',
+    chunkNames: 'chunks/[name]-[hash]',
+    banner: {
+        js: '/*! Includes @ui-sdk/core and @ui-sdk/vue (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */',
+    },
+    outdir: './packages/inertia/dist/vue',
+    define: { ...defaultOptions.define, ...vueOptions.define },
+    plugins: [...defaultOptions.plugins, ...vueOptions.plugins],
+})
+
+await writeComponentsManifest(
+    'vue',
+    './packages/inertia/resources/js/vue/built-ins.ts',
+    vueOptions,
+)

@@ -1,6 +1,14 @@
 import { router } from '@inertiajs/react'
 import { useEffect, useRef, type MouseEvent, type RefObject } from 'react'
-import type { Text } from '../../../core/types.ts'
+import {
+    ACTION_VIEW_CLASSES,
+    type ActionGroupNode,
+    type ActionNode,
+    actionTitle,
+    listenToKeyBindings,
+    parsePlacement,
+    performActionClick,
+} from '../../../core/actions.ts'
 import {
     Menu,
     MenuContent,
@@ -22,173 +30,40 @@ import {
 } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
 
-export type ActionNode = {
-    type: string
-    kind: 'action'
-    key: string
-    name: string
-    view: 'button' | 'link' | 'icon-button' | 'badge' | 'grouped'
-    label: Text
-    isLabelHidden: boolean
-    attributes: { class: string | null; style: string | null }
-    icon: string | null
-    iconClass?: string | null
-    iconSize: string | null
-    iconPosition: 'before' | 'after'
-    badge: Text
-    badgeClass: string | null
-    isDisabled: boolean
-    url: string | null
-    shouldOpenUrlInNewTab: boolean
-    shouldPostToUrl?: boolean
-    submit: string | null
-    formId: string | null
-    method: string | null
-    mount: {
-        name: string
-        arguments: Record<string, unknown>
-        context: Record<string, unknown>
-    } | null
-    callsMountedAction: boolean
-    arguments: Record<string, unknown> | null
-    closesModal: boolean
-    opensModal: boolean
-    jsClickHandler: string | null
-    keyBindings: string[]
-    tooltip: Text
-}
-
-/**
- * Whether a keyboard event matches a Mousetrap-style binding such as `mod+s` or `mod+shift+s`, as the
- * `x-mousetrap` bindings of the Blade actions do.
- */
-export function matchesKeyBinding(
-    event: KeyboardEvent,
-    binding: string,
-): boolean {
-    const keys = binding.toLowerCase().split('+')
-    const key = keys.pop()
-    const isMac = /mac|iphone|ipad/i.test(navigator.platform)
-
-    const modifiers = {
-        ctrl: keys.includes('ctrl') || (keys.includes('mod') && !isMac),
-        meta:
-            keys.includes('meta') ||
-            keys.includes('command') ||
-            (keys.includes('mod') && isMac),
-        shift: keys.includes('shift'),
-        alt: keys.includes('alt') || keys.includes('option'),
-    }
-
-    return (
-        event.key.toLowerCase() === key &&
-        event.ctrlKey === modifiers.ctrl &&
-        event.metaKey === modifiers.meta &&
-        event.shiftKey === modifiers.shift &&
-        event.altKey === modifiers.alt
-    )
-}
+export type { ActionNode, ActionGroupNode } from '../../../core/actions.ts'
+export { parsePlacement } from '../../../core/actions.ts'
 
 function useKeyBindings(
     keyBindings: string[],
     element: RefObject<HTMLElement | null>,
 ): void {
-    useEffect(() => {
-        if (keyBindings.length === 0) {
-            return
-        }
-
-        const listener = (event: KeyboardEvent) => {
-            if (
-                keyBindings.some((binding) => matchesKeyBinding(event, binding))
-            ) {
-                event.preventDefault()
-                element.current?.click()
-            }
-        }
-
-        document.addEventListener('keydown', listener)
-
-        return () => document.removeEventListener('keydown', listener)
-    }, [keyBindings.join(','), element])
+    useEffect(
+        () => listenToKeyBindings(keyBindings, () => element.current),
+        [keyBindings.join(','), element],
+    )
 }
 
 /**
- * What a click on an action does: visit or post to its URL, run its JavaScript, close the modal it is
- * in, run the open action, or open (when it has a modal) or run the action itself.
+ * What a click on an action does (`performActionClick()` in the shared core): visit or post to its URL, run its
+ * JavaScript, close the modal it is in, run the open action, or open (when it has a modal) or run the action itself.
  */
 export function useActionClick(
     node: ActionNode,
     handleClick?: () => void,
     onClicked?: () => void,
 ): (event?: MouseEvent | Event) => void {
-    const { submit, mountAction, callMountedAction, unmountAction } = usePage()
+    const page = usePage()
     const nestingIndex = useModalLevel()
 
-    return (event?: MouseEvent | Event) => {
-        if (node.isDisabled) {
-            event?.preventDefault()
-
-            return
-        }
-
-        if (handleClick) {
-            handleClick()
-            onClicked?.()
-
-            return
-        }
-
-        const mouseEvent = event as MouseEvent | undefined
-
-        // Some URLs, such as signing out, are posted to.
-        if (node.url && node.shouldPostToUrl) {
-            event?.preventDefault()
-            router.post(node.url)
-            onClicked?.()
-
-            return
-        }
-
-        // A URL of the same site, such as another page of the panel, is visited through Inertia.
-        if (
-            node.url &&
-            !node.shouldOpenUrlInNewTab &&
-            !mouseEvent?.metaKey &&
-            !mouseEvent?.ctrlKey &&
-            !mouseEvent?.shiftKey &&
-            new URL(node.url, window.location.href).origin ===
-                window.location.origin
-        ) {
-            event?.preventDefault()
-            router.visit(node.url)
-            onClicked?.()
-
-            return
-        }
-
-        if (node.url) {
-            onClicked?.()
-
-            return
-        }
-
-        if (node.jsClickHandler) {
-            // The handler is authored by the application developer in PHP, never by end users.
-            // eslint-disable-next-line no-new-func
-            new Function(node.jsClickHandler)()
-        } else if (node.closesModal) {
-            unmountAction()
-        } else if (node.callsMountedAction) {
-            callMountedAction(node.arguments)
-        } else if (node.mount) {
-            mountAction(node.mount, node.opensModal, nestingIndex)
-        } else if (node.method) {
-            submit(node.method)
-        }
-
-        onClicked?.()
-    }
+    return (event?: MouseEvent | Event) =>
+        performActionClick(node, {
+            page,
+            router,
+            nestingIndex,
+            event: event as Event | undefined,
+            handleClick,
+            onClicked,
+        })
 }
 
 /**
@@ -203,13 +78,7 @@ function ActionContent({ node }: { node: ActionNode }) {
         />
     )
 
-    const viewClass = {
-        button: 'fi-btn',
-        link: 'fi-link',
-        'icon-button': 'fi-icon-btn',
-        badge: 'fi-badge',
-        grouped: 'fi-dropdown-list-item',
-    }[node.view]
+    const viewClass = ACTION_VIEW_CLASSES[node.view]
 
     if (node.view === 'grouped') {
         return (
@@ -270,14 +139,6 @@ function ActionContent({ node }: { node: ActionNode }) {
             {badge}
         </>
     )
-}
-
-function getActionTitle(node: ActionNode): string | undefined {
-    if (isFilled(node.tooltip)) {
-        return plainText(node.tooltip)
-    }
-
-    return node.view === 'icon-button' ? plainText(node.label) : undefined
 }
 
 /**
@@ -356,7 +217,7 @@ function SingleAction({
             'fi-processing': isProcessing,
         }),
         style: parseStyle(node.attributes.style),
-        title: getActionTitle(node),
+        title: actionTitle(node),
         'aria-label':
             node.view === 'icon-button' || node.isLabelHidden
                 ? label
@@ -394,46 +255,6 @@ function SingleAction({
             <ActionContent node={node} />
         </button>
     )
-}
-
-export type ActionGroupNode = {
-    type: string
-    kind: 'group'
-    key: string
-    layout: 'dropdown' | 'buttonGroup' | 'inline'
-    actions?: Array<ActionNode | ActionGroupNode>
-    trigger?: ActionNode
-    dropdown?: {
-        class: string | null
-        panelClass: string | null
-        maxHeight: string | null
-        placement: string
-        offset: number
-        shouldFlip: boolean
-    }
-    lists?: Array<Array<ActionNode | ActionGroupNode>>
-}
-
-/**
- * Filament's dropdown placements (`bottom-start`, `right-top`…) as a side and an alignment.
- */
-export function parsePlacement(placement: string): {
-    side: 'top' | 'right' | 'bottom' | 'left'
-    align: 'start' | 'center' | 'end'
-} {
-    const [side, alignment] = placement.split('-')
-
-    return {
-        side: (['top', 'right', 'bottom', 'left'].includes(side)
-            ? side
-            : 'bottom') as 'top' | 'right' | 'bottom' | 'left',
-        align:
-            alignment === 'start' || alignment === 'top'
-                ? 'start'
-                : alignment === 'end' || alignment === 'bottom'
-                  ? 'end'
-                  : 'center',
-    }
 }
 
 function renderNode(node: ActionNode | ActionGroupNode, index: number) {
@@ -475,7 +296,7 @@ export function ActionGroup({ node }: { node: ActionGroupNode }) {
                         type="button"
                         className={trigger.attributes.class ?? undefined}
                         style={parseStyle(trigger.attributes.style)}
-                        title={getActionTitle(trigger)}
+                        title={actionTitle(trigger)}
                         aria-label={
                             trigger.isLabelHidden
                                 ? plainText(trigger.label)

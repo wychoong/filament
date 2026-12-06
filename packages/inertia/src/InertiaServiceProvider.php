@@ -2,6 +2,7 @@
 
 namespace Filament\Inertia;
 
+use Filament\Enums\FrontendFramework;
 use Filament\FilamentManager;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\TableSelect\TableSelectTables;
@@ -53,27 +54,49 @@ class InertiaServiceProvider extends PackageServiceProvider
         TableSelectTables::serializeUsing(fn (Field $field, array $properties, array $tableState): ?array => app(TableSelects::class)->serialize($field, $properties, $tableState));
         TableSelectTables::queryUsing(fn (Field $field, array $properties): ?Builder => app(TableSelects::class)->query($field, $properties));
 
-        FilamentAsset::register([
-            Js::make('react', __DIR__ . '/../dist/react/app.js')
-                ->module()
-                ->loadedOnRequest(),
-            ...$this->getReactChunkAssets(),
-        ], 'filament/inertia');
+        FilamentAsset::register(
+            collect(FrontendBundle::FRAMEWORKS)
+                ->flatMap(fn (FrontendFramework $framework): array => $this->getBundleAssets($framework))
+                ->all(),
+            'filament/inertia',
+        );
     }
 
     /**
-     * The chunks the React bundle imports on demand (`import()` of FilePond, the editors, Chart.js…), published by
-     * `php artisan filament:assets` into `chunks/` beside the entry, where the entry's relative imports find them.
-     * Their names carry a content hash, so a new build never reuses a cached chunk.
+     * A front end's entry module, loaded by the root view of a panel that uses it, and its chunks.
      *
      * @return array<Js>
      */
-    protected function getReactChunkAssets(): array
+    protected function getBundleAssets(FrontendFramework $framework): array
     {
-        $chunks = glob(__DIR__ . '/../dist/react/chunks/*.js') ?: [];
+        $entry = FrontendBundle::getDistPath($framework) . '/app.js';
+
+        if (($framework !== FrontendFramework::React) && (! file_exists($entry))) {
+            return [];
+        }
+
+        return [
+            Js::make(FrontendBundle::getEntryAssetId($framework), $entry)
+                ->module()
+                ->loadedOnRequest(),
+            ...$this->getChunkAssets($framework),
+        ];
+    }
+
+    /**
+     * The chunks a bundle imports on demand (`import()` of FilePond, the editors, Chart.js…) and the code its modules
+     * share, published by `php artisan filament:assets` into `chunks/` beside the entry, where the entry's relative
+     * imports find them. Their names carry a content hash, so a new build never reuses a cached chunk.
+     *
+     * @return array<Js>
+     */
+    protected function getChunkAssets(FrontendFramework $framework): array
+    {
+        $chunks = glob(FrontendBundle::getDistPath($framework) . '/chunks/*.js') ?: [];
+        $prefix = FrontendBundle::getChunkAssetIdPrefix($framework);
 
         return array_map(
-            fn (string $path): Js => Js::make('chunks/' . basename($path, '.js'), $path)
+            fn (string $path): Js => Js::make($prefix . basename($path, '.js'), $path)
                 ->module()
                 ->loadedOnRequest(),
             $chunks,

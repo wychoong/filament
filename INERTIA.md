@@ -27,7 +27,7 @@ The script creates a Laravel application next to the repository (or in the direc
 ### Selecting the front end
 
 ```php
-$panel->react();   // later: ->vue(), ->svelte()
+$panel->react();   // or ->vue(); later: ->svelte()
 ```
 
 Stored as a `Filament\Enums\FrontendFramework` on the panel. Each framework names a driver (`livewire` or `inertia`); drivers are registered by their packages' service providers and implement `Filament\Drivers\Contracts\PanelDriver` (today: how a page route is registered). Three install states:
@@ -38,7 +38,7 @@ Stored as a `Filament\Enums\FrontendFramework` on the panel. Each framework name
 | Inertia only | React | React |
 | Both | Livewire | React |
 
-A panel that explicitly needs a missing driver gets that exception when its routes are registered. `->vue()` and `->svelte()` exist and throw a clear "not supported yet" exception this round. Switching framework mid-project is a migration for the user's custom components and `RawJs` strings; built-in features are unaffected.
+A panel that explicitly needs a missing driver gets that exception when its routes are registered. `->vue()` is served by the Inertia driver's Vue front end since round 8 (see "Vue adapter"); `->svelte()` exists and throws a clear "not supported yet" exception. Switching framework mid-project is a migration for the user's custom components and `RawJs` strings; built-in features are unaffected.
 
 ### Serialising PHP objects
 
@@ -628,6 +628,42 @@ Verification after step 4: full suite (`vendor/bin/pest --parallel --exclude-gro
 - **Not the same as before:** the dragged item is now the element itself in the top layer, following the pointer, rather than the element moved with a CSS transform inside its container; the others jump to their new places as the library reorders them (with the sortable transition) rather than sliding by transforms. Screen reader instructions are still dnd-kit's English text (known gap).
 - **Tests.** The existing drag browser tests pass unchanged: `ReorderingTest` (table, mouse then keyboard from the handle, reload keeps the order), `ItemsTest` (repeater, mouse by the handle then keyboard back), `SmallFieldsTest` (select badges by mouse). Tags, key-value and upload reordering have no browser test of their own (as in round 6).
 - **Verification:** full suite (`vendor/bin/pest --parallel --exclude-group=serial`) 13412 passed, 74 skipped, 0 failed; `vendor/bin/pest tests/src/Inertia --parallel` (browser tests included) 199 passed; `composer test:inertia-only` 14 passed; `node --test tests/js/*.test.js` 57 passed; `bin/check-install-states.sh inertia livewire both`: all three passed. No PHP changed, so PHPStan had nothing new to check.
+
+## Vue adapter (round 8)
+
+A second client of the same contract: `$panel->vue()` serves the panel with a Vue 3 front end built from the same JSON, request shapes and `fi-*` markup as React. No PHP behaviour forks per framework beyond which bundle the root view loads (`Filament\Inertia\FrontendBundle`), the per-framework components manifest (`dist/{framework}/components.json`) and the placeholder text ("… is not available in the Vue front end").
+
+### Decisions
+
+- **Authoring format: single-file components.** The Vue components are `.vue` files with `<script setup lang="ts">`, compiled in `bin/build.js` by `unplugin-vue`'s esbuild plugin (`unplugin-vue/esbuild`, a dev dependency, `8.0.1`). It worked first time with esbuild's code splitting and TypeScript in `<script setup>`, and SFCs are what Vue developers writing custom components will expect. No `<style>` blocks: styling is Filament's CSS. A few pieces with no template (the page context, the registry) are plain `.ts`.
+- **Packages** (pinned exactly): `@inertiajs/vue3` `3.11.0` (same as `@inertiajs/react`; both use the one `@inertiajs/core` `3.11.0`), `@ui-sdk/vue` `0.1.0-beta.18`, `unplugin-vue` `8.0.1`; Vue `^3.5` was already a dev dependency. **`@ui-sdk/vue` version:** the newest release npm's seven-day minimum release age accepted on 2026-12-06 was `0.1.0-beta.19`, but it declares the peer `@ui-sdk/core@^0.1.0-beta.19`, which conflicts with the `@ui-sdk/core` `0.1.0-beta.18` that `@ui-sdk/react` `0.1.0-beta.18` is pinned with (`npm error ERESOLVE … Found: @ui-sdk/core@0.1.0-beta.18 … Could not resolve dependency: peer @ui-sdk/core@"^0.1.0-beta.19" from @ui-sdk/vue@0.1.0-beta.19`). npm places a direct dependency's peer at the root, so two cores side by side are not possible without upgrading React's core. `@ui-sdk/vue` `0.1.0-beta.18` exists (published 2026-11-26) and shares React's core exactly, so it was pinned instead: one `@ui-sdk/core` for both bundles, React untouched.
+- **Bundle.** `dist/vue/app.js` plus `dist/vue/chunks/*.js` (split ES modules like `dist/react/`), registered under `filament/inertia` as `vue/app` and `vue/chunks/{name}` and published by `php artisan filament:assets` to `public/js/filament/inertia/vue/`. React's ids (`react`, `chunks/{name}`) are unchanged. The root view `filament-inertia::app` loads the entry of the current panel's front end.
+- **Registry and placeholder.** `vue/registry.ts` mirrors React's (`registerComponents()` / `registerPages()` keyed by view name; `resolveComponent()` / `resolvePage()`), and `vue/built-ins.ts` is what the build writes to `dist/vue/components.json`. A view with no Vue component renders `MissingView` ("[view] is not available in the Vue front end", logged once as a console error, thrown when `window.filamentThrowOnMissingComponents` is set); a page view with none renders as a standard page with the placeholder as its content. `ComponentRegistry` checks each page against the manifest of its panel's front end and names it in `ViewNotAvailableException`; `registerComponents()` / `registerPages()` take an optional `FrontendFramework` for views registered in one bundle only.
+
+### Framework-neutral logic moved into `core/`
+
+Done incrementally, React consuming each piece before Vue did, React's tests green after each move:
+
+- `core/page-client.ts`: the whole request flow of a page that was in React's `FilamentPage`: submit, schema refresh (with the open actions for a modal field), opening an action as a partial reload and running it when it turns out to have no modal, running, closing (with `cancelParentActions()`), forgetting the deep-link parameters, `reloadPage()` keeping typed state, component method calls (with their validation errors), edits made during a request replayed on its response, the selected table records and the "submitting" flag. It owns the form store and exposes a subscribable snapshot (`modals`, `isSubmitting`, `clientErrors`, `selectedTableRecords`) that React reads with `useSyncExternalStore` and Vue with a `shallowRef`. Inertia's `router` (from `@inertiajs/core`, the same object both adapters re-export) is passed in.
+- `core/actions.ts`: the action and action group node types, what a click does (`performActionClick()`), key bindings (`listenToKeyBindings()`, using `core/http.ts`'s matcher, which React's action component had duplicated), the title rule and Filament's dropdown placements.
+- `core/text.ts`: `isFilled()`, `plainText()` and the server style-string parser (camel-cased for React, kept for Vue).
+- JS tests: `tests/js/inertia-page-client.test.js`.
+
+### Contract changes
+
+None to the JSON so far. `FrontendFramework::getLabel()` was added; `ActionsPage`'s fixture redirect uses `SpikePage::getUrl()` instead of a React path.
+
+### Status
+
+| Feature | React | Vue |
+| --- | --- | --- |
+| `->vue()`, root view, bundle, manifest, placeholder | yes | yes (step 1) |
+
+Everything not listed renders the Vue placeholder.
+
+### Trying it
+
+`bin/setup-inertia-demo.sh --vue` serves the demo panel with `->vue()` (same resources and pages as the React demo).
 
 ## Open questions after the proof of concept
 

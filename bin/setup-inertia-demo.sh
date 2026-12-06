@@ -3,11 +3,12 @@
 # Creates a Laravel application outside the repository that serves a `->react()` Filament panel from this
 # checkout's packages, so the Inertia front end can be tried without building anything in the application.
 #
-#   bin/setup-inertia-demo.sh [--without-livewire | --without-inertia] [--fresh] [directory]
+#   bin/setup-inertia-demo.sh [--without-livewire | --without-inertia] [--vue] [--fresh] [directory]
 #
 #   directory           Where to create the application (default: ../filament-inertia-demo, next to the repository).
 #   --without-livewire  Install `filament/filament` and `filament/inertia` only, so `livewire/livewire` is not installed.
 #   --without-inertia   Install `filament/filament` and `filament/livewire` only, and serve the panel with Livewire.
+#   --vue               Serve the panel with the Inertia driver's Vue front end (`->vue()`) instead of React.
 #   --fresh             Delete the directory first.
 #
 # Extra Composer flags can be given in `DEMO_COMPOSER_FLAGS` (for example `--prefer-source` where GitHub's archive
@@ -20,13 +21,15 @@ REPOSITORY="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DIRECTORY=""
 DRIVERS=both
 FRESH=0
+INERTIA_FRONTEND=react
 
 for argument in "$@"; do
     case "$argument" in
         --without-livewire) DRIVERS=inertia ;;
         --without-inertia) DRIVERS=livewire ;;
         --fresh) FRESH=1 ;;
-        -h|--help) sed -n '3,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --vue) INERTIA_FRONTEND=vue ;;
+        -h|--help) sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $argument" >&2; exit 1 ;;
         *) DIRECTORY="$argument" ;;
     esac
@@ -1012,8 +1015,8 @@ class GadgetResource extends Resource
 
     public static function form(Schema $schema): Schema
     {
-        // In a `react()` panel, FilePond is the Inertia field's `filepond()`; a Livewire panel always uses FilePond.
-        $manual = class_exists(InertiaFileUpload::class) && (filament()->getCurrentPanel()?->getFrontendFramework()?->value === 'react')
+        // In a `react()` or `vue()` panel, FilePond is the Inertia field's `filepond()`; a Livewire panel always uses FilePond.
+        $manual = class_exists(InertiaFileUpload::class) && (filament()->getCurrentPanel()?->usesInertia() ?? false)
             ? InertiaFileUpload::make('manual')->filepond()
             : FileUpload::make('manual');
 
@@ -1382,15 +1385,15 @@ class DemoSeeder extends Seeder
 }
 PHP
 
-# Livewire-only installs serve the panel with Livewire; the others with React.
-if [ "$DRIVERS" = livewire ]; then FRONTEND=livewire; else FRONTEND=react; fi
+# Livewire-only installs serve the panel with Livewire; the others with React, or Vue with `--vue`.
+if [ "$DRIVERS" = livewire ]; then FRONTEND=livewire; else FRONTEND="$INERTIA_FRONTEND"; fi
 sed -i.bak "s/->__FRONTEND__()/->${FRONTEND}()/" app/Providers/Filament/DemoPanelProvider.php && rm -f app/Providers/Filament/DemoPanelProvider.php.bak
 
-# A page class belongs to one driver: a `->react()` panel's pages extend the `Filament\Inertia\…` classes, a Livewire
+# A page class belongs to one driver: a `->react()` or `->vue()` panel's pages extend the `Filament\Inertia\…` classes, a Livewire
 # panel's the `Filament\…` ones (the Livewire driver's classes, under the names applications already use).
-if [ "$FRONTEND" = react ]; then PAGES='Filament\\Inertia\\Resources\\Pages'; else PAGES='Filament\\Resources\\Pages'; fi
+if [ "$FRONTEND" != livewire ]; then PAGES='Filament\\Inertia\\Resources\\Pages'; else PAGES='Filament\\Resources\\Pages'; fi
 sed -i.bak "s/^use __PAGES__\\\\/use ${PAGES}\\\\/" app/Filament/Resources/Tasks/Pages/*.php app/Filament/Resources/Gadgets/Pages/*.php && rm -f app/Filament/Resources/Tasks/Pages/*.bak app/Filament/Resources/Gadgets/Pages/*.bak
-if [ "$FRONTEND" = react ]; then DRIVER='Filament\\Inertia'; else DRIVER='Filament'; fi
+if [ "$FRONTEND" != livewire ]; then DRIVER='Filament\\Inertia'; else DRIVER='Filament'; fi
 sed -i.bak "s/^use __DRIVER__\\\\/use ${DRIVER}\\\\/" app/Filament/Resources/Tasks/RelationManagers/*.php app/Filament/Widgets/*.php app/Filament/Pages/*.php && rm -f app/Filament/Resources/Tasks/RelationManagers/*.bak app/Filament/Widgets/*.bak app/Filament/Pages/*.bak
 
 if ! grep -q 'DemoPanelProvider' bootstrap/providers.php; then

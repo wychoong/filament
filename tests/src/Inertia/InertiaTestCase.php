@@ -5,6 +5,7 @@ namespace Filament\Tests\Inertia;
 use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\InertiaServiceProvider;
 use Filament\Tests\Fixtures\Inertia\Providers\ReactPanelProvider;
+use Filament\Tests\Fixtures\Inertia\Providers\VuePanelProvider;
 use Filament\Tests\TestCase;
 use Inertia\ServiceProvider as InertiaLaravelServiceProvider;
 
@@ -17,6 +18,7 @@ class InertiaTestCase extends TestCase
             InertiaLaravelServiceProvider::class,
             InertiaServiceProvider::class,
             ReactPanelProvider::class,
+            VuePanelProvider::class,
         ];
     }
 

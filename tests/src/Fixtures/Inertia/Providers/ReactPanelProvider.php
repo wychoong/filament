@@ -49,10 +49,15 @@ class ReactPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        return $this->configureFixturePanel($panel->id('react')->path('react')->react());
+    }
+
+    /**
+     * Everything but the panel's ID, path and front end, which the React and Vue fixture panels share.
+     */
+    protected function configureFixturePanel(Panel $panel): Panel
+    {
         return $panel
-            ->id('react')
-            ->path('react')
-            ->react()
             ->login()
             ->databaseNotifications()
             ->globalSearchKeyBindings(['mod+k'])

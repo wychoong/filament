@@ -1,4 +1,5 @@
 import type { CSSProperties, HTMLAttributes } from 'react'
+import { parseStyleDeclarations } from '../core/text.ts'
 import type { Text } from '../core/types.ts'
 
 /**
@@ -15,28 +16,7 @@ export function textProps(
     return { children: text ?? null }
 }
 
-export function isFilled(text: unknown): boolean {
-    if (text === null || text === undefined) {
-        return false
-    }
-
-    if (typeof text === 'object' && 'html' in (text as object)) {
-        return String((text as { html: string }).html).trim() !== ''
-    }
-
-    return String(text).trim() !== ''
-}
-
-export function plainText(text: Text): string {
-    if (text && typeof text === 'object') {
-        const element = document.createElement('div')
-        element.innerHTML = text.html
-
-        return element.textContent ?? ''
-    }
-
-    return text ?? ''
-}
+export { isFilled, plainText } from '../core/text.ts'
 
 export function classNames(
     ...classes: Array<
@@ -77,34 +57,5 @@ export function classNames(
 export function parseStyle(
     style: string | null | undefined,
 ): CSSProperties | undefined {
-    if (!style) {
-        return undefined
-    }
-
-    const result: Record<string, string> = {}
-
-    for (const declaration of style.split(';')) {
-        const separatorIndex = declaration.indexOf(':')
-
-        if (separatorIndex === -1) {
-            continue
-        }
-
-        const property = declaration.slice(0, separatorIndex).trim()
-        const value = declaration.slice(separatorIndex + 1).trim()
-
-        if (!property) {
-            continue
-        }
-
-        const name = property.startsWith('--')
-            ? property
-            : property.replace(/-([a-z])/g, (_, letter: string) =>
-                  letter.toUpperCase(),
-              )
-
-        result[name] = value
-    }
-
-    return result as CSSProperties
+    return parseStyleDeclarations(style, true) as CSSProperties | undefined
 }

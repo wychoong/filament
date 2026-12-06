@@ -1,0 +1,7 @@
+{
+    "components": [],
+    "pages": [
+        "filament-panels::pages.page",
+        "filament-panels::pages.simple"
+    ]
+}
