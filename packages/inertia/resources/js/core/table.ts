@@ -1,3 +1,5 @@
+import type { HtmlAttributes, Text } from './types.ts'
+
 export type QueryValue = string | number | null | Record<string, unknown>
 
 /**
@@ -102,4 +104,39 @@ export function pluralize(
         (result, [key, value]) => result.replaceAll(`:${key}`, value),
         chosen.replace(/^[{[][^\]}]*[\]}]\s*/, ''),
     )
+}
+
+/** A cell of the grouped header row (`Table::getFrontendColumnGroups()`). */
+export type ColumnGroupCell = {
+    label: Text
+    colspan: number
+    class: string | null
+    style: string | null
+}
+
+/** A summarizer's data (`Summarizer::toFrontendArray()`). */
+export type SummarizerNode = {
+    type: string
+    attributes?: HtmlAttributes
+    label?: string | null
+    labelClass?: string
+    value?: Text
+    from?: string | null
+    to?: string | null
+    items?: Array<
+        | string
+        | { count: number; icon: string | null; attributes: HtmlAttributes }
+    >
+    isBulleted?: boolean
+}
+
+export type SummaryRowNode = {
+    class: string
+    cells: Array<{
+        tag: 'th' | 'td'
+        class: string
+        colspan: number
+        heading: string | null
+        summarizers: SummarizerNode[]
+    }>
 }

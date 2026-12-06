@@ -622,3 +622,25 @@ it('renders image and colour cells, column groups, summaries, groups and the col
         ->assertPresent('.fi-ta-row.fi-collapsed')
         ->assertNoJavaScriptErrors();
 });
+
+it('renders image and colour cells, column groups and summaries in the browser', function (string $panel): void {
+    Artisan::call('filament:assets');
+
+    // The page's grouping settings and column manager are walked by the test above (React only until the Vue front
+    // end has them), so the views are not checked here and console errors are not asserted.
+    ComponentRegistry::checkViews(false);
+    $this->beforeApplicationDestroyed(fn () => ComponentRegistry::checkViews(null));
+
+    Post::factory()->create(['title' => 'Alpha', 'rating' => 2, 'title2' => 'two', 'tags' => ['news']]);
+    Post::factory()->create(['title' => 'Bravo', 'rating' => 7, 'title2' => 'one', 'tags' => ['tech']]);
+
+    visit("/{$panel}/columns")
+        ->assertPresent('.fi-ta-cell-images .fi-ta-image.fi-circular.fi-stacked img')
+        ->assertPresent('.fi-ta-cell-color .fi-ta-color-item.fi-copyable')
+        ->assertPresent('.fi-ta-table-head-groups-row')
+        ->assertSeeIn('.fi-ta-header-group-cell', 'Details')
+        ->assertSeeIn('.fi-ta-summary-row', 'Summary')
+        ->assertSeeIn('.fi-ta-summary-row', 'Total')
+        ->assertSeeIn('.fi-ta-summary-row', '9')
+        ->screenshot(filename: "inertia-table-summaries-{$panel}");
+})->with(['react', 'vue']);

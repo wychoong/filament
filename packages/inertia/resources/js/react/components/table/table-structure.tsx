@@ -18,40 +18,13 @@ import { Action } from '../actions/action.tsx'
 import { Icon } from '../icon.tsx'
 import { MissingView } from '../missing.tsx'
 
-/** A cell of the grouped header row (`Table::getFrontendColumnGroups()`). */
-export type ColumnGroupCell = {
-    label: Text
-    colspan: number
-    class: string | null
-    style: string | null
-}
+import type {
+    ColumnGroupCell,
+    SummarizerNode,
+    SummaryRowNode,
+} from '../../../core/table.ts'
 
-/** A summarizer's data (`Summarizer::toFrontendArray()`). */
-export type SummarizerNode = {
-    type: string
-    attributes?: HtmlAttributes
-    label?: string | null
-    labelClass?: string
-    value?: Text
-    from?: string | null
-    to?: string | null
-    items?: Array<
-        | string
-        | { count: number; icon: string | null; attributes: HtmlAttributes }
-    >
-    isBulleted?: boolean
-}
-
-export type SummaryRowNode = {
-    class: string
-    cells: Array<{
-        tag: 'th' | 'td'
-        class: string
-        colspan: number
-        heading: string | null
-        summarizers: SummarizerNode[]
-    }>
-}
+export type { ColumnGroupCell, SummarizerNode, SummaryRowNode }
 
 export type GroupHeaderNode = {
     key: string | null

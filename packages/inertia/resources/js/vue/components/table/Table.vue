@@ -16,12 +16,14 @@ import Action from '../actions/Action.vue'
 import MissingView from '../MissingView.vue'
 import TextContent from '../TextContent.vue'
 import Cell from './Cell.vue'
+import ColumnGroupsRow from './ColumnGroupsRow.vue'
 import ColumnHeader from './ColumnHeader.vue'
 import EmptyState from './EmptyState.vue'
 import FiltersDropdown from './FiltersDropdown.vue'
 import FiltersScope from './FiltersScope.vue'
 import Pagination from './Pagination.vue'
 import SearchField from './SearchField.vue'
+import SummaryRow from './SummaryRow.vue'
 import { TABLE_CONTEXT } from './table-context.ts'
 import type { TableNode } from './types.ts'
 
@@ -30,7 +32,7 @@ import type { TableNode } from './types.ts'
  * changing them reloads only the `table` prop (`createTableNavigation()` in the shared core). A table given a
  * `controller` takes its state and selection from it instead, and never touches the URL.
  *
- * Not in the Vue front end yet: column groups, summaries, record grouping, the column manager, columns layouts and
+ * Not in the Vue front end yet: record grouping (group headers), the column manager, columns layouts and
  * reordering; a table using one shows the placeholder naming it.
  */
 const props = withDefaults(
@@ -49,7 +51,9 @@ const props = withDefaults(
 const page = usePage()
 
 const maxSelectable = computed(() => props.controller?.maxSelectable ?? null)
-const selected = computed(() => (props.controller?.selected ?? page.selectedTableRecords) as string[])
+const selected = computed(
+    () => (props.controller?.selected ?? page.selectedTableRecords) as string[],
+)
 
 const setSelected = (keys: string[]) => {
     if (!props.controller) {
@@ -62,7 +66,9 @@ const setSelected = (keys: string[]) => {
         return
     }
 
-    props.controller.setSelected(limitSelection(keys, selected.value, maxSelectable.value))
+    props.controller.setSelected(
+        limitSelection(keys, selected.value, maxSelectable.value),
+    )
 }
 
 const navigation = createTableNavigation({
@@ -84,16 +90,22 @@ const parameter = (name: keyof TableNode['queryString'], fallback: string) =>
     props.table.queryString[name] ?? fallback
 
 const selectableKeys = computed(() =>
-    props.table.records.filter((record) => record.isSelectable).map((record) => record.key),
+    props.table.records
+        .filter((record) => record.isSelectable)
+        .map((record) => record.key),
 )
-const isPageSelected = computed(() => isEveryKeySelected(selected.value, selectableKeys.value))
-const isSelectionEnabled = computed(() => Boolean(props.controller) || props.table.selection.isEnabled)
-const hasPageCheckbox = computed(() => !(props.controller && maxSelectable.value !== null))
+const isPageSelected = computed(() =>
+    isEveryKeySelected(selected.value, selectableKeys.value),
+)
+const isSelectionEnabled = computed(
+    () => Boolean(props.controller) || props.table.selection.isEnabled,
+)
+const hasPageCheckbox = computed(
+    () => !(props.controller && maxSelectable.value !== null),
+)
 
 const unsupported = computed(() =>
     [
-        props.table.columnGroups ? 'table column groups' : null,
-        props.table.summaryRows?.length ? 'table summaries' : null,
         props.table.grouping ? 'table record grouping' : null,
         props.table.columnManager ? 'table column manager' : null,
         props.table.columnsLayout ? 'table columns layout' : null,
@@ -110,13 +122,20 @@ const hasHeaderToolbar = computed(
 )
 const headerActions = computed(() => props.table.headerActions ?? [])
 const hasHeading = computed(
-    () => isFilled(props.table.heading) || isFilled(props.table.description) || headerActions.value.length > 0,
+    () =>
+        isFilled(props.table.heading) ||
+        isFilled(props.table.description) ||
+        headerActions.value.length > 0,
 )
-const records = computed(() => (props.table.columnsLayout ? [] : props.table.records))
+const records = computed(() =>
+    props.table.columnsLayout ? [] : props.table.records,
+)
 const hasRecords = computed(() => props.table.records.length > 0)
 const selectedCountLabel = computed(() =>
     pluralize(props.table.selection.selectedCountLabel, selected.value.length, {
-        count: new Intl.NumberFormat(props.table.selection.locale).format(selected.value.length),
+        count: new Intl.NumberFormat(props.table.selection.locale).format(
+            selected.value.length,
+        ),
     }),
 )
 </script>
@@ -135,7 +154,12 @@ const selectedCountLabel = computed(() =>
             <div class="fi-ta-main">
                 <div v-if="hasHeading" class="fi-ta-header">
                     <div>
-                        <TextContent v-if="isFilled(table.heading)" tag="h3" class="fi-ta-header-heading" :text="table.heading" />
+                        <TextContent
+                            v-if="isFilled(table.heading)"
+                            tag="h3"
+                            class="fi-ta-header-heading"
+                            :text="table.heading"
+                        />
                         <TextContent
                             v-if="isFilled(table.description)"
                             tag="p"
@@ -144,8 +168,15 @@ const selectedCountLabel = computed(() =>
                         />
                     </div>
 
-                    <div v-if="headerActions.length > 0" class="fi-ta-actions fi-align-start fi-wrapped">
-                        <Action v-for="(action, index) in headerActions" :key="action.key ?? index" :node="action" />
+                    <div
+                        v-if="headerActions.length > 0"
+                        class="fi-ta-actions fi-align-start fi-wrapped"
+                    >
+                        <Action
+                            v-for="(action, index) in headerActions"
+                            :key="action.key ?? index"
+                            :node="action"
+                        />
                     </div>
                 </div>
 
@@ -153,22 +184,48 @@ const selectedCountLabel = computed(() =>
                     <div class="fi-ta-header-toolbar">
                         <div class="fi-ta-actions fi-align-start fi-wrapped">
                             <template v-if="selected.length > 0">
-                                <Action v-for="action in table.bulkActions" :key="action.key ?? action.type" :node="action" />
+                                <Action
+                                    v-for="action in table.bulkActions"
+                                    :key="action.key ?? action.type"
+                                    :node="action"
+                                />
                             </template>
-                            <MissingView v-for="name in unsupported" :key="name" :view="name" />
+                            <MissingView
+                                v-for="name in unsupported"
+                                :key="name"
+                                :view="name"
+                            />
                         </div>
 
                         <div>
                             <SearchField
                                 v-if="table.search.isSearchable"
                                 :search="table.search"
-                                @search="(value) => navigation.visit({ [parameter('search', 'search')]: value || null })"
+                                @search="
+                                    (value) =>
+                                        navigation.visit({
+                                            [parameter('search', 'search')]:
+                                                value || null,
+                                        })
+                                "
                             />
 
-                            <FiltersScope v-if="table.filters" :filters="table.filters" :is-scoped="isEmbedded || Boolean(controller)">
+                            <FiltersScope
+                                v-if="table.filters"
+                                :filters="table.filters"
+                                :is-scoped="isEmbedded || Boolean(controller)"
+                            >
                                 <FiltersDropdown
                                     :filters="table.filters"
-                                    @apply="(state) => navigation.visit({ [parameter('filters', 'filters')]: state as never })"
+                                    @apply="
+                                        (state) =>
+                                            navigation.visit({
+                                                [parameter(
+                                                    'filters',
+                                                    'filters',
+                                                )]: state as never,
+                                            })
+                                    "
                                 />
                             </FiltersScope>
                         </div>
@@ -187,26 +244,55 @@ const selectedCountLabel = computed(() =>
                     </div>
                     <div>
                         <div class="fi-ta-selection-indicator-actions-ctn">
-                            <button type="button" :class="table.selection.deselectAllClass" @click="setSelected([])">
-                                <span class="fi-link-label">{{ table.selection.deselectAllLabel }}</span>
+                            <button
+                                type="button"
+                                :class="table.selection.deselectAllClass"
+                                @click="setSelected([])"
+                            >
+                                <span class="fi-link-label">{{
+                                    table.selection.deselectAllLabel
+                                }}</span>
                             </button>
                         </div>
                     </div>
                 </div>
 
                 <div class="fi-ta-content-ctn fi-fixed-positioning-context">
-                    <table v-if="hasRecords" :aria-label="table.accessibleLabel" class="fi-ta-table">
+                    <table
+                        v-if="hasRecords"
+                        :aria-label="table.accessibleLabel"
+                        class="fi-ta-table"
+                    >
                         <thead>
+                            <ColumnGroupsRow
+                                v-if="table.columnGroups"
+                                :cells="table.columnGroups"
+                                :has-selection="isSelectionEnabled"
+                                :has-record-actions="table.hasRecordActions"
+                            />
                             <tr>
-                                <th v-if="isSelectionEnabled" scope="col" class="fi-ta-cell fi-ta-selection-cell">
+                                <th
+                                    v-if="isSelectionEnabled"
+                                    scope="col"
+                                    class="fi-ta-cell fi-ta-selection-cell"
+                                >
                                     <input
                                         v-if="hasPageCheckbox"
                                         type="checkbox"
                                         autocomplete="off"
-                                        :aria-label="table.selection.pageCheckboxLabel"
+                                        :aria-label="
+                                            table.selection.pageCheckboxLabel
+                                        "
                                         class="fi-ta-page-checkbox fi-checkbox-input"
                                         :checked="isPageSelected"
-                                        @change="setSelected(togglePageKeys(selected, selectableKeys))"
+                                        @change="
+                                            setSelected(
+                                                togglePageKeys(
+                                                    selected,
+                                                    selectableKeys,
+                                                ),
+                                            )
+                                        "
                                     />
                                 </th>
 
@@ -215,12 +301,22 @@ const selectedCountLabel = computed(() =>
                                     :key="column.name"
                                     :column="column"
                                     :icons="table.iconKeys"
-                                    @sort="(sort) => navigation.visit({ [parameter('sort', 'sort')]: sort })"
+                                    @sort="
+                                        (sort) =>
+                                            navigation.visit({
+                                                [parameter('sort', 'sort')]:
+                                                    sort,
+                                            })
+                                    "
                                 />
 
                                 <template v-if="table.hasRecordActions">
                                     <TextContent
-                                        v-if="isFilled(table.recordActionsColumnLabel)"
+                                        v-if="
+                                            isFilled(
+                                                table.recordActionsColumnLabel,
+                                            )
+                                        "
                                         tag="th"
                                         scope="col"
                                         class="fi-ta-header-cell"
@@ -229,7 +325,9 @@ const selectedCountLabel = computed(() =>
                                     <th
                                         v-else
                                         scope="col"
-                                        :aria-label="table.recordActionsColumnAccessibleLabel"
+                                        :aria-label="
+                                            table.recordActionsColumnAccessibleLabel
+                                        "
                                         class="fi-ta-actions-header-cell fi-ta-empty-header-cell"
                                     />
                                 </template>
@@ -237,40 +335,94 @@ const selectedCountLabel = computed(() =>
                         </thead>
 
                         <tbody class="fi-ta-records">
-                            <tr
+                            <template
                                 v-for="record in records"
                                 :key="record.key"
-                                :class="[record.class, { 'fi-selected': selected.includes(record.key) }]"
                             >
-                                <td v-if="isSelectionEnabled" class="fi-ta-cell fi-ta-selection-cell">
-                                    <input
-                                        v-if="record.isSelectable"
-                                        type="checkbox"
-                                        autocomplete="off"
-                                        :aria-label="record.checkboxLabel"
-                                        :value="record.key"
-                                        class="fi-ta-record-checkbox fi-checkbox-input"
-                                        :disabled="Boolean(controller?.isSelectionDisabled)"
-                                        :checked="selected.includes(record.key)"
-                                        @change="setSelected(toggleKey(selected, record.key))"
-                                    />
-                                </td>
-
-                                <td
-                                    v-for="(cell, index) in record.cells"
-                                    :key="cell.name"
-                                    :class="cell.class ?? undefined"
-                                    :style="cell.style ?? undefined"
+                                <SummaryRow
+                                    v-if="record.groupSummaryBefore"
+                                    :row="record.groupSummaryBefore"
+                                    :has-selection="isSelectionEnabled"
+                                    :has-record-actions="table.hasRecordActions"
+                                />
+                                <tr
+                                    :class="[
+                                        record.class,
+                                        {
+                                            'fi-selected': selected.includes(
+                                                record.key,
+                                            ),
+                                        },
+                                    ]"
                                 >
-                                    <Cell :cell="cell" :column="table.columns[index]" />
-                                </td>
+                                    <td
+                                        v-if="isSelectionEnabled"
+                                        class="fi-ta-cell fi-ta-selection-cell"
+                                    >
+                                        <input
+                                            v-if="record.isSelectable"
+                                            type="checkbox"
+                                            autocomplete="off"
+                                            :aria-label="record.checkboxLabel"
+                                            :value="record.key"
+                                            class="fi-ta-record-checkbox fi-checkbox-input"
+                                            :disabled="
+                                                Boolean(
+                                                    controller?.isSelectionDisabled,
+                                                )
+                                            "
+                                            :checked="
+                                                selected.includes(record.key)
+                                            "
+                                            @change="
+                                                setSelected(
+                                                    toggleKey(
+                                                        selected,
+                                                        record.key,
+                                                    ),
+                                                )
+                                            "
+                                        />
+                                    </td>
 
-                                <td v-if="table.hasRecordActions" class="fi-ta-cell">
-                                    <div :class="['fi-ta-actions', table.recordActionsAlignment]">
-                                        <Action v-for="action in record.actions" :key="action.key ?? action.type" :node="action" />
-                                    </div>
-                                </td>
-                            </tr>
+                                    <td
+                                        v-for="(cell, index) in record.cells"
+                                        :key="cell.name"
+                                        :class="cell.class ?? undefined"
+                                        :style="cell.style ?? undefined"
+                                    >
+                                        <Cell
+                                            :cell="cell"
+                                            :column="table.columns[index]"
+                                        />
+                                    </td>
+
+                                    <td
+                                        v-if="table.hasRecordActions"
+                                        class="fi-ta-cell"
+                                    >
+                                        <div
+                                            :class="[
+                                                'fi-ta-actions',
+                                                table.recordActionsAlignment,
+                                            ]"
+                                        >
+                                            <Action
+                                                v-for="action in record.actions"
+                                                :key="action.key ?? action.type"
+                                                :node="action"
+                                            />
+                                        </div>
+                                    </td>
+                                </tr>
+                            </template>
+                            <SummaryRow
+                                v-for="(row, index) in table.summaryRows ?? []"
+                                :key="`summary-${index}`"
+                                :row="row"
+                                :has-selection="isSelectionEnabled"
+                                :has-record-actions="table.hasRecordActions"
+                            />
                         </tbody>
                     </table>
                     <EmptyState v-else :empty-state="table.emptyState" />
@@ -280,8 +432,22 @@ const selectedCountLabel = computed(() =>
                     v-if="table.pagination"
                     :pagination="table.pagination"
                     :icons="table.iconKeys"
-                    @page="(value) => navigation.visit({ [table.queryString.page]: value > 1 ? value : null }, false)"
-                    @per-page="(value) => navigation.visit({ [parameter('perPage', 'perPage')]: value })"
+                    @page="
+                        (value) =>
+                            navigation.visit(
+                                {
+                                    [table.queryString.page]:
+                                        value > 1 ? value : null,
+                                },
+                                false,
+                            )
+                    "
+                    @per-page="
+                        (value) =>
+                            navigation.visit({
+                                [parameter('perPage', 'perPage')]: value,
+                            })
+                    "
                 />
             </div>
         </div>
