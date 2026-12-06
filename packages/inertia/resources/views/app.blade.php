@@ -44,16 +44,24 @@
 
         {{ $panel->getTheme()->getHtml() }}
         {{ $panel->getFontPreloadHtml() }}
+        {{ $panel->getMonoFontPreloadHtml() }}
+        {{ $panel->getSerifFontPreloadHtml() }}
         {{ $panel->getFontHtml() }}
+        {{ $panel->getMonoFontHtml() }}
+        {{ $panel->getSerifFontHtml() }}
 
         <style>
             :root {
                 --font-family: '{!! $panel->getFontFamily() !!}';
+                --font-family-mono: '{!! $panel->getMonoFontFamily() !!}';
+                --font-family-serif: '{!! $panel->getSerifFontFamily() !!}';
                 --sidebar-width: {{ $panel->getSidebarWidth() }};
                 --sidebar-collapsed-width: {{ $panel->getCollapsedSidebarWidth() }};
                 --default-theme-mode: {{ $panel->getDefaultThemeMode()->value }};
             }
         </style>
+
+        {{ $panel->getThemeTokensHtml() }}
 
         <script @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
             @if (! $panel->hasDarkMode())

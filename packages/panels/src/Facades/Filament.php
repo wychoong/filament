@@ -126,6 +126,7 @@ use Illuminate\Support\Facades\Facade;
  * @method static string | null getTenantProfileUrl(array<string, mixed> $parameters = [])
  * @method static string | null getTenantRegistrationUrl(array<string, mixed> $parameters = [])
  * @method static Theme getTheme()
+ * @method static Htmlable getThemeTokensHtml()
  * @method static class-string getTopbarLivewireComponent()
  * @method static ThemeMode getDefaultThemeMode()
  * @method static string getUserAvatarUrl(Model | Authenticatable $user)

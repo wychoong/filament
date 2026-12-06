@@ -202,6 +202,14 @@ class FilamentManager
     /**
      * @internal Never call or override this method. It is not part of the public API and may change in minor and patch releases.
      */
+    public function getThemeTokensHtml(): Htmlable
+    {
+        return $this->getCurrentOrDefaultPanel()->getThemeTokensHtml();
+    }
+
+    /**
+     * @internal Never call or override this method. It is not part of the public API and may change in minor and patch releases.
+     */
     public function getMonoFontHtml(): Htmlable
     {
         return $this->getCurrentOrDefaultPanel()->getMonoFontHtml();

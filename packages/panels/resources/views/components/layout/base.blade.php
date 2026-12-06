@@ -95,6 +95,8 @@
             }
         </style>
 
+        {{ filament()->getThemeTokensHtml() }}
+
         @stack('styles')
 
         {{ FilamentView::renderHook(PanelsRenderHook::STYLES_AFTER, scopes: $renderHookScopes) }}

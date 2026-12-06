@@ -44,6 +44,7 @@ class Panel extends Component
     use Panel\Concerns\HasSubNavigation;
     use Panel\Concerns\HasTenancy;
     use Panel\Concerns\HasTheme;
+    use Panel\Concerns\HasThemeTokens;
     use Panel\Concerns\HasTopbar;
     use Panel\Concerns\HasTopNavigation;
     use Panel\Concerns\HasUnsavedChangesAlerts;
