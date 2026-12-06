@@ -3,6 +3,7 @@
 namespace Filament\Tests\Fixtures\Inertia\Resources\Users;
 
 use Filament\Forms\Components\TextInput;
+use Filament\Navigation\NavigationItem;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -61,13 +62,19 @@ class UserResource extends Resource
     }
 
     /**
+     * The edit page, and a plain item linking to the list, so a browser can move between sub-navigation items.
+     *
      * Untyped, so the parameter accepts the Inertia driver's page as well as the Livewire one.
      */
     public static function getRecordSubNavigation($page): array
     {
-        return $page->generateNavigationItems([
-            EditUser::class,
-        ]);
+        return [
+            ...$page->generateNavigationItems([
+                EditUser::class,
+            ]),
+            NavigationItem::make('All users')
+                ->url(ListUsers::getUrl()),
+        ];
     }
 
     public static function getPages(): array

@@ -148,12 +148,12 @@ it('refuses a relation manager the page does not have, and a record outside the 
         ->assertStatus(400);
 });
 
-it('searches and creates related records in the browser', function (): void {
+it('searches and creates related records in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     Post::factory()->create(['author_id' => $this->user->getKey(), 'title' => 'Existing related post']);
 
-    $page = visit("/react/users/{$this->user->getKey()}/edit");
+    $page = visit("/{$panel}/users/{$this->user->getKey()}/edit");
 
     $page
         ->assertSee('Existing related post')
@@ -167,9 +167,9 @@ it('searches and creates related records in the browser', function (): void {
         ->click('.fi-modal-footer-actions button[type="submit"]')
         ->assertSee('Created in the browser')
         ->assertNoJavaScriptErrors();
-});
+})->with(['react', 'vue']);
 
-it('sends the record sub-navigation of an Inertia resource page and renders it in the browser', function (): void {
+it('sends the record sub-navigation of an Inertia resource page and renders it in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $this->get("/react/users/{$this->user->getKey()}/edit")
@@ -180,10 +180,30 @@ it('sends the record sub-navigation of an Inertia resource page and renders it i
             ->where('page.subNavigation.groups.0.items.0.url', url("/react/users/{$this->user->getKey()}/edit"))
             ->etc());
 
-    visit("/react/users/{$this->user->getKey()}/edit")
+    visit("/{$panel}/users/{$this->user->getKey()}/edit")
         ->assertVisible('.fi-page-sub-navigation-sidebar [aria-current="page"]')
+        ->assertScript('document.querySelectorAll(".fi-page-sub-navigation-sidebar .fi-sidebar-item").length', 2)
+        ->assertScript('document.querySelector(".fi-page-sub-navigation-sidebar .fi-sidebar-item:not(.fi-active)").textContent.trim()', 'All users')
+        ->click('.fi-page-sub-navigation-sidebar a:has-text("All users")')
+        ->assertPathIs("/{$panel}/users")
+        ->assertSee('Owner')
+        ->assertMissing('.fi-page-sub-navigation-sidebar')
         ->assertNoJavaScriptErrors();
-});
+
+    // On a small screen the items are in a dropdown. Its trigger is clicked from a script: Pest Browser's `click()`
+    // on it never returns at this viewport size (with either front end).
+    $mobile = visit("/{$panel}/users/{$this->user->getKey()}/edit");
+    $mobile->resize(375, 812);
+    $mobile
+        ->assertVisible('.fi-page-sub-navigation-dropdown .fi-dropdown-trigger button')
+        ->script('document.querySelector(".fi-page-sub-navigation-dropdown .fi-dropdown-trigger button").click()');
+
+    $mobile
+        ->assertVisible('.fi-dropdown-list-item:has-text("All users")')
+        ->click('.fi-dropdown-list-item:has-text("All users")')
+        ->assertPathIs("/{$panel}/users")
+        ->assertNoJavaScriptErrors();
+})->with(['react', 'vue']);
 
 it('renders several relation managers as tabs, with only the selected one built and the selection in the query string', function (): void {
     Post::factory()->create(['author_id' => $this->user->getKey(), 'title' => 'Draft post', 'is_published' => false]);
@@ -338,13 +358,13 @@ it('refreshes a live field in a relation manager\'s modal with the relation mana
         ->assertForbidden();
 });
 
-it('switches relation manager tabs, filters a relation manager and refreshes a live modal field in the browser', function (): void {
+it('switches relation manager tabs, filters a relation manager and refreshes a live modal field in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     Post::factory()->create(['author_id' => $this->user->getKey(), 'title' => 'Draft post', 'is_published' => false]);
     Post::factory()->create(['author_id' => $this->user->getKey(), 'title' => 'Live post', 'is_published' => true]);
 
-    $page = visit("/react/users/{$this->user->getKey()}/edit");
+    $page = visit("/{$panel}/users/{$this->user->getKey()}/edit");
 
     $page
         ->assertSee('Draft post')
@@ -371,5 +391,5 @@ it('switches relation manager tabs, filters a relation manager and refreshes a l
         ->assertValue('[id="mountedActionSchema0.title2"]', 'hello-browser')
         ->assertNoJavaScriptErrors();
 
-    $page->screenshot(filename: 'inertia-relation-manager-tabs');
-});
+    $page->screenshot(filename: "inertia-relation-manager-tabs-{$panel}");
+})->with(['react', 'vue']);
