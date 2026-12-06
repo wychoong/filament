@@ -8,13 +8,14 @@ import {
     type ReactNode,
 } from 'react'
 import { evaluate } from '../../../core/expressions.ts'
-import type { ComponentNode, Text } from '../../../core/types.ts'
 import {
-    useCondition,
-
-    useModalLevel,
-    usePage,
-} from '../../context.tsx'
+    initialWizardStep,
+    isWizardStepAccessible,
+    nextWizardStep,
+    persistWizardStep,
+} from '../../../core/wizard.ts'
+import type { ComponentNode, Text } from '../../../core/types.ts'
+import { useCondition, useModalLevel, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import { resolveComponent } from '../../registry.tsx'
 import {
@@ -355,14 +356,6 @@ const WizardContext = createContext<WizardContextValue>({
     currentStepKey: null,
 })
 
-function readStepFromUrl(queryStringKey: string | null): string | null {
-    if (!queryStringKey) {
-        return null
-    }
-
-    return new URL(window.location.href).searchParams.get(queryStringKey)
-}
-
 /**
  * A wizard, with the markup of `Wizard::toEmbeddedHtml()`: the header of steps (completed, active, upcoming), every
  * step's panel (only the active one shown, by the theme's CSS), and the previous / next / submit footer. Going to the
@@ -384,22 +377,13 @@ export function Wizard({ node }: FilamentComponentProps) {
     const element = useRef<HTMLDivElement>(null)
     const [isRequesting, setIsRequesting] = useState(false)
 
-    const [currentStepKey, setCurrentStepKey] = useState<string | null>(() => {
-        const fromUrl = props.isStepPersistedInQueryString
-            ? readStepFromUrl(props.stepQueryStringKey)
-            : null
-        const fromUrlStep = steps.find(
-            (step) =>
-                step.props.stepKey === fromUrl || step.props.id === fromUrl,
-        )
-
-        return (
-            fromUrlStep?.props.stepKey ??
-            steps[Math.max((props.startStep ?? 1) - 1, 0)]?.props.stepKey ??
-            stepKeys[0] ??
-            null
-        )
-    })
+    const [currentStepKey, setCurrentStepKey] = useState<string | null>(() =>
+        initialWizardStep(
+            steps.map((step) => step.props as { stepKey: string; id?: string }),
+            props,
+            window.location.href,
+        ),
+    )
 
     const currentIndex = Math.max(
         currentStepKey ? stepKeys.indexOf(currentStepKey) : 0,
@@ -410,18 +394,18 @@ export function Wizard({ node }: FilamentComponentProps) {
 
     const goToStep = (stepKey: string) => {
         setCurrentStepKey(stepKey)
-
-        if (props.isStepPersistedInQueryString && props.stepQueryStringKey) {
-            const url = new URL(window.location.href)
-            url.searchParams.set(props.stepQueryStringKey, stepKey)
-            window.history.replaceState(window.history.state, '', url)
-        }
+        persistWizardStep(props, stepKey)
 
         element.current?.scrollIntoView?.({ block: 'start' })
     }
 
     const isStepAccessible = (stepKey: string) =>
-        props.isSkippable || stepKeys.indexOf(stepKey) <= currentIndex
+        isWizardStepAccessible(
+            stepKeys,
+            stepKey,
+            currentIndex,
+            Boolean(props.isSkippable),
+        )
 
     const requestNextStep = async () => {
         if (isLastStep || isRequesting || !node.key) {
@@ -441,12 +425,9 @@ export function Wizard({ node }: FilamentComponentProps) {
                 nestingIndex,
             )
 
-            const event = response.events?.find(
-                (candidate) => candidate.name === 'next-wizard-step',
-            )
-            const nextStepKey = event?.parameters?.step
+            const nextStepKey = nextWizardStep(response, stepKeys)
 
-            if (typeof nextStepKey === 'string' && stepKeys.includes(nextStepKey)) {
+            if (nextStepKey) {
                 goToStep(nextStepKey)
             }
         } finally {
@@ -499,7 +480,9 @@ export function Wizard({ node }: FilamentComponentProps) {
                                                 ? `${step.props.id}-tab`
                                                 : undefined
                                         }
-                                        aria-controls={step.props.id ?? undefined}
+                                        aria-controls={
+                                            step.props.id ?? undefined
+                                        }
                                         aria-current={
                                             isActive ? 'step' : undefined
                                         }
@@ -684,4 +667,3 @@ export const moreLayoutComponents = {
     'filament-schemas::components.wizard.step': WizardStep,
     'Filament\\Schemas\\Components\\Html': Html,
 }
-

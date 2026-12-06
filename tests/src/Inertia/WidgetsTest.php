@@ -203,7 +203,7 @@ it('shows the dashboard\'s widgets in the browser, loading lazy ones, drawing ch
 
     // The chart widget polls every two seconds, and its new data reaches the chart.
     $page
-        ->assertScript('new Promise((resolve) => setTimeout(() => resolve(performance.getEntriesByType("resource").filter((entry) => (entry.initiatorType === "xmlhttprequest") && (new URL(entry.name).pathname === "/'.$panel.'")).length >= 2), 2600))', true)
+        ->assertScript('new Promise((resolve) => setTimeout(() => resolve(performance.getEntriesByType("resource").filter((entry) => (entry.initiatorType === "xmlhttprequest") && (new URL(entry.name).pathname === "/' . $panel . '")).length >= 2), 2600))', true)
         ->select('.fi-wi-chart-filter select', 'published')
         ->assertScript('new URL(window.location.href).searchParams.get("posts_chart_filter")', 'published')
         ->assertNoJavaScriptErrors();

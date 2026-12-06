@@ -51,6 +51,8 @@
         "filament-schemas::components.tabs.tab",
         "filament-schemas::components.text",
         "filament-schemas::components.unordered-list",
+        "filament-schemas::components.wizard",
+        "filament-schemas::components.wizard.step",
         "filament-widgets::stats-overview-widget.stat",
         "filament::components.badge",
         "filament::components.button.group",

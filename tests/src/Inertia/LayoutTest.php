@@ -1,6 +1,5 @@
 <?php
 
-use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\InertiaTestCase;
@@ -104,10 +103,10 @@ it('validates a wizard step on the server before moving to the next one', functi
         ->assertJsonPath('events', []);
 });
 
-it('lays out every component and walks a wizard in the browser', function (): void {
+it('lays out every component and walks a wizard in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    visit('/react/layout')
+    visit("/{$panel}/layout")
         ->assertSee('Heads up')
         ->assertSee('Address')
         ->assertSee('No projects')
@@ -125,18 +124,12 @@ it('lays out every component and walks a wizard in the browser', function (): vo
         ->click('.fi-sc-wizard-footer button:has-text("Back")')
         ->assertVisible('[id="form.email"]')
         ->assertNoJavaScriptErrors()
-        ->screenshot(filename: 'inertia-layout', fullPage: true);
-})->group('browser');
+        ->screenshot(filename: "inertia-layout-{$panel}", fullPage: true);
+})->with(['react', 'vue'])->group('browser');
 
 it('lays out the callout, flex, fused group, empty state, image, list and HTML in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    // The Vue front end renders a placeholder for a component it does not have yet, instead of the server refusing.
-    ComponentRegistry::checkViews(false);
-    $this->beforeApplicationDestroyed(fn () => ComponentRegistry::checkViews(null));
-
-    // The page's wizard is walked by the test above (React only until the Vue front end has the wizard), so console
-    // errors are not asserted here: the Vue placeholder logs one for it.
     visit("/{$panel}/layout")
         ->assertSee('Heads up')
         ->assertPresent('.fi-callout')
@@ -147,5 +140,6 @@ it('lays out the callout, flex, fused group, empty state, image, list and HTML i
         ->assertPresent('.fi-sc-empty-state .fi-empty-state')
         ->assertSee('Second item')
         ->assertSeeIn('.fixture-html', 'Bold HTML')
+        ->assertNoJavaScriptErrors()
         ->screenshot(filename: "inertia-layout-components-{$panel}", fullPage: true);
 })->with(['react', 'vue'])->group('browser');

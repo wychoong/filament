@@ -100,3 +100,25 @@ test('the drop handler ignores a source that is not one of dnd-kit\'s sortables'
     assert.equal(wrapped, 0)
     assert.deepEqual(announcements, [])
 })
+
+import { initialWizardStep, isWizardStepAccessible, nextWizardStep } from '../../packages/inertia/resources/js/core/wizard.ts'
+
+test('a wizard starts on the step in the query string, then on its start step, then on the first', () => {
+    const steps = [{ stepKey: 'one', id: 'form.one' }, { stepKey: 'two', id: 'form.two' }, { stepKey: 'three' }]
+    const props = { isStepPersistedInQueryString: true, stepQueryStringKey: 'step', startStep: 2 }
+
+    assert.equal(initialWizardStep(steps, props, 'https://example.com/?step=three'), 'three')
+    assert.equal(initialWizardStep(steps, props, 'https://example.com/?step=form.one'), 'one')
+    assert.equal(initialWizardStep(steps, props, 'https://example.com/?step=missing'), 'two')
+    assert.equal(initialWizardStep(steps, { ...props, isStepPersistedInQueryString: false }, 'https://example.com/?step=three'), 'two')
+    assert.equal(initialWizardStep([], props, 'https://example.com/'), null)
+})
+
+test('the wizard header reaches completed steps, or any when skippable, and the next step comes from the event', () => {
+    assert.equal(isWizardStepAccessible(['a', 'b', 'c'], 'c', 1, false), false)
+    assert.equal(isWizardStepAccessible(['a', 'b', 'c'], 'a', 1, false), true)
+    assert.equal(isWizardStepAccessible(['a', 'b', 'c'], 'c', 0, true), true)
+    assert.equal(nextWizardStep({ result: null, events: [{ name: 'next-wizard-step', parameters: { step: 'b' } }] }, ['a', 'b']), 'b')
+    assert.equal(nextWizardStep({ result: null, events: [{ name: 'next-wizard-step', parameters: { step: 'z' } }] }, ['a', 'b']), null)
+    assert.equal(nextWizardStep({ errors: { 'data.email': ['Required'] } }, ['a', 'b']), null)
+})

@@ -14,6 +14,8 @@ import Section from './Section.vue'
 import Tabs from './Tabs.vue'
 import Text from './Text.vue'
 import UnorderedList from './UnorderedList.vue'
+import Wizard from './Wizard.vue'
+import WizardStep from './WizardStep.vue'
 
 export const layoutComponents = {
     'Filament\\Schemas\\Components\\EmbeddedSchema': Grid,
@@ -24,6 +26,8 @@ export const layoutComponents = {
     'filament-schemas::components.fused-group': FusedGroup,
     'filament-schemas::components.image': SchemaImage,
     'filament-schemas::components.unordered-list': UnorderedList,
+    'filament-schemas::components.wizard': Wizard,
+    'filament-schemas::components.wizard.step': WizardStep,
     'filament-schemas::components.form': Form,
     // `Group` has no view of its own: its embedded HTML is overridden with the `Grid` view's name.
     'filament-schemas::components.grid': Grid,
