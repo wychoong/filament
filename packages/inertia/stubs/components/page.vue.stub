@@ -1,0 +1,13 @@
+<script setup lang="ts">
+import { Page } from '@filament/vue'
+
+defineOptions({ inheritAttrs: false })
+
+defineProps<{ page: { viewData?: { message?: string } } }>()
+</script>
+
+<template>
+    <Page v-bind="$attrs" :page="page">
+        <p>{{ page.viewData?.message }}</p>
+    </Page>
+</template>

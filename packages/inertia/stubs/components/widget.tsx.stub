@@ -1,0 +1,11 @@
+import { Section, useNodeProps } from '@filament/react'
+
+export default function {{ class }}() {
+    const { viewData } = useNodeProps<{ viewData: { value: number } }>()
+
+    return (
+        <Section heading="{{ class }}">
+            <p>{viewData.value}</p>
+        </Section>
+    )
+}

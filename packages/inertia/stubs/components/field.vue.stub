@@ -1,0 +1,18 @@
+<script setup lang="ts">
+import { FieldWrapper, useField } from '@filament/vue'
+
+const { id, state, setState, onBlur, isDisabled } = useField<string | null>()
+</script>
+
+<template>
+    <FieldWrapper>
+        <input
+            :id="id"
+            class="fi-input"
+            :value="state ?? ''"
+            :disabled="isDisabled"
+            @input="setState(($event.target as HTMLInputElement).value)"
+            @blur="onBlur"
+        />
+    </FieldWrapper>
+</template>

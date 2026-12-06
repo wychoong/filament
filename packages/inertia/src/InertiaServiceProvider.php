@@ -6,6 +6,7 @@ use Filament\Enums\FrontendFramework;
 use Filament\FilamentManager;
 use Filament\Forms\Components\Field;
 use Filament\Forms\Components\TableSelect\TableSelectTables;
+use Filament\Inertia\Commands\MakeComponentCommand;
 use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Embedded\TableSelects;
 use Filament\Inertia\Embedded\Widgets;
@@ -29,6 +30,9 @@ class InertiaServiceProvider extends PackageServiceProvider
     {
         $package
             ->name('filament-inertia')
+            ->hasCommands([
+                MakeComponentCommand::class,
+            ])
             ->hasViews();
     }
 

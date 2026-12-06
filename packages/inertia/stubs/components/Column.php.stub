@@ -1,0 +1,13 @@
+<?php
+
+namespace {{ namespace }};
+
+use Filament\Tables\Columns\Column;
+
+class {{ class }} extends Column
+{
+    /**
+     * The name of the front-end component that renders the cells (it gets the record's `state`).
+     */
+    protected string $view = '{{ view }}';
+}

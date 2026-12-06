@@ -1,0 +1,13 @@
+<?php
+
+namespace {{ namespace }};
+
+use Filament\Forms\Components\Field;
+
+class {{ class }} extends Field
+{
+    /**
+     * The name of the front-end component that renders the field, registered in PHP as a built module.
+     */
+    protected string $view = '{{ view }}';
+}

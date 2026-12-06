@@ -255,3 +255,28 @@ it('shows the placeholder when a registered module cannot be loaded', function (
         ->assertSee("[fixtures.broken-module] is not available in the {$label} front end.")
         ->assertVisible('.fi-inertia-missing-component[data-missing-component="fixtures.broken-module"]');
 })->with(['react', 'vue']);
+
+it('scaffolds a class and its React or Vue component, and prints how to register and build it', function (string $type, string $framework, string $classPath, string $componentPath, string $view): void {
+    $files = [app_path($classPath), resource_path($componentPath)];
+
+    try {
+        $this->artisan('make:filament-inertia-component', ['name' => 'Rating', '--type' => $type, "--{$framework}" => true, '--no-interaction' => true])
+            ->expectsOutputToContain("Filament {$framework} component [{$view}] created successfully.")
+            ->expectsOutputToContain(($framework === 'vue' ? 'VueComponent' : 'ReactComponent') . "::make('{$view}', public_path('filament/components/{$framework}/rating.js')),")
+            ->assertSuccessful();
+
+        expect(file_get_contents($files[0]))->toContain("protected string \$view = '{$view}';")
+            ->and(file_get_contents($files[1]))->toContain($framework === 'vue' ? "from '@filament/vue'" : "from '@filament/react'");
+
+        $this->artisan('make:filament-inertia-component', ['name' => 'Rating', '--type' => $type, "--{$framework}" => true, '--no-interaction' => true])
+            ->assertFailed();
+    } finally {
+        array_map(fn (string $file) => @unlink($file), $files);
+    }
+})->with([
+    'field (React)' => ['field', 'react', 'Filament/Forms/Components/Rating.php', 'js/filament/rating.tsx', 'filament.components.rating'],
+    'column (Vue)' => ['column', 'vue', 'Filament/Tables/Columns/Rating.php', 'js/filament/rating.vue', 'filament.components.rating'],
+    'entry (React)' => ['entry', 'react', 'Filament/Infolists/Components/Rating.php', 'js/filament/rating.tsx', 'filament.components.rating'],
+    'page (Vue)' => ['page', 'vue', 'Filament/Pages/Rating.php', 'js/filament/rating.vue', 'filament.pages.rating'],
+    'widget (React)' => ['widget', 'react', 'Filament/Widgets/Rating.php', 'js/filament/rating.tsx', 'filament.widgets.rating'],
+]);

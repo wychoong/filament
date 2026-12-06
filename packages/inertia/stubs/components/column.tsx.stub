@@ -1,0 +1,7 @@
+import { useRecordState } from '@filament/react'
+
+export default function {{ class }}() {
+    const state = useRecordState<string | null>()
+
+    return <div className="fi-ta-text">{state}</div>
+}

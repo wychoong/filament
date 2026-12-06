@@ -1,0 +1,9 @@
+import { Page } from '@filament/react'
+
+export default function {{ class }}(props: { page: { viewData?: { message?: string } } }) {
+    return (
+        <Page {...props}>
+            <p>{props.page.viewData?.message}</p>
+        </Page>
+    )
+}

@@ -1,0 +1,13 @@
+<?php
+
+namespace {{ namespace }};
+
+use Filament\Infolists\Components\Entry;
+
+class {{ class }} extends Entry
+{
+    /**
+     * The name of the front-end component that renders the entry (it gets the entry's `state`).
+     */
+    protected string $view = '{{ view }}';
+}

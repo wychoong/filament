@@ -1,0 +1,18 @@
+import { FieldWrapper, useField } from '@filament/react'
+
+export default function {{ class }}() {
+    const { id, state, setState, onBlur, isDisabled } = useField<string | null>()
+
+    return (
+        <FieldWrapper>
+            <input
+                id={id}
+                className="fi-input"
+                value={state ?? ''}
+                disabled={isDisabled}
+                onChange={(event) => setState(event.target.value)}
+                onBlur={onBlur}
+            />
+        </FieldWrapper>
+    )
+}

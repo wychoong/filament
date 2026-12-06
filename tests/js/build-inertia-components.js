@@ -9,7 +9,7 @@ import vue from '@vitejs/plugin-vue'
 import { build as esbuild } from 'esbuild'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { build } from 'vite'
 import filamentComponents, {
     sharedModules,
@@ -96,6 +96,40 @@ for (const [framework, files] of Object.entries({
         )
     }
 }
+
+// The scaffold's stubs (`make:filament-inertia-component`) compile too: the React ones type-check against the
+// declarations below, the Vue ones build with the preset.
+const stubsDirectory = 'packages/inertia/stubs/components'
+const renderedStubs = `${outDir}/stubs`
+mkdirSync(`${renderedStubs}/react`, { recursive: true })
+mkdirSync(`${renderedStubs}/vue`, { recursive: true })
+
+for (const stub of readdirSync(stubsDirectory).filter((file) =>
+    /\.(tsx|vue)\.stub$/.test(file),
+)) {
+    const [name, extension] = stub.split('.')
+    const className = name[0].toUpperCase() + name.slice(1) + 'Example'
+
+    writeFileSync(
+        `${renderedStubs}/${extension === 'vue' ? 'vue' : 'react'}/${name}.${extension}`,
+        readFileSync(`${stubsDirectory}/${stub}`, 'utf8').replaceAll(
+            '{{ class }}',
+            className,
+        ),
+    )
+}
+
+await build({
+    ...silent,
+    plugins: [
+        vue(),
+        filamentComponents({
+            framework: 'vue',
+            input: `${renderedStubs}/vue/*.vue`,
+            outDir: `${renderedStubs}/vue-build`,
+        }),
+    ],
+})
 
 execFileSync(
     process.execPath,

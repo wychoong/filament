@@ -1,0 +1,25 @@
+<?php
+
+namespace {{ namespace }};
+
+use Filament\Inertia\Pages\Page;
+
+class {{ class }} extends Page
+{
+    /**
+     * The name of the front-end page component, registered in PHP as a built module.
+     */
+    protected string $view = '{{ view }}';
+
+    /**
+     * Plain data (scalars and arrays of them) sent to the page component as `page.viewData`.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        return [
+            'message' => 'Hello from {{ class }}',
+        ];
+    }
+}

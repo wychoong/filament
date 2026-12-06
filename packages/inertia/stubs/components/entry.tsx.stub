@@ -1,0 +1,11 @@
+import { EntryWrapper, useRecordState } from '@filament/react'
+
+export default function {{ class }}() {
+    const state = useRecordState<string | null>()
+
+    return (
+        <EntryWrapper>
+            <span>{state}</span>
+        </EntryWrapper>
+    )
+}

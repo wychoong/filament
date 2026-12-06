@@ -1,0 +1,11 @@
+<script setup lang="ts">
+import { EntryWrapper, useRecordState } from '@filament/vue'
+
+const state = useRecordState<string | null>()
+</script>
+
+<template>
+    <EntryWrapper>
+        <span>{{ state }}</span>
+    </EntryWrapper>
+</template>

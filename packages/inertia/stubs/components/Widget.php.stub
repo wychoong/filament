@@ -1,0 +1,25 @@
+<?php
+
+namespace {{ namespace }};
+
+use Filament\Inertia\Widgets\Widget;
+
+class {{ class }} extends Widget
+{
+    /**
+     * The name of the front-end component that renders the widget, registered in PHP as a built module.
+     */
+    protected string $view = '{{ view }}';
+
+    /**
+     * Plain data (scalars and arrays of them) sent to the component as the `viewData` prop.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getViewData(): array
+    {
+        return [
+            'value' => 42,
+        ];
+    }
+}

@@ -1,0 +1,9 @@
+<script setup lang="ts">
+import { useRecordState } from '@filament/vue'
+
+const state = useRecordState<string | null>()
+</script>
+
+<template>
+    <div class="fi-ta-text">{{ state }}</div>
+</template>
