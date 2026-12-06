@@ -1,4 +1,5 @@
 @php
+    use Filament\Inertia\Assets\FrontendComponent;
     use Filament\Inertia\ComponentRegistry;
     use Filament\Inertia\FrontendBundle;
     use Filament\Support\Facades\FilamentAsset;
@@ -16,6 +17,7 @@
             ->all(),
     ];
     $componentModules = ComponentRegistry::getComponentModules($frontendFramework);
+    $componentDevServer = FrontendComponent::getDevServer($frontendFramework);
 @endphp
 
 <!DOCTYPE html>
@@ -74,6 +76,11 @@
         <script type="importmap" @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
             {!! json_encode($importMap, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
         </script>
+
+        @if ($componentDevServer)
+            {{-- The Vite preset's dev server serves the application's components: its client reloads the page on a change. --}}
+            <script type="module" src="{{ $componentDevServer['url'] . '/@' . 'vite/client' }}" @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif></script>
+        @endif
 
         @if (filled($componentModules))
             <script type="application/json" id="filament-inertia-component-modules">

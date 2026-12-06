@@ -112,8 +112,10 @@ cat > app/Providers/Filament/DemoPanelProvider.php <<'PHP'
 namespace App\Providers\Filament;
 
 use App\Filament\Pages\GadgetCards;
+use App\Filament\Pages\Roadmap;
 use App\Filament\Resources\Gadgets\GadgetResource;
 use App\Filament\Resources\Tasks\TaskResource;
+use App\Filament\Widgets\TaskProgress;
 use App\Filament\Widgets\TasksByPriority;
 use App\Filament\Widgets\TasksOverview;
 use App\Filament\Widgets\UrgentTasks;
@@ -121,6 +123,8 @@ use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
+use Filament\Inertia\Assets\ReactComponent;
+use Filament\Inertia\Assets\VueComponent;
 use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
@@ -155,12 +159,26 @@ class DemoPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
                 GadgetCards::class,
+                ...(class_exists(ReactComponent::class) ? [Roadmap::class] : []),
             ])
             ->widgets([
+                ...(class_exists(ReactComponent::class) ? [TaskProgress::class] : []),
                 TasksOverview::class,
                 UrgentTasks::class,
                 TasksByPriority::class,
             ])
+            // The demo's own components (round 10), built by `npx vite build --config vite.filament.config.js` into
+            // `public/filament/components/{react,vue}`, served from there, and registered under the `$view` of their classes.
+            ->assets(class_exists(ReactComponent::class) ? collect([
+                'demo.star-rating' => 'star-rating',
+                'demo.star-rating-column' => 'star-rating-column',
+                'demo.star-rating-entry' => 'star-rating-entry',
+                'demo.roadmap' => 'roadmap',
+                'demo.task-progress' => 'task-progress',
+            ])->flatMap(fn (string $file, string $view): array => [
+                ReactComponent::make($view, public_path("filament/components/react/{$file}.js")),
+                VueComponent::make($view, public_path("filament/components/vue/{$file}.js")),
+            ])->all() : [])
             ->middleware([
                 EncryptCookies::class,
                 AddQueuedCookiesToResponse::class,
@@ -333,6 +351,8 @@ cat > app/Filament/Resources/Tasks/TaskResource.php <<'PHP'
 
 namespace App\Filament\Resources\Tasks;
 
+use App\Filament\Forms\Components\StarRating;
+use App\Filament\Tables\Columns\StarRatingColumn;
 use App\Filament\Resources\Tasks\Pages\CreateTask;
 use App\Filament\Resources\Tasks\Pages\EditTask;
 use App\Filament\Resources\Tasks\Pages\ListTasks;
@@ -348,10 +368,12 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Inertia\Assets\ReactComponent;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Expressions\When;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -409,12 +431,20 @@ class TaskResource extends Resource
                             ->native()
                             // A server-side reactive field: changing it re-renders the schema.
                             ->live(),
-                        TextInput::make('priority')
-                            ->numeric()
-                            ->minValue(1)
-                            ->maxValue(5)
-                            ->default(3)
-                            ->suffix('/ 5'),
+                        // The demo's own component (round 10) in an Inertia panel; the built-in field with Livewire.
+                        class_exists(ReactComponent::class)
+                            ? StarRating::make('priority')
+                                ->default(3)
+                                ->required()
+                                ->helperText('Five stars marks the task as urgent.')
+                                ->live()
+                                ->afterStateUpdated(fn (Set $set, ?int $state) => ($state === 5) ? $set('is_urgent', true) : null)
+                            : TextInput::make('priority')
+                                ->numeric()
+                                ->minValue(1)
+                                ->maxValue(5)
+                                ->default(3)
+                                ->suffix('/ 5'),
                         Textarea::make('completion_note')
                             ->helperText('Shown by a server refresh when the status is "Done".')
                             ->visible(fn (Get $get): bool => $get('status') === 'done')
@@ -445,8 +475,9 @@ class TaskResource extends Resource
                         'doing' => 'warning',
                         default => 'gray',
                     }),
-                TextColumn::make('priority')
-                    ->sortable(),
+                class_exists(ReactComponent::class)
+                    ? StarRatingColumn::make('priority')->sortable()
+                    : TextColumn::make('priority')->sortable(),
                 IconColumn::make('is_urgent')
                     ->label('Urgent')
                     ->boolean(),
@@ -974,6 +1005,8 @@ use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Inertia\Forms\Components\FileUpload as InertiaFileUpload;
+use App\Filament\Infolists\Components\StarRatingEntry;
+use Filament\Inertia\Assets\ReactComponent;
 use Filament\Infolists\Components\CodeEntry;
 use Filament\Infolists\Components\ColorEntry;
 use Filament\Infolists\Components\IconEntry;
@@ -1130,6 +1163,11 @@ class GadgetResource extends Resource
                             ->imageHeight('4rem'),
                         ImageEntry::make('photo')->disk('public')->placeholder('No photo'),
                         TextEntry::make('released_on')->date()->placeholder('Not released'),
+                        // The demo's own entry component (round 10), in an Inertia panel.
+                        ...(class_exists(ReactComponent::class) ? [
+                            StarRatingEntry::make('rating')
+                                ->state(fn (Gadget $record): int => ($record->getKey() % 5) + 1),
+                        ] : []),
                     ]),
                 Section::make('Details')
                     ->columns(2)
@@ -1308,6 +1346,405 @@ class GadgetCards extends Page implements HasTable
 }
 PHP
 
+# Round 10: the demo's own components, built by the demo's own Vite with Filament's preset (only these files are
+# compiled; React or Vue, Inertia and `@filament/*` come from the panel's import map) and registered from PHP. A star
+# rating field (live) and column for a task's priority, a rating entry on the gadget view page, a "Roadmap" page and
+# a "Task progress" dashboard widget. A Livewire-only install keeps the built-in field and column and has neither the
+# page nor the widget.
+mkdir -p app/Filament/Forms/Components app/Filament/Tables/Columns app/Filament/Infolists/Components resources/js/filament
+
+cat > app/Filament/Forms/Components/StarRating.php <<'PHP'
+<?php
+
+namespace App\Filament\Forms\Components;
+
+use Filament\Forms\Components\Field;
+
+class StarRating extends Field
+{
+    /** The component registered for this view: `resources/js/filament/star-rating.*`, built into `public/filament/components`. */
+    protected string $view = 'demo.star-rating';
+
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            'max' => 5,
+        ];
+    }
+}
+PHP
+
+cat > app/Filament/Tables/Columns/StarRatingColumn.php <<'PHP'
+<?php
+
+namespace App\Filament\Tables\Columns;
+
+use Filament\Tables\Columns\Column;
+
+class StarRatingColumn extends Column
+{
+    protected string $view = 'demo.star-rating-column';
+}
+PHP
+
+cat > app/Filament/Infolists/Components/StarRatingEntry.php <<'PHP'
+<?php
+
+namespace App\Filament\Infolists\Components;
+
+use Filament\Infolists\Components\Entry;
+
+class StarRatingEntry extends Entry
+{
+    protected string $view = 'demo.star-rating-entry';
+}
+PHP
+
+cat > app/Filament/Pages/Roadmap.php <<'PHP'
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\Task;
+use __DRIVER__\Pages\Page;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Filament\Support\Icons\Heroicon;
+
+/**
+ * A page rendered by the demo's own page component (`resources/js/filament/roadmap.*`) inside Filament's page layout.
+ */
+class Roadmap extends Page
+{
+    protected static string | BackedEnum | null $navigationIcon = Heroicon::OutlinedMap;
+
+    protected static ?int $navigationSort = 3;
+
+    protected string $view = 'demo.roadmap';
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('celebrate')
+                ->icon(Heroicon::OutlinedSparkles)
+                ->action(fn () => Notification::make()->title('Keep going!')->success()->send()),
+        ];
+    }
+
+    /**
+     * Plain data, sent to the page component as `page.viewData`.
+     */
+    protected function getViewData(): array
+    {
+        return [
+            'columns' => collect(['todo' => 'To do', 'doing' => 'In progress', 'done' => 'Done'])
+                ->map(fn (string $label, string $status): array => [
+                    'label' => $label,
+                    'tasks' => Task::query()->where('status', $status)->orderByDesc('priority')->limit(5)->get(['id', 'title', 'priority'])->toArray(),
+                    'count' => Task::query()->where('status', $status)->count(),
+                ])
+                ->values()
+                ->all(),
+        ];
+    }
+}
+PHP
+
+cat > app/Filament/Widgets/TaskProgress.php <<'PHP'
+<?php
+
+namespace App\Filament\Widgets;
+
+use App\Models\Task;
+use __DRIVER__\Widgets\Widget;
+
+/**
+ * A widget rendered by the demo's own component (`resources/js/filament/task-progress.*`).
+ */
+class TaskProgress extends Widget
+{
+    protected static ?int $sort = 0;
+
+    protected string $view = 'demo.task-progress';
+
+    protected function getViewData(): array
+    {
+        return [
+            'done' => Task::query()->where('status', 'done')->count(),
+            'total' => Task::query()->count(),
+        ];
+    }
+}
+PHP
+
+if [ "$INERTIA_FRONTEND" = vue ]; then
+    rm -f resources/js/filament/*.tsx
+
+    cat > resources/js/filament/star-rating.vue <<'VUE'
+<script setup lang="ts">
+import { FieldWrapper, useField } from '@filament/vue'
+import { computed } from 'vue'
+
+const { id, state, setState, onBlur, error, isDisabled, props } = useField<number | null>()
+const stars = computed(() => Array.from({ length: props.value.max ?? 5 }, (_, index) => index + 1))
+
+function choose(value: number) {
+    setState(value)
+    onBlur()
+}
+</script>
+
+<template>
+    <FieldWrapper>
+        <div :id="id" role="radiogroup" :aria-invalid="error ? 'true' : undefined" class="demo-star-rating">
+            <button
+                v-for="value in stars"
+                :key="value"
+                type="button"
+                role="radio"
+                :aria-checked="state === value"
+                :aria-label="`${value} of ${stars.length}`"
+                :disabled="isDisabled"
+                :style="{ color: (state ?? 0) >= value ? 'var(--warning-500)' : 'var(--gray-300)', fontSize: '1.75rem', lineHeight: 1 }"
+                @click="choose(value)"
+            >
+                ★
+            </button>
+        </div>
+    </FieldWrapper>
+</template>
+VUE
+
+    cat > resources/js/filament/star-rating-column.vue <<'VUE'
+<script setup lang="ts">
+import { useRecordState } from '@filament/vue'
+import { computed } from 'vue'
+
+const state = useRecordState<number | null>()
+const rating = computed(() => state.value ?? 0)
+</script>
+
+<template>
+    <div class="fi-ta-text" :aria-label="`${rating} of 5`" style="letter-spacing: 0.1em; white-space: nowrap">
+        <span style="color: var(--warning-500)">{{ '★'.repeat(rating) }}</span>
+        <span style="color: var(--gray-300)">{{ '★'.repeat(Math.max(0, 5 - rating)) }}</span>
+    </div>
+</template>
+VUE
+
+    cat > resources/js/filament/star-rating-entry.vue <<'VUE'
+<script setup lang="ts">
+import { EntryWrapper, useRecordState } from '@filament/vue'
+import { computed } from 'vue'
+
+const state = useRecordState<number | null>()
+const rating = computed(() => state.value ?? 0)
+</script>
+
+<template>
+    <EntryWrapper>
+        <span style="font-size: 1.25rem; letter-spacing: 0.1em">
+            <span style="color: var(--warning-500)">{{ '★'.repeat(rating) }}</span>
+            <span style="color: var(--gray-300)">{{ '★'.repeat(Math.max(0, 5 - rating)) }}</span>
+        </span>
+        <span class="fi-in-text" style="margin-inline-start: 0.5rem">{{ rating }} / 5</span>
+    </EntryWrapper>
+</template>
+VUE
+
+    cat > resources/js/filament/roadmap.vue <<'VUE'
+<script setup lang="ts">
+import { Page, Section } from '@filament/vue'
+
+type Column = { label: string; count: number; tasks: { id: number; title: string; priority: number }[] }
+
+defineOptions({ inheritAttrs: false })
+
+defineProps<{ page: { viewData: { columns: Column[] } } }>()
+</script>
+
+<template>
+    <Page v-bind="$attrs" :page="page">
+        <div style="display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr))">
+            <Section v-for="column in page.viewData.columns" :key="column.label" :heading="column.label" :description="`${column.count} tasks`">
+                <ul style="display: grid; gap: 0.5rem">
+                    <li v-for="task in column.tasks" :key="task.id" style="display: flex; justify-content: space-between; gap: 1rem">
+                        <span>{{ task.title }}</span>
+                        <span style="color: var(--warning-500)">{{ '★'.repeat(task.priority) }}</span>
+                    </li>
+                </ul>
+            </Section>
+        </div>
+    </Page>
+</template>
+VUE
+
+    cat > resources/js/filament/task-progress.vue <<'VUE'
+<script setup lang="ts">
+import { Section, useNodeProps } from '@filament/vue'
+import { computed } from 'vue'
+
+const props = useNodeProps<{ viewData: { done: number; total: number } }>()
+const percentage = computed(() =>
+    props.value.viewData.total ? Math.round((props.value.viewData.done / props.value.viewData.total) * 100) : 0,
+)
+</script>
+
+<template>
+    <Section heading="Task progress" :description="`${props.viewData.done} of ${props.viewData.total} tasks done`">
+        <div role="progressbar" :aria-valuenow="percentage" aria-valuemin="0" aria-valuemax="100" style="height: 0.75rem; border-radius: 9999px; background: var(--gray-200); overflow: hidden">
+            <div :style="{ width: `${percentage}%`, height: '100%', background: 'var(--primary-500)' }" />
+        </div>
+        <p style="margin-top: 0.5rem; font-weight: 600">{{ percentage }}%</p>
+    </Section>
+</template>
+VUE
+
+    cat > vite.filament.config.js <<'JS'
+import vue from '@vitejs/plugin-vue'
+import { defineConfig } from 'vite'
+import filamentComponents from './vendor/filament/inertia/resources/js/vite/filament-components.js'
+
+// Builds only the demo's own components (resources/js/filament/*.vue) into public/filament/components/vue.
+export default defineConfig({
+    plugins: [vue(), filamentComponents({ framework: 'vue' })],
+})
+JS
+else
+    rm -f resources/js/filament/*.vue
+
+    cat > resources/js/filament/star-rating.tsx <<'TSX'
+import { FieldWrapper, useField } from '@filament/react'
+
+export default function StarRating() {
+    const { id, state, setState, onBlur, error, isDisabled, props } = useField<number | null>()
+    const stars = Array.from({ length: props.max ?? 5 }, (_, index) => index + 1)
+
+    return (
+        <FieldWrapper>
+            <div id={id} role="radiogroup" aria-invalid={error ? 'true' : undefined} className="demo-star-rating">
+                {stars.map((value) => (
+                    <button
+                        key={value}
+                        type="button"
+                        role="radio"
+                        aria-checked={state === value}
+                        aria-label={`${value} of ${stars.length}`}
+                        disabled={isDisabled}
+                        style={{ color: (state ?? 0) >= value ? 'var(--warning-500)' : 'var(--gray-300)', fontSize: '1.75rem', lineHeight: 1 }}
+                        onClick={() => {
+                            setState(value)
+                            onBlur()
+                        }}
+                    >
+                        ★
+                    </button>
+                ))}
+            </div>
+        </FieldWrapper>
+    )
+}
+TSX
+
+    cat > resources/js/filament/star-rating-column.tsx <<'TSX'
+import { useRecordState } from '@filament/react'
+
+export default function StarRatingColumn() {
+    const rating = useRecordState<number | null>() ?? 0
+
+    return (
+        <div className="fi-ta-text" aria-label={`${rating} of 5`} style={{ letterSpacing: '0.1em', whiteSpace: 'nowrap' }}>
+            <span style={{ color: 'var(--warning-500)' }}>{'★'.repeat(rating)}</span>
+            <span style={{ color: 'var(--gray-300)' }}>{'★'.repeat(Math.max(0, 5 - rating))}</span>
+        </div>
+    )
+}
+TSX
+
+    cat > resources/js/filament/star-rating-entry.tsx <<'TSX'
+import { EntryWrapper, useRecordState } from '@filament/react'
+
+export default function StarRatingEntry() {
+    const rating = useRecordState<number | null>() ?? 0
+
+    return (
+        <EntryWrapper>
+            <span style={{ fontSize: '1.25rem', letterSpacing: '0.1em' }}>
+                <span style={{ color: 'var(--warning-500)' }}>{'★'.repeat(rating)}</span>
+                <span style={{ color: 'var(--gray-300)' }}>{'★'.repeat(Math.max(0, 5 - rating))}</span>
+            </span>
+            <span className="fi-in-text" style={{ marginInlineStart: '0.5rem' }}>
+                {rating} / 5
+            </span>
+        </EntryWrapper>
+    )
+}
+TSX
+
+    cat > resources/js/filament/roadmap.tsx <<'TSX'
+import { Page, Section } from '@filament/react'
+
+type Column = { label: string; count: number; tasks: { id: number; title: string; priority: number }[] }
+
+export default function Roadmap(props: { page: { viewData: { columns: Column[] } } }) {
+    return (
+        <Page {...props}>
+            <div style={{ display: 'grid', gap: '1.5rem', gridTemplateColumns: 'repeat(auto-fit, minmax(16rem, 1fr))' }}>
+                {props.page.viewData.columns.map((column) => (
+                    <Section key={column.label} heading={column.label} description={`${column.count} tasks`}>
+                        <ul style={{ display: 'grid', gap: '0.5rem' }}>
+                            {column.tasks.map((task) => (
+                                <li key={task.id} style={{ display: 'flex', justifyContent: 'space-between', gap: '1rem' }}>
+                                    <span>{task.title}</span>
+                                    <span style={{ color: 'var(--warning-500)' }}>{'★'.repeat(task.priority)}</span>
+                                </li>
+                            ))}
+                        </ul>
+                    </Section>
+                ))}
+            </div>
+        </Page>
+    )
+}
+TSX
+
+    cat > resources/js/filament/task-progress.tsx <<'TSX'
+import { Section, useNodeProps } from '@filament/react'
+
+export default function TaskProgress() {
+    const { viewData } = useNodeProps<{ viewData: { done: number; total: number } }>()
+    const percentage = viewData.total ? Math.round((viewData.done / viewData.total) * 100) : 0
+
+    return (
+        <Section heading="Task progress" description={`${viewData.done} of ${viewData.total} tasks done`}>
+            <div
+                role="progressbar"
+                aria-valuenow={percentage}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                style={{ height: '0.75rem', borderRadius: '9999px', background: 'var(--gray-200)', overflow: 'hidden' }}
+            >
+                <div style={{ width: `${percentage}%`, height: '100%', background: 'var(--primary-500)' }} />
+            </div>
+            <p style={{ marginTop: '0.5rem', fontWeight: 600 }}>{percentage}%</p>
+        </Section>
+    )
+}
+TSX
+
+    cat > vite.filament.config.js <<'JS'
+import { defineConfig } from 'vite'
+import filamentComponents from './vendor/filament/inertia/resources/js/vite/filament-components.js'
+
+// Builds only the demo's own components (resources/js/filament/*.tsx) into public/filament/components/react.
+export default defineConfig({
+    plugins: [filamentComponents({ framework: 'react' })],
+})
+JS
+fi
+
 cat > database/seeders/DemoSeeder.php <<'PHP'
 <?php
 
@@ -1427,6 +1864,18 @@ php artisan migrate --force --no-interaction
 php artisan db:seed --class=DemoSeeder --force --no-interaction
 php artisan storage:link --no-interaction > /dev/null 2>&1 || true
 php artisan filament:assets --no-interaction
+
+# The demo's own components (round 10): only `resources/js/filament/*` is compiled, by the demo's Vite with the preset.
+if [ "$FRONTEND" != livewire ]; then
+    echo "Building the demo's own ${FRONTEND} components with Vite..."
+    if [ "$FRONTEND" = vue ]; then COMPONENT_PACKAGES=(vite@^8 @vitejs/plugin-vue@^6 vue@^3.5); else COMPONENT_PACKAGES=(vite@^8); fi
+    rm -rf public/filament/components
+    if npm install --no-audit --no-fund --save-dev --legacy-peer-deps "${COMPONENT_PACKAGES[@]}" && npx vite build --config vite.filament.config.js; then
+        echo "Built the components into public/filament/components/${FRONTEND}."
+    else
+        echo "Warning: the demo's own components could not be built; their views show the \"not available\" placeholder." >&2
+    fi
+fi
 php artisan optimize:clear --no-interaction > /dev/null
 
 if [ -d vendor/livewire ]; then LIVEWIRE="installed"; else LIVEWIRE="not installed"; fi

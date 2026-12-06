@@ -28,8 +28,8 @@
  *         --external:react --external:react/jsx-runtime --external:react-dom --external:@filament/react \
  *         --outdir=public/filament/components/react
  */
-import { globSync } from 'node:fs'
-import { basename, extname, resolve } from 'node:path'
+import { globSync, rmSync, writeFileSync } from 'node:fs'
+import { basename, extname, relative, resolve } from 'node:path'
 
 /** The specifiers each front end's import map provides (see `Filament\Inertia\FrontendBundle::getSharedModules()`). */
 export const sharedModules = {
@@ -71,14 +71,33 @@ export default function filamentComponents(options = {}) {
 
     const isExternal = (id) => externals.includes(id)
 
-    return {
+    let root = process.cwd()
+    let input = {}
+    let outDir = null
+
+    const plugin = {
         name: 'filament-components',
+        enforce: 'pre',
+
+        // In `vite dev` as in the build, the mapped specifiers stay bare: the page's import map resolves them.
+        resolveId(id) {
+            return isExternal(id) ? { id, external: true } : null
+        },
+
+        // `vite dev` pre-transforms what a module imports; the browser never asks the server for these.
+        load(id) {
+            return isExternal(id) ? 'export {}' : null
+        },
 
         config(config) {
-            const root = resolve(options.root ?? config.root ?? process.cwd())
-            const input = resolveInput(
+            root = resolve(options.root ?? config.root ?? process.cwd())
+            input = resolveInput(
                 options.input ?? defaultInputs[framework],
                 root,
+            )
+            outDir = resolve(
+                root,
+                options.outDir ?? `public/filament/components/${framework}`,
             )
 
             if (Object.keys(input).length === 0) {
@@ -89,6 +108,11 @@ export default function filamentComponents(options = {}) {
 
             return {
                 publicDir: false,
+                optimizeDeps: {
+                    exclude: externals,
+                    noDiscovery: true,
+                    include: [],
+                },
                 ...(framework === 'react'
                     ? {
                           oxc: {
@@ -103,9 +127,7 @@ export default function filamentComponents(options = {}) {
                     'process.env.NODE_ENV': JSON.stringify('production'),
                 },
                 build: {
-                    outDir:
-                        options.outDir ??
-                        `public/filament/components/${framework}`,
+                    outDir,
                     emptyOutDir: true,
                     copyPublicDir: false,
                     manifest: false,
@@ -124,7 +146,131 @@ export default function filamentComponents(options = {}) {
                 },
             }
         },
+
+        /**
+         * `vite dev`: the page imports the components from the dev server instead of `outDir`. The plugin writes
+         * `public/filament-components-{framework}.hot` (the server's URL, each entry's source and `outDir`), which
+         * `ReactComponent` / `VueComponent` read to point a module registered in `outDir` at its source, and the root
+         * view to load Vite's client; it is removed when the server stops. The bundle's React and Vue are production
+         * builds, which have no Fast Refresh or Vue HMR runtime, so a change reloads the page.
+         */
+        configureServer(server) {
+            const hotFile = resolve(
+                root,
+                `public/filament-components-${framework}.hot`,
+            )
+            const escaped = externals.map((specifier) =>
+                specifier.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'),
+            )
+            const prefixed = new RegExp(
+                `(["'])/@id/(${escaped.join('|')})\\1`,
+                'g',
+            )
+
+            // Vite prefixes the external specifiers with `/@id/`; they must stay bare for the import map.
+            server.middlewares.use((request, response, next) => {
+                const end = response.end.bind(response)
+
+                response.end = (chunk, ...args) => {
+                    const type = String(
+                        response.getHeader('Content-Type') ?? '',
+                    )
+
+                    if (chunk && type.includes('javascript')) {
+                        const source = Buffer.isBuffer(chunk)
+                            ? chunk.toString('utf8')
+                            : String(chunk)
+                        const rewritten = source.replace(prefixed, '$1$2$1')
+
+                        if (rewritten !== source) {
+                            if (!response.headersSent) {
+                                response.setHeader(
+                                    'Content-Length',
+                                    Buffer.byteLength(rewritten),
+                                )
+                            }
+
+                            return end(rewritten, ...args)
+                        }
+                    }
+
+                    return end(chunk, ...args)
+                }
+
+                next()
+            })
+
+            server.httpServer?.once('listening', () => {
+                const address = server.httpServer.address()
+                const url =
+                    server.resolvedUrls?.local?.[0]?.replace(/\/$/, '') ??
+                    `http://localhost:${typeof address === 'object' ? address.port : 5173}`
+
+                writeFileSync(
+                    hotFile,
+                    JSON.stringify({
+                        url,
+                        outDir,
+                        entries: Object.fromEntries(
+                            Object.entries(input).map(([name, file]) => [
+                                name,
+                                '/' +
+                                    relative(root, file).split('\\').join('/'),
+                            ]),
+                        ),
+                    }),
+                )
+            })
+
+            const removeHotFile = () => rmSync(hotFile, { force: true })
+
+            server.httpServer?.once('close', removeHotFile)
+            process.once('SIGINT', () => {
+                removeHotFile()
+                process.exit()
+            })
+            process.once('SIGTERM', () => {
+                removeHotFile()
+                process.exit()
+            })
+        },
+
+        // No HMR runtime to apply an update to (see above): every change to a component reloads the page.
+        // Only files the components import count: the watcher also sees the application's own writes (sessions, logs).
+        handleHotUpdate({ modules, server }) {
+            if (modules.length === 0) {
+                return
+            }
+
+            server.ws.send({ type: 'full-reload', path: '*' })
+
+            return []
+        },
     }
+
+    // `@vitejs/plugin-vue` adds HMR code for `vite dev` that calls Vue's development HMR runtime, which the bundle's
+    // production Vue does not have: a no-op stands in for it, as a change reloads the page anyway (see above).
+    const vueHotReloadStub = {
+        name: 'filament-components:vue-hmr-stub',
+        enforce: 'post',
+        apply: 'serve',
+        transform(code, id) {
+            if (
+                framework !== 'vue' ||
+                !/\.vue($|\?)/.test(id) ||
+                !code.includes('__VUE_HMR_RUNTIME__')
+            ) {
+                return null
+            }
+
+            return {
+                code: `const __VUE_HMR_RUNTIME__ = { createRecord: () => true, rerender() {}, reload() {} };\n${code}`,
+                map: null,
+            }
+        },
+    }
+
+    return [plugin, vueHotReloadStub]
 }
 
 /**

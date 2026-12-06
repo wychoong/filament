@@ -280,3 +280,29 @@ it('scaffolds a class and its React or Vue component, and prints how to register
     'page (Vue)' => ['page', 'vue', 'Filament/Pages/Rating.php', 'js/filament/rating.vue', 'filament.pages.rating'],
     'widget (React)' => ['widget', 'react', 'Filament/Widgets/Rating.php', 'js/filament/rating.tsx', 'filament.widgets.rating'],
 ]);
+
+it('imports a module from the Vite preset\'s dev server while it runs, and loads its client', function (): void {
+    $file = public_path('filament/components/react/dev-rating.js');
+    $hotFile = public_path('filament-components-react.hot');
+
+    FilamentAsset::register([ReactComponent::make('acme.dev-rating', $file)]);
+
+    file_put_contents($hotFile, json_encode([
+        'url' => 'http://localhost:5173',
+        'outDir' => dirname($file),
+        'entries' => ['dev-rating' => '/resources/js/filament/dev-rating.tsx'],
+    ]));
+
+    try {
+        expect(ComponentRegistry::getComponentModules(FrontendFramework::React)['acme.dev-rating'])->toBe('http://localhost:5173/resources/js/filament/dev-rating.tsx');
+
+        $html = $this->get('/react/custom-components')->assertOk()->getContent();
+
+        expect($html)->toContain('src="http://localhost:5173/@vite/client"')
+            ->and($this->get('/vue/custom-components')->getContent())->not->toContain('@vite/client');
+    } finally {
+        unlink($hotFile);
+    }
+
+    expect(ComponentRegistry::getComponentModules(FrontendFramework::React)['acme.dev-rating'])->toStartWith(asset('filament/components/react/dev-rating.js'));
+});

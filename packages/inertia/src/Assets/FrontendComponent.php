@@ -75,6 +75,10 @@ abstract class FrontendComponent extends Js
 
     public function getSrc(): string
     {
+        if (filled($devServerUrl = $this->getDevServerUrl())) {
+            return $devServerUrl;
+        }
+
         if (! $this->isInPublicDirectory()) {
             return parent::getSrc();
         }
@@ -83,6 +87,52 @@ abstract class FrontendComponent extends Js
         $version = file_exists((string) $this->getPath()) ? (string) filemtime((string) $this->getPath()) : $this->getVersion();
 
         return asset($relativePath) . '?v=' . $version;
+    }
+
+    /**
+     * While the Vite preset's dev server runs (`vite dev`), a module it builds into the public directory is imported
+     * from the server instead, as its source (`resources/js/filament/rating.tsx`).
+     */
+    public function getDevServerUrl(): ?string
+    {
+        if (! $this->isInPublicDirectory()) {
+            return null;
+        }
+
+        $devServer = static::getDevServer($this->getFramework());
+
+        if (! $devServer) {
+            return null;
+        }
+
+        $path = str_replace('\\', '/', (string) $this->getPath());
+
+        if (dirname($path) !== str_replace('\\', '/', (string) ($devServer['outDir'] ?? ''))) {
+            return null;
+        }
+
+        $entry = $devServer['entries'][basename($path, '.js')] ?? null;
+
+        return is_string($entry) ? rtrim((string) $devServer['url'], '/') . $entry : null;
+    }
+
+    /**
+     * The dev server the Vite preset writes to `public/filament-components-{framework}.hot` while it runs: its URL,
+     * the directory it builds into and each entry's source.
+     *
+     * @return array{url: string, outDir: string, entries: array<string, string>} | null
+     */
+    public static function getDevServer(FrontendFramework $framework): ?array
+    {
+        $hotFile = public_path("filament-components-{$framework->value}.hot");
+
+        if (! is_file($hotFile)) {
+            return null;
+        }
+
+        $devServer = json_decode((string) file_get_contents($hotFile), associative: true);
+
+        return (is_array($devServer) && is_string($devServer['url'] ?? null)) ? $devServer : null;
     }
 
     public function getPublicPath(): string
