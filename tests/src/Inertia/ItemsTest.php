@@ -147,10 +147,10 @@ it('validates nested item fields with their item state paths', function (): void
             ->etc());
 });
 
-it('adds, edits, clones, collapses and deletes items in the browser', function (): void {
+it('adds, edits, clones, collapses and deletes items in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    visit('/react/items')
+    visit("/{$panel}/items")
         ->assertSee('Dan')
         ->assertSee('Zep')
         ->click('[id="form.members"] > .fi-fo-repeater-add button')
@@ -168,15 +168,15 @@ it('adds, edits, clones, collapses and deletes items in the browser', function (
         ->assertSee('Paragraph 2')
         ->screenshot(filename: 'inertia-items', fullPage: true)
         ->assertNoJavaScriptErrors();
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');
 
-it('reorders repeater items by dragging the handle and with the keyboard in the browser', function (): void {
+it('reorders repeater items by dragging the handle and with the keyboard in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $items = '[id="form.members"] > .fi-fo-repeater-items > .fi-fo-repeater-item';
     $labels = "Array.from(document.querySelectorAll('{$items} .fi-fo-repeater-item-header-label')).map((label) => label.textContent.trim()).join(',')";
 
-    $page = visit('/react/items')
+    $page = visit("/{$panel}/items")
         ->assertSee('Zep')
         ->assertPresent("{$items} [aria-roledescription=\"sortable\"]")
         ->assertScript($labels, 'Dan,Zep');
@@ -194,4 +194,4 @@ it('reorders repeater items by dragging the handle and with the keyboard in the 
         ->wait(0.5)
         ->assertScript($labels, 'Dan,Zep')
         ->assertNoJavaScriptErrors();
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

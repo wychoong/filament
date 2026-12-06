@@ -5,15 +5,9 @@ import {
     useState,
     type ReactNode,
 } from 'react'
+import type { SortableMessages } from '../core/sortable-dnd.ts'
 
-/**
- * Filament's translated reordering messages (`:label, position :position of :count`, `:label moved to position
- * :position of :count`), announced to screen readers while an item is picked up, moved and dropped.
- */
-export type SortableMessages = {
-    position?: string | null
-    moved?: string | null
-}
+export type { SortableMessages }
 
 export type SortableListProps = {
     /** The keys of the items, in the order they are shown. */

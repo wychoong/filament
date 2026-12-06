@@ -211,3 +211,24 @@ it('enters a one-time code that submits the form, with the polymorphic select, i
         ->assertSee('"code":"0427"')
         ->assertSee('"imageable_id":1');
 })->with(['react', 'vue'])->group('browser');
+
+it('reorders a multiple select\'s badges by dragging them in the browser', function (string $panel): void {
+    Artisan::call('filament:assets');
+
+    // The page's avatar upload is not in the Vue front end yet.
+    ComponentRegistry::checkViews(false);
+    $this->beforeApplicationDestroyed(fn () => ComponentRegistry::checkViews(null));
+
+    $badges = '.fi-select-input-value-badges-ctn [data-value]';
+
+    $page = visit("/{$panel}/small-fields")
+        ->assertPresent("{$badges}[aria-roledescription]");
+
+    BrowserPointer::drag(
+        $page,
+        '.fi-select-input-value-badges-ctn [data-value="ja"] .fi-badge-label',
+        '.fi-select-input-value-badges-ctn [data-value="en"] .fi-badge-label',
+    );
+
+    $page->assertScript("Array.from(document.querySelectorAll('{$badges}')).map((badge) => badge.dataset.value).join(',')", 'ja,en,fr');
+})->with(['react', 'vue'])->group('browser');

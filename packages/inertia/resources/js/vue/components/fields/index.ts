@@ -3,6 +3,7 @@ import ColorPicker from './ColorPicker.vue'
 import CheckboxList from './CheckboxList.vue'
 import DateTimePicker from './DateTimePicker.vue'
 import Hidden from './Hidden.vue'
+import Items from './Items.vue'
 import KeyValue from './KeyValue.vue'
 import OneTimeCodeInput from './OneTimeCodeInput.vue'
 import Radio from './Radio.vue'
@@ -15,6 +16,7 @@ import Toggle from './Toggle.vue'
 import ToggleButtons from './ToggleButtons.vue'
 
 export const fieldComponents = {
+    'filament-forms::components.builder': Items,
     'filament-forms::components.checkbox': Checkbox,
     'filament-forms::components.checkbox-list': CheckboxList,
     'filament-forms::components.color-picker': ColorPicker,
@@ -23,6 +25,9 @@ export const fieldComponents = {
     'filament-forms::components.key-value': KeyValue,
     'filament-forms::components.one-time-code-input': OneTimeCodeInput,
     'filament-forms::components.radio': Radio,
+    'filament-forms::components.repeater.index': Items,
+    'filament-forms::components.repeater.simple': Items,
+    'filament-forms::components.repeater.table': Items,
     'filament-forms::components.select': Select,
     'filament-forms::components.slider': Slider,
     'filament-forms::components.tags-input': TagsInput,

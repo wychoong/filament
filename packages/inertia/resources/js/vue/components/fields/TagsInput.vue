@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import {
     addsTagsAtOnce,
+    areTagsReorderable,
     newTags,
     splitTags,
     tagsInputKeyAction,
@@ -9,6 +10,7 @@ import {
 import { isFilled, plainText } from '../../../core/text.ts'
 import type { ComponentNode } from '../../../core/types.ts'
 import { useFieldState } from '../../context.ts'
+import { SortableItem, SortableList, withoutRole } from '../../sortable.ts'
 import FieldWrapper from './FieldWrapper.vue'
 import InputWrapper from './InputWrapper.vue'
 import {
@@ -19,7 +21,7 @@ import {
 
 /**
  * A tags input, with the markup of `TagsInput::toEmbeddedHtml()`: the text input, the suggestions as a `<datalist>`,
- * and the tags as badges with delete buttons.
+ * and the tags as badges with delete buttons, reorderable by dragging when `reorderable()`.
  */
 const props = defineProps<{ node: ComponentNode }>()
 
@@ -179,32 +181,62 @@ function onPaste(event: ClipboardEvent): void {
                 </datalist>
 
                 <div v-if="tags.length > 0" class="fi-fo-tags-input-tags-ctn">
-                    <span
-                        v-for="(tag, index) in tags"
-                        :key="`${tag}-${index}`"
-                        :class="p.badgeClass"
-                        :style="p.badgeStyle ?? undefined"
+                    <SortableList
+                        :ids="tags"
+                        :is-enabled="
+                            areTagsReorderable(
+                                tags,
+                                Boolean(p.isReorderable),
+                                isDisabled,
+                            )
+                        "
+                        @reorder="(keys: string[]) => update(keys)"
                     >
-                        <span class="fi-badge-label-ctn">
-                            <span class="fi-badge-label">
-                                {{ p.tagPrefix }}<span>{{ tag }}</span
-                                >{{ p.tagSuffix }}
-                            </span>
-                        </span>
-
-                        <button
-                            v-if="!isDisabled"
-                            type="button"
-                            :aria-label="`${p.deleteLabel}: ${tag}`"
-                            class="fi-badge-delete-btn"
-                            @click.stop="deleteTag(tag)"
+                        <SortableItem
+                            v-for="(tag, index) in tags"
+                            :id="tag"
+                            :key="`${tag}-${index}`"
+                            v-slot="sortable"
                         >
                             <span
-                                aria-hidden="true"
-                                class="fi-badge-delete-btn-icon"
-                            />
-                        </button>
-                    </span>
+                                :ref="
+                                    (element) => {
+                                        sortable.itemRef(element)
+                                        sortable.handleRef(element)
+                                    }
+                                "
+                                v-bind="withoutRole(sortable.handleAttributes)"
+                                :class="[
+                                    p.badgeClass,
+                                    {
+                                        'fi-sortable-ghost':
+                                            sortable.isDragging,
+                                    },
+                                ]"
+                                :style="p.badgeStyle ?? undefined"
+                            >
+                                <span class="fi-badge-label-ctn">
+                                    <span class="fi-badge-label">
+                                        {{ p.tagPrefix }}<span>{{ tag }}</span
+                                        >{{ p.tagSuffix }}
+                                    </span>
+                                </span>
+
+                                <button
+                                    v-if="!isDisabled"
+                                    type="button"
+                                    :aria-label="`${p.deleteLabel}: ${tag}`"
+                                    class="fi-badge-delete-btn"
+                                    @click.stop="deleteTag(tag)"
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        class="fi-badge-delete-btn-icon"
+                                    />
+                                </button>
+                            </span>
+                        </SortableItem>
+                    </SortableList>
                 </div>
             </div>
         </InputWrapper>

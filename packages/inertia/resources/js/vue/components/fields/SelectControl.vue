@@ -21,6 +21,7 @@ import {
     visibleSelectOptions,
 } from '../../../core/select.ts'
 import { isFilled, plainText } from '../../../core/text.ts'
+import { SortableItem, SortableList, withoutRole } from '../../sortable.ts'
 import TextContent from '../TextContent.vue'
 
 /**
@@ -29,7 +30,7 @@ import TextContent from '../TextContent.vue'
  * asked for with `callMethod` (`createSelectSearch()` in the shared core). UI SDK's `Select` gives the keyboard,
  * typeahead and the top-layer listbox; the markup is Filament's.
  *
- * Not in the Vue front end yet: reordering a multiple select's badges (`reorderable()`).
+ * A multiple select's badges reorder by dragging (or with the keyboard, from a focused badge) when `reorderable()`.
  */
 const props = defineProps<{
     props: Record<string, any>
@@ -64,7 +65,9 @@ const isDisabled = computed(() => Boolean(p.value.isDisabled))
 const selection = computed(() => selectValues(props.state, isMultiple.value))
 
 // Labels of values that are not known yet (a value set by a hook) are asked for once.
-watchEffect(() => search.loadMissingLabels(selection.value.values, selection.value.value))
+watchEffect(() =>
+    search.loadMissingLabels(selection.value.values, selection.value.value),
+)
 
 const labelOf = (candidate: string) => {
     void version.value
@@ -72,19 +75,36 @@ const labelOf = (candidate: string) => {
     return search.labelOf(candidate)
 }
 
-const groups = computed(() => [...groupOptions(visibleSelectOptions(p.value, searchState.value)).entries()])
+const groups = computed(() => [
+    ...groupOptions(visibleSelectOptions(p.value, searchState.value)).entries(),
+])
 const hasGroups = computed(() => groups.value.some(([group]) => group !== null))
 const maxItems = computed<number | null>(() => p.value.maxItems ?? null)
 const hasReachedMaxItems = computed(
-    () => isMultiple.value && maxItems.value !== null && selection.value.values.length >= maxItems.value,
+    () =>
+        isMultiple.value &&
+        maxItems.value !== null &&
+        selection.value.values.length >= maxItems.value,
 )
-const message = computed(() => plainText(selectMessage(p.value, searchState.value)))
-const placeholder = computed(() => (isFilled(p.value.placeholder) ? plainText(p.value.placeholder) : ''))
+const message = computed(() =>
+    plainText(selectMessage(p.value, searchState.value)),
+)
+const placeholder = computed(() =>
+    isFilled(p.value.placeholder) ? plainText(p.value.placeholder) : '',
+)
 const canClear = computed(
-    () => !isMultiple.value && Boolean(p.value.canSelectPlaceholder) && selection.value.value !== null,
+    () =>
+        !isMultiple.value &&
+        Boolean(p.value.canSelectPlaceholder) &&
+        selection.value.value !== null,
 )
 const summary = computed(() =>
-    (isMultiple.value ? selection.value.values : selection.value.value ? [selection.value.value] : [])
+    (isMultiple.value
+        ? selection.value.values
+        : selection.value.value
+          ? [selection.value.value]
+          : []
+    )
         .map((candidate) => plainText(labelOf(candidate)))
         .join(', '),
 )
@@ -111,8 +131,17 @@ const removeValue = (candidate: string) =>
         selection.value.values.filter((existing) => existing !== candidate),
     )
 
+const isReorderingBadges = computed(
+    () =>
+        isMultiple.value &&
+        Boolean(p.value.isReorderable) &&
+        !isDisabled.value &&
+        selection.value.values.length > 1,
+)
+
 const isOptionDisabled = (option: { value: string; isDisabled: boolean }) =>
-    option.isDisabled || (hasReachedMaxItems.value && !selection.value.values.includes(option.value))
+    option.isDisabled ||
+    (hasReachedMaxItems.value && !selection.value.values.includes(option.value))
 </script>
 
 <template>
@@ -122,10 +151,18 @@ const isOptionDisabled = (option: { value: string; isDisabled: boolean }) =>
             :value="isMultiple ? selection.values : selection.value"
             :query="searchState.query"
             :filter="p.hasDynamicSearchResults ? false : 'contains'"
-            :status="searchState.isSearching ? 'loading' : searchState.hasSearchError ? 'error' : 'idle'"
+            :status="
+                searchState.isSearching
+                    ? 'loading'
+                    : searchState.hasSearchError
+                      ? 'error'
+                      : 'idle'
+            "
             :disabled="isDisabled"
             :required="p.isRequired && !isDisabled"
-            :item-to-label="(candidate: string) => plainText(labelOf(candidate))"
+            :item-to-label="
+                (candidate: string) => plainText(labelOf(candidate))
+            "
             @value-change="onValueChange"
             @query-change="(next: string) => search.search(next)"
         >
@@ -133,9 +170,11 @@ const isOptionDisabled = (option: { value: string; isDisabled: boolean }) =>
                 :class="[
                     'fi-select-input-ctn',
                     {
-                        'fi-select-input-ctn-option-labels-not-wrapped': !p.canOptionLabelsWrap,
+                        'fi-select-input-ctn-option-labels-not-wrapped':
+                            !p.canOptionLabelsWrap,
                         'fi-select-input-ctn-multiple': isMultiple,
-                        'fi-select-input-ctn-reorderable': isMultiple && p.isReorderable,
+                        'fi-select-input-ctn-reorderable':
+                            isMultiple && p.isReorderable,
                         'fi-select-input-ctn-clearable': canClear,
                         'fi-disabled': isDisabled,
                     },
@@ -147,14 +186,18 @@ const isOptionDisabled = (option: { value: string; isDisabled: boolean }) =>
                     class="fi-select-input-btn"
                     :autofocus="p.isAutofocused"
                 >
-                    <span v-if="isMultiple" class="fi-sr-only">{{ summary }}</span>
+                    <span v-if="isMultiple" class="fi-sr-only">{{
+                        summary
+                    }}</span>
                     <div v-else class="fi-select-input-value-ctn">
                         <TextContent
                             v-if="selection.value !== null"
                             class="fi-select-input-value-label"
                             :text="labelOf(selection.value)"
                         />
-                        <span v-else class="fi-select-input-placeholder">{{ placeholder }}</span>
+                        <span v-else class="fi-select-input-placeholder">{{
+                            placeholder
+                        }}</span>
                     </div>
                 </SelectTrigger>
 
@@ -165,36 +208,90 @@ const isOptionDisabled = (option: { value: string; isDisabled: boolean }) =>
                         @click.stop
                         @mousedown.stop
                     >
-                        <span
-                            v-for="candidate in selection.values"
-                            :key="candidate"
-                            :data-value="candidate"
-                            class="fi-badge fi-size-md fi-color fi-color-primary fi-text-color-700 dark:fi-text-color-200"
+                        <SortableList
+                            :ids="selection.values"
+                            :is-enabled="isReorderingBadges"
+                            :get-label="
+                                (candidate: string) =>
+                                    plainText(labelOf(candidate))
+                            "
+                            @reorder="(keys: string[]) => emit('commit', keys)"
                         >
-                            <span class="fi-badge-label-ctn">
-                                <TextContent
-                                    :class="['fi-badge-label', { 'fi-wrapped': p.canOptionLabelsWrap }]"
-                                    :text="labelOf(candidate)"
-                                />
-                            </span>
-                            <button
-                                type="button"
-                                :class="['fi-badge-delete-btn', { 'fi-disabled': isDisabled }]"
-                                :disabled="isDisabled"
-                                :aria-label="String(p.removeButtonLabel ?? '').replace(':label', plainText(labelOf(candidate)))"
-                                @click.stop="removeValue(candidate)"
+                            <SortableItem
+                                v-for="candidate in selection.values"
+                                :id="candidate"
+                                :key="candidate"
+                                v-slot="sortable"
                             >
-                                <span aria-hidden="true" class="fi-badge-delete-btn-icon" />
-                            </button>
-                        </span>
+                                <span
+                                    :ref="
+                                        (element) => {
+                                            sortable.itemRef(element)
+                                            sortable.handleRef(element)
+                                        }
+                                    "
+                                    v-bind="
+                                        withoutRole(sortable.handleAttributes)
+                                    "
+                                    :data-value="candidate"
+                                    :class="[
+                                        'fi-badge fi-size-md fi-color fi-color-primary fi-text-color-700 dark:fi-text-color-200',
+                                        {
+                                            'fi-sortable-ghost':
+                                                sortable.isDragging,
+                                        },
+                                    ]"
+                                >
+                                    <span class="fi-badge-label-ctn">
+                                        <TextContent
+                                            :class="[
+                                                'fi-badge-label',
+                                                {
+                                                    'fi-wrapped':
+                                                        p.canOptionLabelsWrap,
+                                                },
+                                            ]"
+                                            :text="labelOf(candidate)"
+                                        />
+                                    </span>
+                                    <button
+                                        type="button"
+                                        :class="[
+                                            'fi-badge-delete-btn',
+                                            { 'fi-disabled': isDisabled },
+                                        ]"
+                                        :disabled="isDisabled"
+                                        :aria-label="
+                                            String(
+                                                p.removeButtonLabel ?? '',
+                                            ).replace(
+                                                ':label',
+                                                plainText(labelOf(candidate)),
+                                            )
+                                        "
+                                        @click.stop="removeValue(candidate)"
+                                    >
+                                        <span
+                                            aria-hidden="true"
+                                            class="fi-badge-delete-btn-icon"
+                                        />
+                                    </button>
+                                </span>
+                            </SortableItem>
+                        </SortableList>
                     </div>
-                    <span v-else class="fi-select-input-placeholder">{{ placeholder }}</span>
+                    <span v-else class="fi-select-input-placeholder">{{
+                        placeholder
+                    }}</span>
                 </div>
 
                 <button
                     v-if="canClear"
                     type="button"
-                    :class="['fi-select-input-value-remove-btn', { 'fi-disabled': isDisabled }]"
+                    :class="[
+                        'fi-select-input-value-remove-btn',
+                        { 'fi-disabled': isDisabled },
+                    ]"
                     :aria-label="p.clearButtonLabel"
                     :disabled="isDisabled"
                     @click.stop="emit('commit', null)"
@@ -206,22 +303,55 @@ const isOptionDisabled = (option: { value: string; isDisabled: boolean }) =>
                     :side-offset="8"
                     class="fi-dropdown-panel fi-scrollable"
                 >
-                    <div v-if="p.isSearchable" class="fi-select-input-search-ctn">
-                        <SelectInput class="fi-input" :aria-label="p.searchLabel" :placeholder="plainText(p.searchPrompt)" />
+                    <div
+                        v-if="p.isSearchable"
+                        class="fi-select-input-search-ctn"
+                    >
+                        <SelectInput
+                            class="fi-input"
+                            :aria-label="p.searchLabel"
+                            :placeholder="plainText(p.searchPrompt)"
+                        />
                     </div>
 
-                    <div v-if="hasReachedMaxItems" class="fi-select-input-max-items-message">{{ p.maxItemsMessage }}</div>
+                    <div
+                        v-if="hasReachedMaxItems"
+                        class="fi-select-input-max-items-message"
+                    >
+                        {{ p.maxItemsMessage }}
+                    </div>
 
-                    <div v-if="searchState.isSearching || searchState.hasSearchError" class="fi-select-input-message" role="status">
+                    <div
+                        v-if="
+                            searchState.isSearching ||
+                            searchState.hasSearchError
+                        "
+                        class="fi-select-input-message"
+                        role="status"
+                    >
                         {{ message }}
                     </div>
-                    <SelectEmpty v-else class="fi-select-input-message">{{ message }}</SelectEmpty>
+                    <SelectEmpty v-else class="fi-select-input-message">{{
+                        message
+                    }}</SelectEmpty>
 
                     <SelectList>
                         <template #render="{ props: listProps }">
-                            <ul v-bind="listProps" :class="hasGroups ? 'fi-select-input-options-ctn' : 'fi-dropdown-list'">
-                                <template v-for="[group, options] in groups" :key="group ?? ''">
-                                    <template v-if="group === null && !hasGroups">
+                            <ul
+                                v-bind="listProps"
+                                :class="
+                                    hasGroups
+                                        ? 'fi-select-input-options-ctn'
+                                        : 'fi-dropdown-list'
+                                "
+                            >
+                                <template
+                                    v-for="[group, options] in groups"
+                                    :key="group ?? ''"
+                                >
+                                    <template
+                                        v-if="group === null && !hasGroups"
+                                    >
                                         <SelectItem
                                             v-for="option in options"
                                             :key="option.value"
@@ -229,66 +359,132 @@ const isOptionDisabled = (option: { value: string; isDisabled: boolean }) =>
                                             :label="plainText(option.label)"
                                             :disabled="isOptionDisabled(option)"
                                         >
-                                            <template #render="{ props: itemProps, state: itemState }">
+                                            <template
+                                                #render="{
+                                                    props: itemProps,
+                                                    state: itemState,
+                                                }"
+                                            >
                                                 <li
                                                     v-bind="itemProps"
                                                     :class="[
                                                         'fi-dropdown-list-item',
                                                         'fi-select-input-option',
-                                                        { 'fi-selected': itemState.highlighted, 'fi-disabled': itemState.disabled },
+                                                        {
+                                                            'fi-selected':
+                                                                itemState.highlighted,
+                                                            'fi-disabled':
+                                                                itemState.disabled,
+                                                        },
                                                     ]"
                                                 >
-                                                    <TextContent :text="option.label" />
+                                                    <TextContent
+                                                        :text="option.label"
+                                                    />
                                                 </li>
                                             </template>
                                         </SelectItem>
                                     </template>
-                                    <li v-else-if="group === null" role="presentation">
-                                        <ul class="fi-dropdown-list" role="presentation">
+                                    <li
+                                        v-else-if="group === null"
+                                        role="presentation"
+                                    >
+                                        <ul
+                                            class="fi-dropdown-list"
+                                            role="presentation"
+                                        >
                                             <SelectItem
                                                 v-for="option in options"
                                                 :key="option.value"
                                                 :value="option.value"
                                                 :label="plainText(option.label)"
-                                                :disabled="isOptionDisabled(option)"
+                                                :disabled="
+                                                    isOptionDisabled(option)
+                                                "
                                             >
-                                                <template #render="{ props: itemProps, state: itemState }">
+                                                <template
+                                                    #render="{
+                                                        props: itemProps,
+                                                        state: itemState,
+                                                    }"
+                                                >
                                                     <li
                                                         v-bind="itemProps"
                                                         :class="[
                                                             'fi-dropdown-list-item',
                                                             'fi-select-input-option',
-                                                            { 'fi-selected': itemState.highlighted, 'fi-disabled': itemState.disabled },
+                                                            {
+                                                                'fi-selected':
+                                                                    itemState.highlighted,
+                                                                'fi-disabled':
+                                                                    itemState.disabled,
+                                                            },
                                                         ]"
                                                     >
-                                                        <TextContent :text="option.label" />
+                                                        <TextContent
+                                                            :text="option.label"
+                                                        />
                                                     </li>
                                                 </template>
                                             </SelectItem>
                                         </ul>
                                     </li>
                                     <SelectGroup v-else>
-                                        <template #render="{ props: groupProps }">
-                                            <li v-bind="groupProps" class="fi-select-input-option-group">
-                                                <SelectGroupLabel class="fi-dropdown-header">{{ group }}</SelectGroupLabel>
+                                        <template
+                                            #render="{ props: groupProps }"
+                                        >
+                                            <li
+                                                v-bind="groupProps"
+                                                class="fi-select-input-option-group"
+                                            >
+                                                <SelectGroupLabel
+                                                    class="fi-dropdown-header"
+                                                    >{{
+                                                        group
+                                                    }}</SelectGroupLabel
+                                                >
                                                 <ul class="fi-dropdown-list">
                                                     <SelectItem
                                                         v-for="option in options"
                                                         :key="option.value"
                                                         :value="option.value"
-                                                        :label="plainText(option.label)"
-                                                        :disabled="isOptionDisabled(option)"
+                                                        :label="
+                                                            plainText(
+                                                                option.label,
+                                                            )
+                                                        "
+                                                        :disabled="
+                                                            isOptionDisabled(
+                                                                option,
+                                                            )
+                                                        "
                                                     >
-                                                        <template #render="{ props: itemProps, state: itemState }">
+                                                        <template
+                                                            #render="{
+                                                                props: itemProps,
+                                                                state: itemState,
+                                                            }"
+                                                        >
                                                             <li
-                                                                v-bind="itemProps"
+                                                                v-bind="
+                                                                    itemProps
+                                                                "
                                                                 :class="[
                                                                     'fi-dropdown-list-item',
                                                                     'fi-select-input-option',
-                                                                    { 'fi-selected': itemState.highlighted, 'fi-disabled': itemState.disabled },
+                                                                    {
+                                                                        'fi-selected':
+                                                                            itemState.highlighted,
+                                                                        'fi-disabled':
+                                                                            itemState.disabled,
+                                                                    },
                                                                 ]"
                                                             >
-                                                                <TextContent :text="option.label" />
+                                                                <TextContent
+                                                                    :text="
+                                                                        option.label
+                                                                    "
+                                                                />
                                                             </li>
                                                         </template>
                                                     </SelectItem>

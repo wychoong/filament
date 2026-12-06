@@ -12,6 +12,7 @@ import {
 } from '../../../core/fields.ts'
 import type { ComponentNode } from '../../../core/types.ts'
 import { useFieldState } from '../../context.ts'
+import { SortableItem, SortableList, withoutTabStop } from '../../sortable.ts'
 import Action from '../actions/Action.vue'
 import FieldWrapper from './FieldWrapper.vue'
 import InputWrapper from './InputWrapper.vue'
@@ -19,8 +20,8 @@ import { useAccessibilityAttributes, useLiveUpdates } from './field.ts'
 
 /**
  * A key-value field, with the markup of `KeyValue::toEmbeddedHtml()`: a table of key and value inputs, the
- * component's add, delete and reorder actions (run in the browser, as Alpine runs them), and the hidden move up /
- * move down buttons of reorderable rows.
+ * component's add, delete and reorder actions (run in the browser, as Alpine runs them), rows reorderable by
+ * dragging the handle, from the handle with the keyboard, or with the hidden move up / move down buttons.
  */
 const props = defineProps<{ node: ComponentNode }>()
 
@@ -54,6 +55,8 @@ function update(nextRows: KeyValueRow[]): void {
     setState(nextState)
     live.onChange(previous)
 }
+
+const rowIds = computed(() => rows.value.map((row) => String(row.id)))
 
 const rowLabel = (row: KeyValueRow | undefined) =>
     row?.key || String(p.value.reordering?.row ?? '')
@@ -128,84 +131,144 @@ function edit(id: number, part: 'key' | 'value', event: Event): void {
                     </thead>
 
                     <tbody>
-                        <tr v-for="(row, index) in rows" :key="row.id">
-                            <td v-if="p.isReorderable" class="fi-has-action">
-                                <div
-                                    class="fi-fo-key-value-table-row-sortable-handle"
-                                >
-                                    <Action
-                                        :node="p.reorderAction"
-                                        :click-handler="() => {}"
-                                        tabindex="-1"
-                                    />
-                                </div>
-                                <div class="fi-sr-only">
-                                    <button
-                                        type="button"
-                                        tabindex="-1"
-                                        data-reorder-direction="up"
-                                        :disabled="index === 0"
-                                        @click="move(index, index - 1)"
-                                    >
-                                        {{ p.moveUpLabel }}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        tabindex="-1"
-                                        data-reorder-direction="down"
-                                        :disabled="index === rows.length - 1"
-                                        @click="move(index, index + 1)"
-                                    >
-                                        {{ p.moveDownLabel }}
-                                    </button>
-                                </div>
-                            </td>
-
-                            <td>
-                                <input
-                                    :aria-label="p.keyLabel"
-                                    :disabled="!p.canEditKeys || isDisabled"
-                                    :placeholder="p.keyPlaceholder ?? undefined"
-                                    type="text"
-                                    :value="row.key"
-                                    class="fi-input"
-                                    @input="edit(row.id, 'key', $event)"
-                                    @blur="live.onBlur"
-                                />
-                            </td>
-
-                            <td>
-                                <input
-                                    :aria-label="p.valueLabel"
-                                    :disabled="!p.canEditValues || isDisabled"
-                                    :placeholder="
-                                        p.valuePlaceholder ?? undefined
+                        <SortableList
+                            :ids="rowIds"
+                            :is-enabled="
+                                Boolean(p.isReorderable) &&
+                                !isDisabled &&
+                                rows.length > 1
+                            "
+                            :get-label="
+                                (id: string) =>
+                                    rowLabel(
+                                        rows.find(
+                                            (row) => String(row.id) === id,
+                                        ),
+                                    )
+                            "
+                            :messages="{ position: p.reordering?.position }"
+                            @reorder="
+                                (keys: string[], draggedKey: string) =>
+                                    move(
+                                        rowIds.indexOf(draggedKey),
+                                        keys.indexOf(draggedKey),
+                                    )
+                            "
+                        >
+                            <SortableItem
+                                v-for="(row, index) in rows"
+                                :id="String(row.id)"
+                                :key="row.id"
+                                v-slot="sortable"
+                            >
+                                <tr
+                                    :ref="sortable.itemRef"
+                                    :class="
+                                        sortable.isDragging
+                                            ? 'fi-sortable-ghost'
+                                            : undefined
                                     "
-                                    type="text"
-                                    :value="row.value"
-                                    class="fi-input"
-                                    @input="edit(row.id, 'value', $event)"
-                                    @blur="live.onBlur"
-                                />
-                            </td>
+                                >
+                                    <td
+                                        v-if="p.isReorderable"
+                                        class="fi-has-action"
+                                    >
+                                        <div
+                                            class="fi-fo-key-value-table-row-sortable-handle"
+                                        >
+                                            <Action
+                                                :ref="sortable.handleRef"
+                                                v-bind="
+                                                    withoutTabStop(
+                                                        sortable.handleAttributes,
+                                                    )
+                                                "
+                                                :node="p.reorderAction"
+                                                :click-handler="() => {}"
+                                            />
+                                        </div>
+                                        <div class="fi-sr-only">
+                                            <button
+                                                type="button"
+                                                tabindex="-1"
+                                                data-reorder-direction="up"
+                                                :disabled="index === 0"
+                                                @click="move(index, index - 1)"
+                                            >
+                                                {{ p.moveUpLabel }}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                tabindex="-1"
+                                                data-reorder-direction="down"
+                                                :disabled="
+                                                    index === rows.length - 1
+                                                "
+                                                @click="move(index, index + 1)"
+                                            >
+                                                {{ p.moveDownLabel }}
+                                            </button>
+                                        </div>
+                                    </td>
 
-                            <td v-if="p.deleteAction" class="fi-has-action">
-                                <div>
-                                    <Action
-                                        :node="p.deleteAction"
-                                        :click-handler="
-                                            () =>
-                                                update(
-                                                    withoutKeyValueRow(
-                                                        rows,
-                                                        row.id,
-                                                    ),
-                                                )
-                                        "
-                                    />
-                                </div>
-                            </td>
-                        </tr>
+                                    <td>
+                                        <input
+                                            :aria-label="p.keyLabel"
+                                            :disabled="
+                                                !p.canEditKeys || isDisabled
+                                            "
+                                            :placeholder="
+                                                p.keyPlaceholder ?? undefined
+                                            "
+                                            type="text"
+                                            :value="row.key"
+                                            class="fi-input"
+                                            @input="edit(row.id, 'key', $event)"
+                                            @blur="live.onBlur"
+                                        />
+                                    </td>
+
+                                    <td>
+                                        <input
+                                            :aria-label="p.valueLabel"
+                                            :disabled="
+                                                !p.canEditValues || isDisabled
+                                            "
+                                            :placeholder="
+                                                p.valuePlaceholder ?? undefined
+                                            "
+                                            type="text"
+                                            :value="row.value"
+                                            class="fi-input"
+                                            @input="
+                                                edit(row.id, 'value', $event)
+                                            "
+                                            @blur="live.onBlur"
+                                        />
+                                    </td>
+
+                                    <td
+                                        v-if="p.deleteAction"
+                                        class="fi-has-action"
+                                    >
+                                        <div>
+                                            <Action
+                                                :node="p.deleteAction"
+                                                :click-handler="
+                                                    () =>
+                                                        update(
+                                                            withoutKeyValueRow(
+                                                                rows,
+                                                                row.id,
+                                                            ),
+                                                        )
+                                                "
+                                            />
+                                        </div>
+                                    </td>
+                                </tr>
+                            </SortableItem>
+                        </SortableList>
                     </tbody>
                 </table>
 

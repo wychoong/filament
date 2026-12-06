@@ -264,3 +264,28 @@ it('edits every simple and choice field in the browser', function (string $panel
         ->assertSee('"keywords":["laravel","vue"]')
         ->assertNoJavaScriptErrors();
 })->with(['react', 'vue'])->group('browser');
+
+it('reorders key-value rows from the handle with the keyboard in the browser', function (string $panel): void {
+    Artisan::call('filament:assets');
+
+    $rows = '.fi-fo-key-value-table tbody tr';
+    $keys = "Array.from(document.querySelectorAll('{$rows} td:nth-child(2) input')).map((input) => input.value).join(',')";
+
+    $page = visit("/{$panel}/fields")
+        ->type("{$rows}:first-child td:nth-child(2) input", 'first')
+        ->click('.fi-fo-key-value-add-action-ctn button')
+        ->type("{$rows}:nth-child(2) td:nth-child(2) input", 'second')
+        ->assertScript($keys, 'first,second')
+        ->assertPresent("{$rows}:nth-child(2) .fi-fo-key-value-table-row-sortable-handle [aria-roledescription=\"sortable\"]");
+
+    $handle = "{$rows}:nth-child(2) .fi-fo-key-value-table-row-sortable-handle [aria-roledescription=\"sortable\"]";
+
+    $page->keys($handle, ['Space'])
+        ->wait(0.5)
+        ->keys($handle, ['ArrowUp'])
+        ->wait(0.5)
+        ->keys($handle, ['Space'])
+        ->wait(0.5)
+        ->assertScript($keys, 'second,first')
+        ->assertNoJavaScriptErrors();
+})->with(['react', 'vue'])->group('browser');

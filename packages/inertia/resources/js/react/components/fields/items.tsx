@@ -1,5 +1,19 @@
 import { Popover, PopoverContent } from '@ui-sdk/react/popover'
 import { useEffect, useState, type ReactNode } from 'react'
+import {
+    blockPickerAlign,
+    blockPickerGroups,
+    type BlockPickerNode,
+    itemActionMount,
+    itemReorderLabels,
+    type ItemNode,
+    type ItemsLayout,
+    itemsPrefix,
+    orderItems,
+    readItemCollapsed,
+    storeItemCollapsed,
+    syncCollapsedItems,
+} from '../../../core/items.ts'
 import type { ComponentNode, Text } from '../../../core/types.ts'
 import { useModalLevel, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
@@ -7,7 +21,6 @@ import {
     classNames,
     isFilled,
     parseStyle,
-    plainText,
     textProps,
 } from '../../utilities.tsx'
 import { Action, type ActionNode } from '../actions/action.tsx'
@@ -21,54 +34,6 @@ import { Icon } from '../icon.tsx'
 import { BareSchemaComponent, Schema } from '../schema.tsx'
 import { FieldWrapper, useAccessibilityAttributes } from './field-wrapper.tsx'
 
-type ItemNode = {
-    key: string
-    reorderLabel?: string
-    label: Text
-    number: number | null
-    icon?: string | null
-    block?: string
-    isCollapsed: boolean
-    collapseKey: string | null
-    preview?: { html: string } | null
-    moveUpAction: ActionNode | null
-    moveDownAction: ActionNode | null
-    editAction?: ActionNode | null
-    cloneAction: ActionNode | null
-    deleteAction: ActionNode | null
-    extraActions: ActionNode[]
-    addBetweenAction: ActionNode | null
-    cells?: Array<{
-        key: string | null
-        isHidden: boolean
-        verticalAlignment: string | null
-    }> | null
-}
-
-type BlockPickerNode = {
-    blocks: Array<{
-        name: string
-        label: Text
-        icon: string | null
-        group: string | null
-    }>
-    gridAttributes: { class: string | null; style: string | null }
-    widthClass: string | null
-    isSearchable: boolean
-    searchPrompt: string | null
-    noSearchResultsMessage: Text
-}
-
-function readCollapsed(item: ItemNode): boolean {
-    if (!item.collapseKey) {
-        return item.isCollapsed
-    }
-
-    const stored = window.localStorage.getItem(item.collapseKey)
-
-    return stored === null ? item.isCollapsed : stored === 'true'
-}
-
 /**
  * Runs one of the field's own actions (add, delete, clone, move, reorder) through the page's action endpoint, so the
  * server changes the items as it does under Livewire; `extraArguments` are added to the action's own (the block to
@@ -78,19 +43,15 @@ function useRunItemAction() {
     const { mountAction } = usePage()
     const nestingIndex = useModalLevel()
 
-    return (action: ActionNode, extraArguments: Record<string, unknown> = {}) => {
-        if (!action.mount || action.isDisabled) {
-            return
-        }
+    return (
+        action: ActionNode,
+        extraArguments: Record<string, unknown> = {},
+    ) => {
+        const mount = itemActionMount(action, extraArguments)
 
-        mountAction(
-            {
-                ...action.mount,
-                arguments: { ...action.mount.arguments, ...extraArguments },
-            },
-            action.opensModal,
-            nestingIndex,
-        )
+        if (mount) {
+            mountAction(mount, action.opensModal, nestingIndex)
+        }
     }
 }
 
@@ -123,21 +84,11 @@ function BlockPicker({
         null,
     )
     const [search, setSearch] = useState('')
-    const needle = search.trim().toLowerCase()
-    const visibleBlocks = picker.blocks.filter(
-        (block) =>
-            !needle || plainText(block.label).toLowerCase().includes(needle),
+    const needle = search.trim()
+    const { visibleBlocks, groups, hasGroups } = blockPickerGroups(
+        picker.blocks,
+        search,
     )
-    const groups = new Map<string, typeof visibleBlocks>()
-
-    for (const block of visibleBlocks) {
-        groups.set(block.group ?? '', [
-            ...(groups.get(block.group ?? '') ?? []),
-            block,
-        ])
-    }
-
-    const hasGroups = picker.blocks.some((block) => isFilled(block.group))
 
     const choose = (name: string) => {
         setIsOpen(false)
@@ -166,13 +117,7 @@ function BlockPicker({
                 {picker.blocks.length > 0 && (
                     <PopoverContent
                         side="bottom"
-                        align={
-                            alignment === 'start' || alignment === 'left'
-                                ? 'start'
-                                : alignment === 'end' || alignment === 'right'
-                                  ? 'end'
-                                  : 'center'
-                        }
+                        align={blockPickerAlign(alignment)}
                         sideOffset={8}
                         anchor={triggerElement}
                         className={classNames(
@@ -184,7 +129,9 @@ function BlockPicker({
                             {picker.isSearchable && (
                                 <div className="fi-fo-builder-block-picker-search-ctn">
                                     <input
-                                        aria-label={picker.searchPrompt ?? undefined}
+                                        aria-label={
+                                            picker.searchPrompt ?? undefined
+                                        }
                                         placeholder={
                                             picker.searchPrompt ?? undefined
                                         }
@@ -213,60 +160,58 @@ function BlockPicker({
                                 }
                                 style={
                                     hasGroups
-                                        ? parseStyle(picker.gridAttributes.style)
+                                        ? parseStyle(
+                                              picker.gridAttributes.style,
+                                          )
                                         : undefined
                                 }
                             >
-                                {[...groups.entries()].map(
-                                    ([group, blocks]) => (
-                                        <div
-                                            key={group}
-                                            role={group ? 'group' : undefined}
-                                            aria-label={group || undefined}
-                                            className={
-                                                hasGroups
-                                                    ? 'fi-fo-builder-block-picker-group'
-                                                    : (picker.gridAttributes
-                                                          .class ?? undefined)
-                                            }
-                                            style={
-                                                hasGroups
-                                                    ? undefined
-                                                    : parseStyle(
-                                                          picker.gridAttributes
-                                                              .style,
-                                                      )
-                                            }
-                                        >
-                                            {group && (
-                                                <div className="fi-fo-builder-block-picker-group-label">
-                                                    {group}
-                                                </div>
-                                            )}
-                                            {blocks.map((block) => (
-                                                <button
-                                                    key={block.name}
-                                                    type="button"
-                                                    className="fi-dropdown-list-item fi-color fi-color-gray"
-                                                    onClick={() =>
-                                                        choose(block.name)
-                                                    }
-                                                >
-                                                    <Icon
-                                                        icon={block.icon}
-                                                        className="fi-color fi-color-gray fi-text-color-500"
-                                                    />
-                                                    <span
-                                                        className="fi-dropdown-list-item-label"
-                                                        {...textProps(
-                                                            block.label,
-                                                        )}
-                                                    />
-                                                </button>
-                                            ))}
-                                        </div>
-                                    ),
-                                )}
+                                {groups.map(([group, blocks]) => (
+                                    <div
+                                        key={group}
+                                        role={group ? 'group' : undefined}
+                                        aria-label={group || undefined}
+                                        className={
+                                            hasGroups
+                                                ? 'fi-fo-builder-block-picker-group'
+                                                : (picker.gridAttributes
+                                                      .class ?? undefined)
+                                        }
+                                        style={
+                                            hasGroups
+                                                ? undefined
+                                                : parseStyle(
+                                                      picker.gridAttributes
+                                                          .style,
+                                                  )
+                                        }
+                                    >
+                                        {group && (
+                                            <div className="fi-fo-builder-block-picker-group-label">
+                                                {group}
+                                            </div>
+                                        )}
+                                        {blocks.map((block) => (
+                                            <button
+                                                key={block.name}
+                                                type="button"
+                                                className="fi-dropdown-list-item fi-color fi-color-gray"
+                                                onClick={() =>
+                                                    choose(block.name)
+                                                }
+                                            >
+                                                <Icon
+                                                    icon={block.icon}
+                                                    className="fi-color fi-color-gray fi-text-color-500"
+                                                />
+                                                <span
+                                                    className="fi-dropdown-list-item-label"
+                                                    {...textProps(block.label)}
+                                                />
+                                            </button>
+                                        ))}
+                                    </div>
+                                ))}
                             </div>
 
                             {picker.isSearchable &&
@@ -300,15 +245,8 @@ export function Items({ node }: FilamentComponentProps) {
     const props = node.props
     const accessibilityAttributes = useAccessibilityAttributes(node)
     const items: ItemNode[] = props.items ?? []
-    const layout: 'index' | 'simple' | 'table' | 'builder' = props.layout
-    const prefix =
-        layout === 'builder'
-            ? 'fi-fo-builder'
-            : layout === 'simple'
-              ? 'fi-fo-simple-repeater'
-              : layout === 'table'
-                ? 'fi-fo-table-repeater'
-                : 'fi-fo-repeater'
+    const layout: ItemsLayout = props.layout
+    const prefix = itemsPrefix(layout)
     const runItemAction = useRunItemAction()
     const itemKeys = items.map((item) => item.key).join('\u0000')
     // A dropped item's new place is shown at once; the field's `reorder` action then answers with the saved order.
@@ -316,18 +254,9 @@ export function Items({ node }: FilamentComponentProps) {
 
     useEffect(() => setPendingOrder(null), [itemKeys])
 
-    const orderedItems = pendingOrder
-        ? [...items].sort(
-              (a, b) => pendingOrder.indexOf(a.key) - pendingOrder.indexOf(b.key),
-          )
-        : items
+    const orderedItems = orderItems(items, pendingOrder)
     const reorderAction = props.reorderAction as ActionNode | null
-    const labelsByKey = new Map(
-        items.map((item) => [
-            item.key,
-            item.reorderLabel ?? props.reordering?.item ?? item.key,
-        ]),
-    )
+    const labelsByKey = itemReorderLabels(items, props.reordering?.item)
     // Dragging an item by its handle, or picking it up from the handle with the keyboard, runs the field's `reorder`
     // action with the new order, as Blade's `x-sortable` does.
     const sortableList = (children: ReactNode) => (
@@ -348,27 +277,20 @@ export function Items({ node }: FilamentComponentProps) {
         </SortableList>
     )
     const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
-        Object.fromEntries(items.map((item) => [item.key, readCollapsed(item)])),
+        Object.fromEntries(
+            items.map((item) => [item.key, readItemCollapsed(item)]),
+        ),
     )
 
     // New items start expanded (or as the server says); removed ones are forgotten.
     useEffect(() => {
-        setCollapsed((current) =>
-            Object.fromEntries(
-                items.map((item) => [
-                    item.key,
-                    item.key in current ? current[item.key] : readCollapsed(item),
-                ]),
-            ),
-        )
+        setCollapsed((current) => syncCollapsedItems(items, current))
     }, [itemKeys])
 
     const setItemCollapsed = (item: ItemNode, isCollapsed: boolean) => {
         setCollapsed((current) => ({ ...current, [item.key]: isCollapsed }))
 
-        if (item.collapseKey) {
-            window.localStorage.setItem(item.collapseKey, String(isCollapsed))
-        }
+        storeItemCollapsed(item, isCollapsed)
     }
 
     const setAllCollapsed = (isCollapsed: boolean) => {
@@ -431,10 +353,16 @@ export function Items({ node }: FilamentComponentProps) {
                 content: <ItemAction action={action} />,
             })),
             item.editAction
-                ? { key: 'edit', content: <ItemAction action={item.editAction} /> }
+                ? {
+                      key: 'edit',
+                      content: <ItemAction action={item.editAction} />,
+                  }
                 : null,
             item.cloneAction
-                ? { key: 'clone', content: <ItemAction action={item.cloneAction} /> }
+                ? {
+                      key: 'clone',
+                      content: <ItemAction action={item.cloneAction} />,
+                  }
                 : null,
             item.deleteAction
                 ? {
@@ -503,7 +431,9 @@ export function Items({ node }: FilamentComponentProps) {
             (props.isReorderableWithButtons || Boolean(props.reorderAction))
         const hasActionsColumn = items.some(
             (item) =>
-                item.cloneAction || item.deleteAction || item.extraActions.length,
+                item.cloneAction ||
+                item.deleteAction ||
+                item.extraActions.length,
         )
 
         return outer(
@@ -537,7 +467,10 @@ export function Items({ node }: FilamentComponentProps) {
                                         key={index}
                                         scope="col"
                                         className={classNames(
-                                            { 'fi-wrapped': column.canHeaderWrap },
+                                            {
+                                                'fi-wrapped':
+                                                    column.canHeaderWrap,
+                                            },
                                             column.alignment
                                                 ? `fi-align-${column.alignment}`
                                                 : null,
@@ -555,7 +488,9 @@ export function Items({ node }: FilamentComponentProps) {
                                             />
                                         ) : (
                                             <>
-                                                <span {...textProps(column.label)} />
+                                                <span
+                                                    {...textProps(column.label)}
+                                                />
                                                 {column.isMarkedAsRequired && (
                                                     <>
                                                         <sup
@@ -566,7 +501,10 @@ export function Items({ node }: FilamentComponentProps) {
                                                         </sup>
                                                         <span className="fi-sr-only">
                                                             {' '}
-                                                            {props.labels?.requiredMark}
+                                                            {
+                                                                props.labels
+                                                                    ?.requiredMark
+                                                            }
                                                         </span>
                                                     </>
                                                 )}
@@ -588,69 +526,104 @@ export function Items({ node }: FilamentComponentProps) {
                         </tr>
                     </thead>
                     <tbody>
-                        {sortableList(orderedItems.map((item) => {
-                            const components =
-                                schemas[item.key]?.components ?? []
+                        {sortableList(
+                            orderedItems.map((item) => {
+                                const components =
+                                    schemas[item.key]?.components ?? []
 
-                            return (
-                                <SortableItem key={item.key} id={item.key}>
-                                {(sortable) => (
-                                <tr
-                                    ref={sortable.itemRef}
-                                    className={sortable.isDragging ? 'fi-sortable-ghost' : undefined}
-                                >
-                                    {hasReorderColumn && (
-                                        <td>
-                                            {startActions(item, sortable).length > 0 && (
-                                                <div className="fi-fo-table-repeater-actions">
-                                                    {renderEntries(startActions(item, sortable), 'div')}
-                                                </div>
-                                            )}
-                                        </td>
-                                    )}
-                                    {(item.cells ?? []).map((cell, index) => {
-                                        const component = components.find(
-                                            (candidate) => candidate.key === cell.key,
-                                        )
-
-                                        if (cell.isHidden) {
-                                            return component ? (
-                                                <BareSchemaComponent
-                                                    key={index}
-                                                    node={component}
-                                                />
-                                            ) : null
-                                        }
-
-                                        return component ? (
-                                            <td
-                                                key={index}
+                                return (
+                                    <SortableItem key={item.key} id={item.key}>
+                                        {(sortable) => (
+                                            <tr
+                                                ref={sortable.itemRef}
                                                 className={
-                                                    cell.verticalAlignment
-                                                        ? `fi-vertical-align-${cell.verticalAlignment}`
+                                                    sortable.isDragging
+                                                        ? 'fi-sortable-ghost'
                                                         : undefined
                                                 }
                                             >
-                                                <BareSchemaComponent node={component} />
-                                            </td>
-                                        ) : (
-                                            <td key={index} className="fi-hidden" />
-                                        )
-                                    })}
-                                    {hasActionsColumn && (
-                                        <td>
-                                            {endActions(item).length > 0 && (
-                                                <div className="fi-fo-table-repeater-actions">
-                                                    {renderEntries(endActions(item), 'div')}
-                                                </div>
-                                            )}
-                                        </td>
-                                    )}
-                                </tr>
-                                )}
-                                </SortableItem>
-                            )
-                        }))}
+                                                {hasReorderColumn && (
+                                                    <td>
+                                                        {startActions(
+                                                            item,
+                                                            sortable,
+                                                        ).length > 0 && (
+                                                            <div className="fi-fo-table-repeater-actions">
+                                                                {renderEntries(
+                                                                    startActions(
+                                                                        item,
+                                                                        sortable,
+                                                                    ),
+                                                                    'div',
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                )}
+                                                {(item.cells ?? []).map(
+                                                    (cell, index) => {
+                                                        const component =
+                                                            components.find(
+                                                                (candidate) =>
+                                                                    candidate.key ===
+                                                                    cell.key,
+                                                            )
+
+                                                        if (cell.isHidden) {
+                                                            return component ? (
+                                                                <BareSchemaComponent
+                                                                    key={index}
+                                                                    node={
+                                                                        component
+                                                                    }
+                                                                />
+                                                            ) : null
+                                                        }
+
+                                                        return component ? (
+                                                            <td
+                                                                key={index}
+                                                                className={
+                                                                    cell.verticalAlignment
+                                                                        ? `fi-vertical-align-${cell.verticalAlignment}`
+                                                                        : undefined
+                                                                }
+                                                            >
+                                                                <BareSchemaComponent
+                                                                    node={
+                                                                        component
+                                                                    }
+                                                                />
+                                                            </td>
+                                                        ) : (
+                                                            <td
+                                                                key={index}
+                                                                className="fi-hidden"
+                                                            />
+                                                        )
+                                                    },
+                                                )}
+                                                {hasActionsColumn && (
+                                                    <td>
+                                                        {endActions(item)
+                                                            .length > 0 && (
+                                                            <div className="fi-fo-table-repeater-actions">
+                                                                {renderEntries(
+                                                                    endActions(
+                                                                        item,
+                                                                    ),
+                                                                    'div',
+                                                                )}
+                                                            </div>
+                                                        )}
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        )}
+                                    </SortableItem>
+                                )
+                            }),
+                        )}
                     </tbody>
                 </table>
             ),
@@ -667,31 +640,45 @@ export function Items({ node }: FilamentComponentProps) {
                     )}
                     style={parseStyle(props.gridAttributes?.style)}
                 >
-                    {sortableList(orderedItems.map((item) => (
-                        <SortableItem key={item.key} id={item.key}>
-                        {(sortable) => {
-                        const actions = [...startActions(item, sortable), ...endActions(item)]
+                    {sortableList(
+                        orderedItems.map((item) => (
+                            <SortableItem key={item.key} id={item.key}>
+                                {(sortable) => {
+                                    const actions = [
+                                        ...startActions(item, sortable),
+                                        ...endActions(item),
+                                    ]
 
-                        return (
-                            <li
-                                ref={sortable.itemRef}
-                                className={classNames('fi-fo-simple-repeater-item', {
-                                    'fi-sortable-ghost': sortable.isDragging,
-                                })}
-                            >
-                                <div className="fi-fo-simple-repeater-item-content">
-                                    <Schema schema={schemas[item.key]} />
-                                </div>
-                                {actions.length > 0 && (
-                                    <ul className="fi-fo-simple-repeater-item-actions">
-                                        {renderEntries(actions, 'li')}
-                                    </ul>
-                                )}
-                            </li>
-                        )
-                        }}
-                        </SortableItem>
-                    )))}
+                                    return (
+                                        <li
+                                            ref={sortable.itemRef}
+                                            className={classNames(
+                                                'fi-fo-simple-repeater-item',
+                                                {
+                                                    'fi-sortable-ghost':
+                                                        sortable.isDragging,
+                                                },
+                                            )}
+                                        >
+                                            <div className="fi-fo-simple-repeater-item-content">
+                                                <Schema
+                                                    schema={schemas[item.key]}
+                                                />
+                                            </div>
+                                            {actions.length > 0 && (
+                                                <ul className="fi-fo-simple-repeater-item-actions">
+                                                    {renderEntries(
+                                                        actions,
+                                                        'li',
+                                                    )}
+                                                </ul>
+                                            )}
+                                        </li>
+                                    )
+                                }}
+                            </SortableItem>
+                        )),
+                    )}
                 </ul>
             ),
         )
@@ -729,7 +716,9 @@ export function Items({ node }: FilamentComponentProps) {
             {items.length > 0 && (
                 <ul
                     className={classNames(
-                        layout === 'builder' ? null : props.gridAttributes?.class,
+                        layout === 'builder'
+                            ? null
+                            : props.gridAttributes?.class,
                         `${prefix}-items`,
                     )}
                     style={
@@ -738,192 +727,255 @@ export function Items({ node }: FilamentComponentProps) {
                             : parseStyle(props.gridAttributes?.style)
                     }
                 >
-                    {sortableList(orderedItems.flatMap((item, index) => {
-                        const isCollapsed = Boolean(collapsed[item.key])
-                        const end = endActions(item)
-                        const hasLabel = isFilled(item.label)
-                        const renderItem = (sortable: SortableItemState) => {
-                        const start = startActions(item, sortable)
-                        const hasHeader =
-                            props.hasItemHeaders &&
-                            (start.length > 0 ||
-                                hasLabel ||
-                                Boolean(item.icon) ||
-                                end.length > 0 ||
-                                props.isCollapsible)
+                    {sortableList(
+                        orderedItems.flatMap((item, index) => {
+                            const isCollapsed = Boolean(collapsed[item.key])
+                            const end = endActions(item)
+                            const hasLabel = isFilled(item.label)
+                            const renderItem = (
+                                sortable: SortableItemState,
+                            ) => {
+                                const start = startActions(item, sortable)
+                                const hasHeader =
+                                    props.hasItemHeaders &&
+                                    (start.length > 0 ||
+                                        hasLabel ||
+                                        Boolean(item.icon) ||
+                                        end.length > 0 ||
+                                        props.isCollapsible)
 
-                        return (
-                            <li
-                                ref={sortable.itemRef}
-                                className={classNames(`${prefix}-item`, {
-                                    [`${prefix}-item-has-header`]: hasHeader,
-                                    'fi-collapsed': isCollapsed,
-                                    'fi-sortable-ghost': sortable.isDragging,
-                                })}
-                            >
-                                {hasHeader && (
-                                    <div
-                                        className={`${prefix}-item-header`}
-                                        onClick={
-                                            props.isCollapsible
-                                                ? () =>
-                                                      setItemCollapsed(
-                                                          item,
-                                                          !isCollapsed,
-                                                      )
-                                                : undefined
-                                        }
-                                    >
-                                        {start.length > 0 && (
-                                            <ul className={`${prefix}-item-header-start-actions`}>
-                                                {renderEntries(start, 'li')}
-                                            </ul>
-                                        )}
-
-                                        {item.icon && (
-                                            <Icon
-                                                icon={item.icon}
-                                                className={`${prefix}-item-header-icon`}
-                                            />
-                                        )}
-
-                                        {hasLabel && (
-                                            <HeadingTag
-                                                className={classNames(
-                                                    `${prefix}-item-header-label`,
-                                                    {
-                                                        'fi-truncated':
-                                                            props.isItemLabelTruncated,
-                                                    },
-                                                )}
-                                            >
-                                                <span {...textProps(item.label)} />
-                                                {item.number !== null &&
-                                                    ` ${item.number}`}
-                                            </HeadingTag>
-                                        )}
-
-                                        {(end.length > 0 ||
-                                            props.isCollapsible) && (
-                                            <ul className={`${prefix}-item-header-end-actions`}>
-                                                {renderEntries(end, 'li')}
-                                                {props.isCollapsible && (
-                                                    <li
-                                                        className={`${prefix}-item-header-collapsible-actions`}
-                                                        onClick={(event) => {
-                                                            event.stopPropagation()
-                                                            setItemCollapsed(
-                                                                item,
-                                                                !isCollapsed,
-                                                            )
-                                                        }}
-                                                    >
-                                                        <div className={`${prefix}-item-header-collapse-action`}>
-                                                            <Action
-                                                                node={props.collapseAction}
-                                                                onClick={() => {}}
-                                                            />
-                                                        </div>
-                                                        <div className={`${prefix}-item-header-expand-action`}>
-                                                            <Action
-                                                                node={props.expandAction}
-                                                                onClick={() => {}}
-                                                            />
-                                                        </div>
-                                                    </li>
-                                                )}
-                                            </ul>
-                                        )}
-                                    </div>
-                                )}
-
-                                <div
-                                    className={classNames(`${prefix}-item-content`, {
-                                        [`${prefix}-item-content-has-preview`]:
-                                            Boolean(item.preview),
-                                    })}
-                                    style={isCollapsed ? { display: 'none' } : undefined}
-                                >
-                                    {item.preview ? (
-                                        <>
-                                            <div
-                                                className={classNames(
-                                                    'fi-fo-builder-item-preview',
-                                                    {
-                                                        'fi-interactive':
-                                                            props.hasInteractiveBlockPreviews,
-                                                    },
-                                                )}
-                                                dangerouslySetInnerHTML={{
-                                                    __html: item.preview.html,
-                                                }}
-                                            />
-                                            {item.editAction &&
-                                                !props.hasInteractiveBlockPreviews && (
-                                                    <div
-                                                        className="fi-fo-builder-item-preview-edit-overlay"
-                                                        role="button"
-                                                        onClick={(event) => {
-                                                            event.stopPropagation()
-                                                            runItemAction(item.editAction!)
-                                                        }}
-                                                    />
-                                                )}
-                                        </>
-                                    ) : (
-                                        <Schema schema={schemas[item.key]} />
-                                    )}
-                                </div>
-                            </li>
-                        )
-                        }
-
-                        const entries = [
-                            <SortableItem key={item.key} id={item.key}>
-                                {renderItem}
-                            </SortableItem>,
-                        ]
-
-                        if (index < items.length - 1) {
-                            if (item.addBetweenAction) {
-                                entries.push(
+                                return (
                                     <li
-                                        key={`${item.key}-add-between`}
-                                        className={`${prefix}-add-between-items-ctn`}
+                                        ref={sortable.itemRef}
+                                        className={classNames(
+                                            `${prefix}-item`,
+                                            {
+                                                [`${prefix}-item-has-header`]:
+                                                    hasHeader,
+                                                'fi-collapsed': isCollapsed,
+                                                'fi-sortable-ghost':
+                                                    sortable.isDragging,
+                                            },
+                                        )}
                                     >
-                                        <div className={`${prefix}-add-between-items`}>
-                                            {layout === 'builder' ? (
-                                                <div className="fi-fo-builder-block-picker-ctn">
-                                                    <BlockPicker
-                                                        trigger={item.addBetweenAction}
-                                                        picker={props.blockPicker}
-                                                        afterItem={item.key}
+                                        {hasHeader && (
+                                            <div
+                                                className={`${prefix}-item-header`}
+                                                onClick={
+                                                    props.isCollapsible
+                                                        ? () =>
+                                                              setItemCollapsed(
+                                                                  item,
+                                                                  !isCollapsed,
+                                                              )
+                                                        : undefined
+                                                }
+                                            >
+                                                {start.length > 0 && (
+                                                    <ul
+                                                        className={`${prefix}-item-header-start-actions`}
+                                                    >
+                                                        {renderEntries(
+                                                            start,
+                                                            'li',
+                                                        )}
+                                                    </ul>
+                                                )}
+
+                                                {item.icon && (
+                                                    <Icon
+                                                        icon={item.icon}
+                                                        className={`${prefix}-item-header-icon`}
                                                     />
-                                                </div>
+                                                )}
+
+                                                {hasLabel && (
+                                                    <HeadingTag
+                                                        className={classNames(
+                                                            `${prefix}-item-header-label`,
+                                                            {
+                                                                'fi-truncated':
+                                                                    props.isItemLabelTruncated,
+                                                            },
+                                                        )}
+                                                    >
+                                                        <span
+                                                            {...textProps(
+                                                                item.label,
+                                                            )}
+                                                        />
+                                                        {item.number !== null &&
+                                                            ` ${item.number}`}
+                                                    </HeadingTag>
+                                                )}
+
+                                                {(end.length > 0 ||
+                                                    props.isCollapsible) && (
+                                                    <ul
+                                                        className={`${prefix}-item-header-end-actions`}
+                                                    >
+                                                        {renderEntries(
+                                                            end,
+                                                            'li',
+                                                        )}
+                                                        {props.isCollapsible && (
+                                                            <li
+                                                                className={`${prefix}-item-header-collapsible-actions`}
+                                                                onClick={(
+                                                                    event,
+                                                                ) => {
+                                                                    event.stopPropagation()
+                                                                    setItemCollapsed(
+                                                                        item,
+                                                                        !isCollapsed,
+                                                                    )
+                                                                }}
+                                                            >
+                                                                <div
+                                                                    className={`${prefix}-item-header-collapse-action`}
+                                                                >
+                                                                    <Action
+                                                                        node={
+                                                                            props.collapseAction
+                                                                        }
+                                                                        onClick={() => {}}
+                                                                    />
+                                                                </div>
+                                                                <div
+                                                                    className={`${prefix}-item-header-expand-action`}
+                                                                >
+                                                                    <Action
+                                                                        node={
+                                                                            props.expandAction
+                                                                        }
+                                                                        onClick={() => {}}
+                                                                    />
+                                                                </div>
+                                                            </li>
+                                                        )}
+                                                    </ul>
+                                                )}
+                                            </div>
+                                        )}
+
+                                        <div
+                                            className={classNames(
+                                                `${prefix}-item-content`,
+                                                {
+                                                    [`${prefix}-item-content-has-preview`]:
+                                                        Boolean(item.preview),
+                                                },
+                                            )}
+                                            style={
+                                                isCollapsed
+                                                    ? { display: 'none' }
+                                                    : undefined
+                                            }
+                                        >
+                                            {item.preview ? (
+                                                <>
+                                                    <div
+                                                        className={classNames(
+                                                            'fi-fo-builder-item-preview',
+                                                            {
+                                                                'fi-interactive':
+                                                                    props.hasInteractiveBlockPreviews,
+                                                            },
+                                                        )}
+                                                        dangerouslySetInnerHTML={{
+                                                            __html: item.preview
+                                                                .html,
+                                                        }}
+                                                    />
+                                                    {item.editAction &&
+                                                        !props.hasInteractiveBlockPreviews && (
+                                                            <div
+                                                                className="fi-fo-builder-item-preview-edit-overlay"
+                                                                role="button"
+                                                                onClick={(
+                                                                    event,
+                                                                ) => {
+                                                                    event.stopPropagation()
+                                                                    runItemAction(
+                                                                        item.editAction!,
+                                                                    )
+                                                                }}
+                                                            />
+                                                        )}
+                                                </>
                                             ) : (
-                                                <ItemAction action={item.addBetweenAction} />
+                                                <Schema
+                                                    schema={schemas[item.key]}
+                                                />
                                             )}
                                         </div>
-                                    </li>,
-                                )
-                            } else if (isFilled(props.labelBetweenItems)) {
-                                entries.push(
-                                    <li
-                                        key={`${item.key}-label-between`}
-                                        className={`${prefix}-label-between-items-ctn`}
-                                    >
-                                        <div className={`${prefix}-label-between-items-divider-before`} />
-                                        <span className={`${prefix}-label-between-items`}>
-                                            {props.labelBetweenItems}
-                                        </span>
-                                        <div className={`${prefix}-label-between-items-divider-after`} />
-                                    </li>,
+                                    </li>
                                 )
                             }
-                        }
 
-                        return entries
-                    }))}
+                            const entries = [
+                                <SortableItem key={item.key} id={item.key}>
+                                    {renderItem}
+                                </SortableItem>,
+                            ]
+
+                            if (index < items.length - 1) {
+                                if (item.addBetweenAction) {
+                                    entries.push(
+                                        <li
+                                            key={`${item.key}-add-between`}
+                                            className={`${prefix}-add-between-items-ctn`}
+                                        >
+                                            <div
+                                                className={`${prefix}-add-between-items`}
+                                            >
+                                                {layout === 'builder' ? (
+                                                    <div className="fi-fo-builder-block-picker-ctn">
+                                                        <BlockPicker
+                                                            trigger={
+                                                                item.addBetweenAction
+                                                            }
+                                                            picker={
+                                                                props.blockPicker
+                                                            }
+                                                            afterItem={item.key}
+                                                        />
+                                                    </div>
+                                                ) : (
+                                                    <ItemAction
+                                                        action={
+                                                            item.addBetweenAction
+                                                        }
+                                                    />
+                                                )}
+                                            </div>
+                                        </li>,
+                                    )
+                                } else if (isFilled(props.labelBetweenItems)) {
+                                    entries.push(
+                                        <li
+                                            key={`${item.key}-label-between`}
+                                            className={`${prefix}-label-between-items-ctn`}
+                                        >
+                                            <div
+                                                className={`${prefix}-label-between-items-divider-before`}
+                                            />
+                                            <span
+                                                className={`${prefix}-label-between-items`}
+                                            >
+                                                {props.labelBetweenItems}
+                                            </span>
+                                            <div
+                                                className={`${prefix}-label-between-items-divider-after`}
+                                            />
+                                        </li>,
+                                    )
+                                }
+                            }
+
+                            return entries
+                        }),
+                    )}
                 </ul>
             )}
         </>,
