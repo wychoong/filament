@@ -42,7 +42,9 @@ const toggle = () => {
 const hasHeading = computed(() => isFilled(p.value.heading))
 const hasDescription = computed(() => isFilled(p.value.description))
 const afterHeader = computed(() => props.node.schemas?.after_header)
-const hasAfterHeader = computed(() => Boolean(afterHeader.value?.components?.length))
+const hasAfterHeader = computed(() =>
+    Boolean(afterHeader.value?.components?.length),
+)
 const hasHeader = computed(
     () =>
         Boolean(p.value.icon) ||
@@ -56,11 +58,17 @@ const footer = computed(() => props.node.schemas?.footer)
 const hasContent = computed(() => Boolean(content.value?.components?.length))
 const hasFooter = computed(() => Boolean(footer.value?.components?.length))
 const contentId = computed(() =>
-    p.value.id && (hasContent.value || hasFooter.value) ? `${p.value.id}-content` : undefined,
+    p.value.id && (hasContent.value || hasFooter.value)
+        ? `${p.value.id}-content`
+        : undefined,
 )
-const headingId = computed(() => (p.value.id && hasHeading.value ? `${p.value.id}-heading` : undefined))
+const headingId = computed(() =>
+    p.value.id && hasHeading.value ? `${p.value.id}-heading` : undefined,
+)
 const descriptionId = computed(() =>
-    p.value.id && hasDescription.value ? `${p.value.id}-description` : undefined,
+    p.value.id && hasDescription.value
+        ? `${p.value.id}-description`
+        : undefined,
 )
 
 const onHeaderClick = (event: MouseEvent) => {
@@ -77,11 +85,18 @@ const onHeaderClick = (event: MouseEvent) => {
     <div :id="p.id ?? undefined" class="fi-sc-section">
         <div v-if="isFilled(p.label)" class="fi-sc-section-label-ctn">
             <ChildSchema :node="node" name="before_label" />
-            <TextContent tag="div" class="fi-sc-section-label" :text="p.label" />
+            <TextContent
+                tag="div"
+                class="fi-sc-section-label"
+                :text="p.label"
+            />
             <ChildSchema :node="node" name="after_label" />
         </div>
 
-        <div v-if="node.schemas?.above_content" class="fi-sc-section-content-slot">
+        <div
+            v-if="node.schemas?.above_content"
+            class="fi-sc-section-content-slot"
+        >
             <ChildSchema :node="node" name="above_content" />
         </div>
 
@@ -103,17 +118,27 @@ const onHeaderClick = (event: MouseEvent) => {
                 },
             ]"
         >
-            <header v-if="hasHeader" class="fi-section-header" @click="onHeaderClick">
+            <header
+                v-if="hasHeader"
+                class="fi-section-header"
+                @click="onHeaderClick"
+            >
                 <Icon :icon="p.icon" :size="p.iconSize" :class="p.iconClass" />
 
                 <div
                     v-if="hasHeading || hasDescription || hasAfterHeader"
                     :class="[
                         'fi-section-header-content',
-                        { 'fi-section-header-content-has-heading': hasHeading || hasDescription },
+                        {
+                            'fi-section-header-content-has-heading':
+                                hasHeading || hasDescription,
+                        },
                     ]"
                 >
-                    <div v-if="hasHeading || hasDescription" class="fi-section-header-text-ctn">
+                    <div
+                        v-if="hasHeading || hasDescription"
+                        class="fi-section-header-text-ctn"
+                    >
                         <TextContent
                             v-if="hasHeading"
                             :id="headingId"
@@ -130,7 +155,10 @@ const onHeaderClick = (event: MouseEvent) => {
                         />
                     </div>
 
-                    <div v-if="hasAfterHeader" class="fi-section-header-after-ctn">
+                    <div
+                        v-if="hasAfterHeader"
+                        class="fi-section-header-after-ctn"
+                    >
                         <Schema :schema="afterHeader" />
                     </div>
                 </div>
@@ -148,7 +176,11 @@ const onHeaderClick = (event: MouseEvent) => {
                 </button>
             </header>
 
-            <div v-if="hasContent || hasFooter" :id="contentId" class="fi-section-content-ctn">
+            <div
+                v-if="hasContent || hasFooter"
+                :id="contentId"
+                class="fi-section-content-ctn"
+            >
                 <Schema :schema="content" />
 
                 <footer v-if="hasFooter" class="fi-section-footer">

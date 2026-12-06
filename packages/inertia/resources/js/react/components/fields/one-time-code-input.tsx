@@ -1,5 +1,9 @@
 import { OTPInput, OTPInputSlot } from '@ui-sdk/react/otp-input'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
+import {
+    createOneTimeCodeSubmitter,
+    oneTimeCodeValue,
+} from '../../../core/fields.ts'
 import { useFieldState } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import { isFilled, parseStyle, plainText } from '../../utilities.tsx'
@@ -21,38 +25,16 @@ export function OneTimeCodeInput({ node }: FilamentComponentProps) {
     const accessibilityAttributes = useAccessibilityAttributes(node)
     const live = useLiveUpdates(node)
     const containerRef = useRef<HTMLDivElement>(null)
-    const lastSubmitted = useRef<string | null>(null)
+    const [submitter] = useState(() =>
+        createOneTimeCodeSubmitter(() => containerRef.current),
+    )
     const length = Number(props.length ?? 6)
     const isDisabled = Boolean(props.isDisabled)
     const isReadOnly = Boolean(props.isReadOnly)
-    const value = String(state ?? '')
-        .replace(/\D/g, '')
-        .slice(0, length)
+    const value = oneTimeCodeValue(state, length)
 
-    const submitIfComplete = (code: string) => {
-        if (!props.shouldSubmitOnCompletion || code.length < length) {
-            lastSubmitted.current = null
-
-            return
-        }
-
-        if (code === lastSubmitted.current) {
-            return
-        }
-
-        lastSubmitted.current = code
-
-        // After the store has the code, as the Alpine component waits for Livewire's state.
-        setTimeout(() => {
-            const form = containerRef.current?.closest('form')
-
-            if (!form || (!form.noValidate && !form.reportValidity())) {
-                return
-            }
-
-            form.requestSubmit()
-        })
-    }
+    const submitIfComplete = (code: string) =>
+        submitter.commit(code, length, Boolean(props.shouldSubmitOnCompletion))
 
     return (
         <FieldWrapper node={node}>
@@ -79,7 +61,7 @@ export function OneTimeCodeInput({ node }: FilamentComponentProps) {
                         live.onChange(state)
 
                         if (code.length < length) {
-                            lastSubmitted.current = null
+                            submitter.reset()
                         }
                     }}
                     onValueCommit={submitIfComplete}

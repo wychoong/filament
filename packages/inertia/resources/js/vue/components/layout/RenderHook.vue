@@ -8,5 +8,8 @@ defineProps<{ node: ComponentNode }>()
 </script>
 
 <template>
-    <div v-if="(node.props.html as string | null)?.trim()" v-html="node.props.html" />
+    <div
+        v-if="(node.props.html as string | null)?.trim()"
+        v-html="node.props.html"
+    />
 </template>

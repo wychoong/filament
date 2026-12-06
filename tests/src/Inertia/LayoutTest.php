@@ -1,5 +1,6 @@
 <?php
 
+use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\InertiaTestCase;
@@ -126,3 +127,25 @@ it('lays out every component and walks a wizard in the browser', function (): vo
         ->assertNoJavaScriptErrors()
         ->screenshot(filename: 'inertia-layout', fullPage: true);
 })->group('browser');
+
+it('lays out the callout, flex, fused group, empty state, image, list and HTML in the browser', function (string $panel): void {
+    Artisan::call('filament:assets');
+
+    // The Vue front end renders a placeholder for a component it does not have yet, instead of the server refusing.
+    ComponentRegistry::checkViews(false);
+    $this->beforeApplicationDestroyed(fn () => ComponentRegistry::checkViews(null));
+
+    // The page's wizard is walked by the test above (React only until the Vue front end has the wizard), so console
+    // errors are not asserted here: the Vue placeholder logs one for it.
+    visit("/{$panel}/layout")
+        ->assertSee('Heads up')
+        ->assertPresent('.fi-callout')
+        ->assertPresent('.fi-sc-flex')
+        ->assertPresent('.fi-sc-fused-group')
+        ->assertSee('Address')
+        ->assertSee('No projects')
+        ->assertPresent('.fi-sc-empty-state .fi-empty-state')
+        ->assertSee('Second item')
+        ->assertSeeIn('.fixture-html', 'Bold HTML')
+        ->screenshot(filename: "inertia-layout-components-{$panel}", fullPage: true);
+})->with(['react', 'vue'])->group('browser');

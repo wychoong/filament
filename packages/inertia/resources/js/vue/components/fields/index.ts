@@ -4,6 +4,7 @@ import CheckboxList from './CheckboxList.vue'
 import DateTimePicker from './DateTimePicker.vue'
 import Hidden from './Hidden.vue'
 import KeyValue from './KeyValue.vue'
+import OneTimeCodeInput from './OneTimeCodeInput.vue'
 import Radio from './Radio.vue'
 import Select from './Select.vue'
 import Slider from './Slider.vue'
@@ -20,6 +21,7 @@ export const fieldComponents = {
     'filament-forms::components.date-time-picker': DateTimePicker,
     'filament-forms::components.hidden': Hidden,
     'filament-forms::components.key-value': KeyValue,
+    'filament-forms::components.one-time-code-input': OneTimeCodeInput,
     'filament-forms::components.radio': Radio,
     'filament-forms::components.select': Select,
     'filament-forms::components.slider': Slider,

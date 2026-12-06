@@ -246,3 +246,53 @@ export function formatFileSize(bytes: number): string {
 
     return `${size.toFixed(size >= 100 ? 0 : 1)} ${units[unit]}`
 }
+
+/** A one-time code input's value: the state's digits, at most `length` of them. */
+export function oneTimeCodeValue(state: unknown, length: number): string {
+    return String(state ?? '')
+        .replace(/\D/g, '')
+        .slice(0, length)
+}
+
+/**
+ * `submitOnCompletion()`: submits the form around the input once every digit is filled, once per code, after the
+ * store has the code (as the Alpine component waits for Livewire's state), unless the form's own validation refuses.
+ * `reset()` forgets the last submitted code when a digit is removed.
+ */
+export function createOneTimeCodeSubmitter(
+    getElement: () => HTMLElement | null | undefined,
+): {
+    commit: (code: string, length: number, shouldSubmit: boolean) => void
+    reset: () => void
+} {
+    let lastSubmitted: string | null = null
+
+    return {
+        commit(code, length, shouldSubmit) {
+            if (!shouldSubmit || code.length < length) {
+                lastSubmitted = null
+
+                return
+            }
+
+            if (code === lastSubmitted) {
+                return
+            }
+
+            lastSubmitted = code
+
+            setTimeout(() => {
+                const form = getElement()?.closest('form')
+
+                if (!form || (!form.noValidate && !form.reportValidity())) {
+                    return
+                }
+
+                form.requestSubmit()
+            })
+        },
+        reset() {
+            lastSubmitted = null
+        },
+    }
+}

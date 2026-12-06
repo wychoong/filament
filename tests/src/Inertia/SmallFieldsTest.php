@@ -1,5 +1,6 @@
 <?php
 
+use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tests\Fixtures\Inertia\Http\ParseMultipartBody;
 use Filament\Tests\Fixtures\Models\Post;
@@ -182,3 +183,31 @@ it('enters a one-time code that submits the form, picks a polymorphic record and
         ->screenshot(filename: 'inertia-small-fields')
         ->assertNoJavaScriptErrors();
 })->group('browser');
+
+it('enters a one-time code that submits the form, with the polymorphic select, in the browser', function (string $panel): void {
+    Artisan::call('filament:assets');
+
+    Post::factory()->create(['title' => 'Release notes']);
+
+    Storage::fake('public');
+    Storage::fake('local');
+
+    // The Vue front end renders a placeholder for a component it does not have yet, instead of the server refusing.
+    ComponentRegistry::checkViews(false);
+    $this->beforeApplicationDestroyed(fn () => ComponentRegistry::checkViews(null));
+
+    // The badge reordering and the avatar upload are walked by the test above (React only until the Vue front end
+    // has them), so console errors are not asserted here: the Vue placeholder logs one for the upload.
+    $page = visit("/{$panel}/small-fields")
+        ->assertPresent('.fi-one-time-code-input-ctn > .fi-one-time-code-input-digit:nth-child(4)');
+
+    $page->select('[id="form.imageable_type"]', Post::class)
+        ->assertPresent('[id="form.imageable_id"]')
+        ->select('[id="form.imageable_id"]', '1');
+
+    $page->click('.fi-one-time-code-input-ctn')
+        ->keys('.fi-one-time-code-input-ctn input', ['0', '4', '2', '7'])
+        ->assertSee('Saved')
+        ->assertSee('"code":"0427"')
+        ->assertSee('"imageable_id":1');
+})->with(['react', 'vue'])->group('browser');

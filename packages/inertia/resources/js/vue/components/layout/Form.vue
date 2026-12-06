@@ -19,7 +19,12 @@ const onSubmit = () => {
 </script>
 
 <template>
-    <form :id="node.props.id ?? undefined" class="fi-sc-form" novalidate @submit.prevent="onSubmit">
+    <form
+        :id="node.props.id ?? undefined"
+        class="fi-sc-form"
+        novalidate
+        @submit.prevent="onSubmit"
+    >
         <ChildSchema :node="node" name="header" />
         <ChildSchema :node="node" />
         <ChildSchema :node="node" name="footer" />

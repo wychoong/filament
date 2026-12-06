@@ -14,14 +14,21 @@ defineProps<{ node: ComponentNode }>()
         :class="[
             'fi-sc-fieldset',
             'fi-fieldset',
-            { 'fi-fieldset-label-hidden': node.props.isLabelHidden, 'fi-fieldset-not-contained': !node.props.isContained },
+            {
+                'fi-fieldset-label-hidden': node.props.isLabelHidden,
+                'fi-fieldset-not-contained': !node.props.isContained,
+            },
         ]"
     >
         <legend v-if="isFilled(node.props.label)">
             <TextContent :text="node.props.label" />
             <template v-if="node.props.isMarkedAsRequired">
-                <sup aria-hidden="true" class="fi-fieldset-label-required-mark">*</sup>
-                <span class="fi-sr-only"> {{ node.props.requiredMarkLabel }}</span>
+                <sup aria-hidden="true" class="fi-fieldset-label-required-mark"
+                    >*</sup
+                >
+                <span class="fi-sr-only">
+                    {{ node.props.requiredMarkLabel }}</span
+                >
             </template>
         </legend>
         <ChildSchema :node="node" />

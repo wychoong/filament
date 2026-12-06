@@ -11,7 +11,9 @@ import Tooltip from '../Tooltip.vue'
 const props = defineProps<{ node: ComponentNode }>()
 
 const label = computed(() =>
-    isFilled(props.node.props.ariaLabel) ? props.node.props.ariaLabel : props.node.props.tooltip,
+    isFilled(props.node.props.ariaLabel)
+        ? props.node.props.ariaLabel
+        : props.node.props.tooltip,
 )
 </script>
 
@@ -28,5 +30,10 @@ const label = computed(() =>
             />
         </template>
     </Tooltip>
-    <span v-if="isFilled(label)" role="img" class="fi-sr-only" :aria-label="plainText(label)" />
+    <span
+        v-if="isFilled(label)"
+        role="img"
+        class="fi-sr-only"
+        :aria-label="plainText(label)"
+    />
 </template>

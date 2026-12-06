@@ -163,3 +163,30 @@ test('colour pickers use the element of their format', () => {
     assert.equal(colorPickerTag('unknown'), 'hex-color-picker')
     assert.equal(colorPickerTag(null), 'hex-color-picker')
 })
+
+import { createOneTimeCodeSubmitter, oneTimeCodeValue } from '../../packages/inertia/resources/js/core/fields.ts'
+
+test('one-time code: digits only, and the form submitted once per complete code', async () => {
+    assert.equal(oneTimeCodeValue('12a34567', 6), '123456')
+    assert.equal(oneTimeCodeValue(null, 4), '')
+
+    let submits = 0
+    const form = { noValidate: true, requestSubmit: () => submits++ }
+    const submitter = createOneTimeCodeSubmitter(() => ({ closest: () => form }))
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 5))
+
+    submitter.commit('123', 4, true)
+    submitter.commit('1234', 4, false)
+    await tick()
+    assert.equal(submits, 0)
+
+    submitter.commit('1234', 4, true)
+    submitter.commit('1234', 4, true)
+    await tick()
+    assert.equal(submits, 1)
+
+    submitter.reset()
+    submitter.commit('1234', 4, true)
+    await tick()
+    assert.equal(submits, 2)
+})
