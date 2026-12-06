@@ -856,7 +856,43 @@ class Gadget extends Model
             'settings' => 'array',
             'tags' => 'array',
             'labels' => 'array',
+            'related_task_ids' => 'array',
         ];
+    }
+}
+PHP
+
+mkdir -p app/Filament/Tables
+
+cat > app/Filament/Tables/TasksTable.php <<'PHP'
+<?php
+
+namespace App\Filament\Tables;
+
+use App\Models\Task;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Table;
+
+/**
+ * The tasks table of the gadget form's table selects.
+ */
+class TasksTable
+{
+    public static function configure(Table $table): Table
+    {
+        return $table
+            ->query(Task::query())
+            ->columns([
+                TextColumn::make('title')->searchable()->sortable(),
+                TextColumn::make('status')->badge(),
+                TextColumn::make('priority')->sortable(),
+            ])
+            ->filters([
+                SelectFilter::make('status')->options(['todo' => 'To do', 'doing' => 'Doing', 'done' => 'Done']),
+            ])
+            ->defaultSort('title')
+            ->paginated([5, 10]);
     }
 }
 PHP
@@ -894,6 +930,8 @@ return new class extends Migration
             $table->nullableMorphs('owner');
             $table->json('labels')->nullable();
             $table->string('avatar')->nullable();
+            $table->unsignedBigInteger('featured_task_id')->nullable();
+            $table->json('related_task_ids')->nullable();
             $table->timestamps();
         });
     }
@@ -909,6 +947,7 @@ use App\Filament\Resources\Gadgets\Pages\CreateGadget;
 use App\Filament\Resources\Gadgets\Pages\EditGadget;
 use App\Filament\Resources\Gadgets\Pages\ListGadgets;
 use App\Filament\Resources\Gadgets\Pages\ViewGadget;
+use App\Filament\Tables\TasksTable;
 use App\Models\Gadget;
 use App\Models\Task;
 use App\Models\User;
@@ -921,11 +960,13 @@ use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\MarkdownEditor;
+use Filament\Forms\Components\ModalTableSelect;
 use Filament\Forms\Components\MorphToSelect;
 use Filament\Forms\Components\OneTimeCodeInput;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TableSelect;
 use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -1041,6 +1082,20 @@ class GadgetResource extends Resource
                                 ->disk('public')
                                 ->directory('avatars'),
                         ]),
+                    Step::make('Links')
+                        ->icon(Heroicon::OutlinedLink)
+                        ->schema([
+                            TableSelect::make('featured_task_id')
+                                ->label('Featured task')
+                                ->tableConfiguration(TasksTable::class),
+                            ModalTableSelect::make('related_task_ids')
+                                ->label('Related tasks')
+                                ->tableConfiguration(TasksTable::class)
+                                ->multiple()
+                                ->maxItems(5)
+                                ->badge()
+                                ->getOptionLabelsUsing(fn (array $values): array => Task::query()->whereKey($values)->pluck('title', 'id')->all()),
+                        ]),
                 ])
                     ->skippable()
                     ->persistStepInQueryString(),
@@ -1128,6 +1183,8 @@ class GadgetResource extends Resource
                     ->collapsible(),
             ])
             ->defaultGroup('category')
+            // Reordered through the resource's reorder route (`POST gadgets/reorder`).
+            ->reorderable('sort')
             ->recordActions([
                 ViewAction::make(),
                 EditAction::make(),
