@@ -9,7 +9,7 @@ bin/setup-inertia-demo.sh                     # creates ../filament-inertia-demo
 cd ../filament-inertia-demo && php artisan serve
 ```
 
-`bin/setup-inertia-demo.sh --vue` serves the same demo with the Vue front end (`->vue()`, round 8; since round 11 it renders every built-in component React does, see "Vue adapter, round 11").
+`bin/setup-inertia-demo.sh --themed` gives the panel a different look from PHP only (theming tokens, round 12). `bin/setup-inertia-demo.sh --vue` serves the same demo with the Vue front end (`->vue()`, round 8; since round 11 it renders every built-in component React does, see "Vue adapter, round 11").
 
 The script creates a Laravel application next to the repository (or in the directory given as its argument), with comments and subtasks relation managers on the task edit page (shown as tabs; subtasks with a badge, an icon and a filter) and a dashboard with a stats overview widget (with a sparkline), a table widget and a bar chart widget with a filter, a kitchen-sink `Gadget` resource (round 4 step 7) and a "Gadget cards" page with a columns layout and reordering (round 5), global search over task titles (`mod+k` focuses it) and database notifications (one seeded welcome notification), requires this checkout's packages through a Composer path repository, uses SQLite, writes a `->react()` panel with a `Task` resource (search, sort, filter and pagination; create and edit with a `live()` field and a `When` condition; delete with confirmation; a record action with a modal form; a bulk action), seeds a user and publishes the prebuilt assets with `php artisan filament:assets`, so no npm build runs in the application. It prints the URL (`http://127.0.0.1:8000/admin`) and the login (`demo@example.com` / `password`). Re-running it updates the packages, the demo files and the assets and keeps the data; `--fresh` starts over; `--without-livewire` installs `filament/filament` and `filament/inertia` only, so `livewire/livewire` is not in `vendor`; `--without-inertia` installs `filament/livewire` instead and serves the panel with Livewire. `bin/check-install-states.sh` builds the three install states with this script and runs HTTP-level checks in each (see "Composer split"). Extra Composer flags go in `DEMO_COMPOSER_FLAGS` (`--prefer-source` where GitHub's archive downloads are blocked).
 
@@ -802,7 +802,7 @@ Item 6 stopped after column groups and summaries. Resume with item 6's remaining
 
 ## Round 10: custom components
 
-Tier 2 of the agreed design (see "Custom components and theming"), for React and Vue: an application or a plugin builds **only its own component files**, Filament's prebuilt bundle is never recompiled, and the component runs on the bundle's own React or Vue, Inertia adapter and Filament contexts. There is no JavaScript full-build tier (no `viteEntry()` compiling Filament's source in the application), as decided with the user. Theming tokens are the next round.
+Tier 2 of the agreed design (see "Custom components and theming"), for React and Vue: an application or a plugin builds **only its own component files**, Filament's prebuilt bundle is never recompiled, and the component runs on the bundle's own React or Vue, Inertia adapter and Filament contexts. There is no JavaScript full-build tier (no `viteEntry()` compiling Filament's source in the application), as decided with the user. Theming tokens followed in round 12.
 
 ### Writing, building, registering and scaffolding a component
 
@@ -1060,6 +1060,107 @@ Gzipped sizes are summed per file. React's entry grew by 2.6 KB from the code th
 
 All eleven items are done. Next, outside this round's brief: theming tokens (not started, as asked), the shared gaps above, and a Vue panel in `bin/check-install-states.sh`.
 
+## Round 12: theming tokens
+
+The "tokens, no build" tier of the agreed theming design (see "Custom components and theming"): a panel changes its look from PHP alone, through CSS variables that Filament's shipped CSS reads, for Livewire, React and Vue panels alike (the CSS is shared). The full overhaul stays the CSS-only custom theme (`make:filament-theme`); there is no JavaScript build tier.
+
+### Audit: what the shipped CSS reads from variables
+
+`packages/panels/dist/theme.css` (Tailwind v4.3.5, the stylesheet every panel loads) declares Tailwind's theme in `@layer theme` (`:root, :host`), and its utilities reference those variables with `var()` (`--spacing` 1255 times, `--radius-lg` 113, `--text-sm` 132, `--font-weight-medium` 137, …); the palette is `var(--gray-950)` and so on through Filament's `@theme inline` mapping. An unlayered `:root { … }` rule, which is what the panel emits, wins over the layered declarations. Each row was checked in Chromium on the demo's task edit page, in the React panel and in a Livewire-only install, light and dark (`audit.mjs` in the session scratchpad: it reads a real element's computed style, adds the unlayered rule, and reads it again), before any change in this round.
+
+| Token | Variable(s) behind it | What it visibly changes (element measured) | Works with the shipped CSS as it was |
+| --- | --- | --- | --- |
+| Palette (`->colors()`) | `--{primary,gray,danger,…}-{50…950}` | everything coloured; `gray` is every neutral: text, borders, muted surfaces, hover states (`.fi-btn` background, `.fi-body` background, heading colour) | yes (unchanged API) |
+| Radius | `--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-xl` | badges (md), buttons and inputs (lg), sections, tables, modals (xl): 8px → 16px on `.fi-btn` and `.fi-input-wrp`, 12px → 32px on `.fi-section` | yes |
+| Density | `--spacing` | every padding, gap, margin, width and height from the spacing scale, icons and control heights included: 0.25rem → 0.2rem made `.fi-btn` 36px → 32.8px high, `.fi-input-wrp` 36px → 28.8px, section padding 24px → 19.2px, icons 24px → 19.2px | yes |
+| Sans font (`->font()`) | `--font-family` (inside `--font-sans`) | body text | yes (unchanged API) |
+| Mono / serif font (`->monoFont()`, `->serifFont()`) | `--font-family-mono`, `--font-family-serif` | `fi-font-mono` / `fi-font-serif` text | yes in the CSS; **the Inertia root view did not emit them**, so mono text in React and Vue panels fell back to the sans font (`var()` of an undefined variable invalidates the whole `font-family`); fixed this round |
+| Font sizes and weights | `--text-{xs…3xl}` (+ `--line-height`), `--font-weight-*`, `--tracking-*`, `--leading-*` | `.fi-btn` 14px → 16px, weight 500 → 800, heading tracking | yes; not wrapped in the API (see "Not offered") |
+| Content widths | `--container-*` | `->maxContentWidth()` (`.fi-main` 1280px → 480px for `7xl`) | yes; already set from PHP through the width classes |
+| Sidebar width | `--sidebar-width`, `--sidebar-collapsed-width` | sidebar | yes; already `->sidebarWidth()` |
+| Top bar height | `--topbar-height` | none from `:root`: the CSS declares it on `.fi-body`, which shadows a `:root` value | no |
+| Shadows | `--shadow-*` | none: Tailwind inlines shadows (`--tw-shadow:0 1px 3px 0 var(--tw-shadow-color,#0000001a)…`) | no |
+| Breakpoints | `--breakpoint-*` | none: media queries are compiled to lengths (`@media (min-width:64rem)`) and cannot read variables | no |
+| Transition duration | `--default-transition-duration` | none on controls: they use explicit `duration-75` | no (not a theming value) |
+| Page background | none: `.fi-body` was `bg-gray-50 dark:bg-gray-950` | only through `--gray-50` / `--gray-950`, which are also hover and muted surfaces | no |
+| Card surface | none: sections, tables, modals… were `bg-white dark:bg-gray-900` | `--color-white` changes light cards but also dark mode's text (`dark:text-white`: the heading turned red in dark mode), so it cannot be a surface token | no |
+
+### CSS source change (part 2)
+
+Two surface variables, read by the CSS with defaults equal to the colours the surfaces had, so default rendering does not move:
+
+- `packages/support/resources/css/base.css` (base layer) defines `:root { --background: var(--gray-50); --card: var(--color-white) }` and `.dark { --background: var(--gray-950); --card: var(--gray-900) }`.
+- `.fi-body` (`packages/panels/resources/css/components/layout.css`): `bg-gray-50 … dark:bg-gray-950` became `bg-(--background)`.
+- The 36 rules that were exactly `bg-white … dark:bg-gray-900` became `bg-(--card)`: sections (and the aside's content), table containers, the table's column manager / filters panel and grid records, modal windows and their sticky header and footer, dropdown panels, stats overview stats, the top bar, the sidebar and its mobile header, notifications, wizard and contained tab containers, the sticky form actions, empty states, callouts, the simple layout's card, global search results, the date picker panel, the repeater and repeatable tables, the builder's block picker and add-between buttons, the rich editor's sticky toolbar and custom blocks list, the select's search box, and badge cut-outs on buttons, icon buttons and links (which must match the card behind them). Left out on purpose: `bg-white/90` overlays on uploaded images, native `<option>` backgrounds and the skip link.
+- `packages/panels/dist/theme.css` rebuilt with `npm run build:panels-css` (the committed file was first checked to be byte-identical to a rebuild of the unchanged sources): 720,324 → 717,808 bytes (−2,516: one `background-color` per rule instead of a light rule and a dark rule). No other dist file changed; `bin/build.js` was not run (no JavaScript changed).
+
+**Proof that defaults did not move.** The same three pages (dashboard, task list, task edit with the delete modal open) in light and dark, at deviceScaleFactor 2, in the React demo and in a Livewire-only demo, were captured before the change and after it (with the rebuilt CSS published by `filament:assets`) and compared pixel by pixel with Pillow (`ImageChops.difference`): 10 of the 12 pairs are identical; in the two form-modal pairs of each install the only differing pixels are one table cell, the comment's relative time ("1 minute ago" → "4 minutes ago"), checked by cropping it. The browser tests below also check the default computed values (radii, white card, `gray-900` dark card, 36px controls, Inter) on Livewire, React and Vue panels.
+
+### Token set and PHP API (as shipped)
+
+```php
+$panel
+    ->colors(['primary' => Color::Emerald, 'gray' => Color::Stone]) // unchanged: the palette, all neutrals included
+    ->font('Lora')                                                   // unchanged; ->monoFont(), ->serifFont() too
+    ->radius('xl')                     // 'none' | 'sm' | 'md' | 'lg' (default) | 'xl' | 'full', or a CSS length
+    ->density('compact')               // 'compact' (0.2rem) | 'default' (0.25rem) | 'comfortable' (0.3rem), or a CSS length
+    ->tokens(
+        ['background' => 'oklch(0.96 0.02 85)', 'card' => 'oklch(0.995 0.006 85)'],
+        dark: ['background' => 'oklch(0.17 0.03 250)', 'card' => 'oklch(0.23 0.035 250)'],
+    );
+```
+
+- `radius()` sets `--radius-lg`; `--radius-sm`, `--radius-md` and `--radius-xl` are `calc(R * 0.5)`, `calc(R * 0.75)` and `calc(R * 1.5)`, the ratios of Filament's defaults, so `radius('lg')` gives exactly the default radii and `none` gives square corners everywhere. Pills (`rounded-full`) stay round.
+- `density()` sets Tailwind's `--spacing`. Everything on the spacing scale follows, icons and control heights included; font sizes do not.
+- `tokens()` sets the surface colours, `background` (the page) and `card` (every surface listed above). Light values apply in light mode only, `dark:` values in dark mode only; a token not given for a mode keeps the default there. Calls add up, later values winning.
+- All accept closures. An unknown token name throws `InvalidArgumentException` naming the valid ones (when called, or when a closure is evaluated); a value containing `;`, `{`, `}`, `<`, `>`, `\` or a comment throws too, so a value cannot end the declaration or the `<style>` element.
+- Code: `Filament\Panel\Concerns\HasThemeTokens` (on `Panel`, so driver-neutral; nothing loads Livewire). `getThemeTokensHtml()` (internal, also on `FilamentManager`) renders one `<style>` block, with the CSP nonce when one is set, after Filament's stylesheets; the Livewire layout (`layout/base.blade.php`) and the Inertia root view (`app.blade.php`) both print it. **A panel that sets no token emits nothing**, so its HTML is unchanged:
+
+```html
+<style nonce="…">
+    :root { --radius-sm: calc(0.75rem * 0.5); --radius-md: calc(0.75rem * 0.75); --radius-lg: 0.75rem; --radius-xl: calc(0.75rem * 1.5); --spacing: 0.2rem; }
+    :root:not(.dark) { --background: oklch(0.96 0.02 85); --card: oklch(0.995 0.006 85); }
+    .dark { --background: oklch(0.17 0.03 250); --card: oklch(0.23 0.035 250); }
+</style>
+```
+
+- **No flash on load:** the block is in the server-rendered `<head>`, and dark mode's class is set by the existing inline script before the body renders, so both modes paint with their values. **Inertia visit to another panel:** the root view is not re-rendered on an Inertia visit, so, exactly like the colour variables, the import map and the component map, the first panel's tokens stay until a full page load. Making the Inertia asset version include the panel would force that full load (an open decision, not done).
+- The Inertia root view now also emits `--font-family-mono` / `--font-family-serif` and loads those fonts, as the Livewire layout does.
+
+### The styling contract for custom components
+
+Custom components (round 10) get these variables for free; they are the names to style against so a component follows the panel's theme: `--background`, `--card` (light and dark), `--radius-sm` … `--radius-xl`, `--spacing` (`calc(var(--spacing) * 4)` is Tailwind's `4`), `--font-family` / `--font-family-mono` (or `--font-sans` / `--font-mono` with fallbacks), the palette `--{primary,gray,danger,warning,success,info}-{50…950}`, and the type scale `--text-*` and `--font-weight-*`. The demo's star rating draws its box with `--spacing`, `--radius-lg` and `--background`.
+
+### Not offered, and why
+
+- **Foreground text, border and muted colours as separate tokens.** They are gray palette shades spread over the CSS (`text-gray-950` in 75 rules, `border-gray-200` / `divide-gray-200` and `ring-gray-950/5` in about 70, `bg-gray-50` in 60, many of them hover or state colours), not one or two surfaces, so a token for each would be a broad rewrite. `->colors(['gray' => …])` already re-tints all of them at once (the demo's `--themed` uses `Color::Stone`).
+- **Shadows and breakpoints:** compiled into the CSS (above); they would need the CSS rebuilt to read variables.
+- **Top bar height:** declared on `.fi-body`; offering it would mean emitting a token on another selector or moving the declaration. Left out to keep the set small.
+- **Font sizes, weights, tracking:** they work from `:root` (audit), but are not wrapped in the API, to keep the set small and honest; a custom theme can set them, and they can be added to `tokens()` later without a CSS change.
+
+### Custom theme check (part 7)
+
+`php artisan make:filament-theme admin` in the demo (Vite, `@tailwindcss/vite`) wrote `resources/css/filament/admin/theme.css` (importing `vendor/filament/filament/resources/css/theme.css`) and built it; with `->viteTheme('resources/css/filament/admin/theme.css')` on the panel and a `.fi-header-heading { color: rgb(200, 0, 100); text-decoration: underline }` rule added, the Vue panel and then the React panel loaded `build/assets/theme-….css` from the Inertia root view (instead of Filament's default stylesheet) and the heading was computed `rgb(200, 0, 100)`, underlined. **The root view already loaded the panel's theme (`$panel->getTheme()->getHtml()`); nothing to fix.** The tokens work on top of the custom theme (checked with `--themed`): a theme compiled from Filament's CSS sources includes the `--background` / `--card` reads. One caveat: a theme compiled before this round lacks them, so `tokens()` has no effect there until the theme is rebuilt (radius and density work, as those variables were always read).
+
+### Demo
+
+`bin/setup-inertia-demo.sh --themed` (with React, `--vue` or `--without-inertia`) sets `DEMO_THEMED=true` in `.env`; the demo panel then adds the configuration in the example above (Emerald and Stone, Lora, `xl` radius, compact density, warm paper surfaces in light mode and a blue-black in dark mode). Without the option the value is `false` and the panel looks as before. Nothing is built for it.
+
+### Tests
+
+`tests/src/Inertia/ThemeTokensTest.php`, on the Livewire fixture panel (`/section-browser-test`), the React fixture panel and the Vue fixture panel (`/react/spike`, `/vue/spike`): nothing emitted by default; the radius, density and surfaces emitted, after Filament's stylesheets; `radius('lg')` reproducing the default radii; lengths and closures; dark-only and light-only values; unknown names rejected (directly and from a closure); values that would end the declaration rejected; the CSP nonce; the root view's mono and serif variables; and in the browser, for each of the three panels, computed styles changing with tokens (input and section radius, page and section background in light and dark, body font, control height and section padding for density) and staying at their defaults without them.
+
+### Verification (end of round 12)
+
+All run after the last code commit (the demo's `--themed`); only this documentation changed afterwards.
+
+- Full suite (`vendor/bin/pest --parallel --exclude-group=serial`): 13513 passed, 74 skipped, **1 failed**: `FieldsTest` › "it reorders key-value rows from the handle with the keyboard in the browser" (React), whose second typed key-value row was still empty when it was read (`'first,'` instead of `'first,second'`), a timing failure in a test of the key-value field's keyboard reordering, which this round does not touch; run alone three times afterwards, it passed each time (both panels). `MixedInstallTest` and `UploadsTest` did not fail. No existing test or snapshot was changed.
+- `vendor/bin/pest tests/src/Inertia --parallel` (browser tests included): 300 passed (round 11: 279; the 21 new tests of `ThemeTokensTest`).
+- `composer test:inertia-only`: 14 passed. `npm run test:js`: 111 JS tests passed, and the renderer and custom component fixtures built.
+- `bin/check-install-states.sh inertia livewire both` (`DEMO_COMPOSER_FLAGS=--prefer-source`): all three passed.
+- PHPStan on the changed PHP files: no errors in the package code (`HasThemeTokens`, `Panel`, `FilamentManager`, the facade); the new Pest file reports the usual Pest `$this` errors (6: `actingAs()`, `get()`, `->not`), as the other Pest files do. `vendor/bin/pint --dirty`: passed.
+- **Demo**, React (default), `--vue` and `--without-inertia`, each at defaults and with `--themed`, driven in Chromium against `php artisan serve` at deviceScaleFactor 2, light and dark: the dashboard, the task list and the task edit page with the delete modal open; no console errors. Screenshots in the session scratchpad (not committed): `demo-r12-{react,vue,livewire}-{default,themed}-{light,dark}-{dashboard,table,form-modal}.png`, plus `demo-r12-vue-custom-theme.png` and `demo-r12-react-custom-theme-themed.png` for the custom theme check (the React one was taken after switching the Vue demo's provider to `->react()` by hand, so the demo's own components, built for Vue, show the "not available" placeholder there). The demo applications were deleted afterwards.
+
 ## Open questions after the proof of concept
 
 ### Upload method signatures (decided for the proof of concept, open afterwards)
@@ -1112,7 +1213,7 @@ Link prefetching (sidebar items, row links); instant visits; optimistic updates 
 
 ## Custom components and theming (later round, design agreed with the user)
 
-The design agreed with the user for the round after the driver separation. **Custom components (tier 2) are implemented since round 10** (see "Round 10: custom components"), for React and Vue; theming is not implemented yet.
+The design agreed with the user for the round after the driver separation. **Custom components (tier 2) are implemented since round 10** (see "Round 10: custom components"), for React and Vue; **theming tokens since round 12** (see "Round 12: theming tokens").
 
 ### Custom components
 
@@ -1124,15 +1225,15 @@ The design agreed with the user for the round after the driver separation. **Cus
 
 ### Theming
 
-- **Tokens, no build.** CSS variables: colours through `->colors()` as today, plus shadcn-style tokens (radius, font, spacing, surfaces), set from PHP on the panel and emitted in the root view.
-- **Full overhaul.** Filament's existing custom theme build (CSS only, `php artisan make:filament-theme`) overriding `fi-*` classes. React emits the same `fi-*` classes and markup as Blade, so one theme serves both drivers.
+- **Tokens, no build.** CSS variables: colours through `->colors()` as today, plus shadcn-style tokens (radius, font, spacing, surfaces), set from PHP on the panel and emitted in the root view. **Implemented in round 12** (see "Round 12: theming tokens"): `->radius()`, `->density()` and `->tokens()` (surfaces `background` and `card`, light and dark) next to the unchanged `->colors()` and `->font()`, emitted by the Livewire layout and the Inertia root view; foreground, border and muted colours stay with the gray palette, and shadows and breakpoints are not offered (compiled into the CSS).
+- **Full overhaul.** Filament's existing custom theme build (CSS only, `php artisan make:filament-theme`) overriding `fi-*` classes. React and Vue emit the same `fi-*` classes and markup as Blade, so one theme serves all drivers (checked in round 12 with a React and a Vue panel: the root view loads the panel's theme, no change needed).
 
 ### Prerequisites and unknowns
 
 - A stable, versioned `@filament/react` surface: field state and errors (`useField()`), calling actions, schema refresh, layout primitives (section, grid, modal, dropdown, icon), and the registry (`registerComponents()`). Everything not exported is internal.
 - The prebuilt bundle rebuilt as shared ES module chunks (React, Inertia, UI SDK and `@filament/react` as separate chunks named in the import map) instead of today's single `app.js`.
 - Hot reload with React coming from an import map is unproven: Vite's React refresh expects to own React. Spike first; it may need a development mode in which Filament serves its chunks to the application's dev server. (Round 10: `vite dev` serves the components and reloads the page on a change; state-preserving HMR is blocked by the production React and Vue builds, see "Development loop and the hot reload finding".)
-- Check which non-colour values the shipped CSS actually reads from variables before promising tokens for them; values compiled into utilities would need the CSS to be rebuilt to read variables.
+- Check which non-colour values the shipped CSS actually reads from variables before promising tokens for them; values compiled into utilities would need the CSS to be rebuilt to read variables. (Round 12: checked in the browser, see the audit table in "Round 12: theming tokens".)
 
 ## Round 3: breadth (fields, layout, columns, infolists)
 
