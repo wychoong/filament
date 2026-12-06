@@ -185,7 +185,8 @@ it('sends the type of every column, and the cell data of text, icon, image and c
             ->where('table.records.0.cells.6.props.items.0.copyable.message', 'Copied the colour')
             ->etc());
 
-    expect($response->inertiaProps('table.records.0.cells.7.props'))->toBe([]);
+    // A column with its own view (an application's component) gets the record's state.
+    expect($response->inertiaProps('table.records.0.cells.7.props'))->toBe(['state' => null]);
 });
 
 it('sends no colour for an unsafe colour value', function (): void {

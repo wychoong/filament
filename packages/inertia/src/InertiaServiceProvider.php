@@ -79,8 +79,29 @@ class InertiaServiceProvider extends PackageServiceProvider
             Js::make(FrontendBundle::getEntryAssetId($framework), $entry)
                 ->module()
                 ->loadedOnRequest(),
+            ...$this->getSharedModuleAssets($framework),
             ...$this->getChunkAssets($framework),
         ];
+    }
+
+    /**
+     * The shared entries the root view's import map points an application's own components at (`react`,
+     * `@filament/react`…), published beside the entry (`shared/react.js`, `vue/shared/vue.js`), so their relative
+     * imports of `../chunks/` reach the same chunks as the entry's.
+     *
+     * @return array<Js>
+     */
+    protected function getSharedModuleAssets(FrontendFramework $framework): array
+    {
+        $directory = FrontendBundle::getDistPath($framework) . '/shared';
+
+        return collect(FrontendBundle::getSharedModules($framework))
+            ->filter(fn (string $id): bool => file_exists($directory . '/' . basename($id) . '.js'))
+            ->map(fn (string $id): Js => Js::make($id, $directory . '/' . basename($id) . '.js')
+                ->module()
+                ->loadedOnRequest())
+            ->values()
+            ->all();
     }
 
     /**

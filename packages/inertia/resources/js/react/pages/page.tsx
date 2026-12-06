@@ -70,12 +70,15 @@ export default function FilamentPage({
     table,
     missingView,
     isSimple = false,
+    children,
 }: {
     page: PageNode
     actions?: ActionsProp
     table?: (TableNode & { icons: PageNode['icons'] }) | null
     missingView?: string
     isSimple?: boolean
+    /** The content of a custom page component (`Page` in `@filament/react`), in place of the content schema. */
+    children?: ReactNode
 }) {
     const { props } = useInertiaPage<SharedProps>()
     const shared = props.filament
@@ -148,7 +151,9 @@ export default function FilamentPage({
     const breadcrumbs = (page.breadcrumbs ?? []) as Breadcrumb[]
     const headerActions = (page.headerActions ?? []) as ComponentNode[]
 
-    const content = missingView ? (
+    const content = children !== undefined && children !== null ? (
+        children
+    ) : missingView ? (
         <MissingView view={missingView} />
     ) : (
         <Schema schema={page.content} />

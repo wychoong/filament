@@ -1,10 +1,21 @@
 @php
+    use Filament\Inertia\ComponentRegistry;
     use Filament\Inertia\FrontendBundle;
     use Filament\Support\Facades\FilamentAsset;
     use Illuminate\Support\Facades\Vite;
 
     $cspNonce = Vite::cspNonce();
     $panel = filament()->getCurrentOrDefaultPanel();
+    $frontendFramework = FrontendBundle::current();
+
+    // The bare specifiers an application's own components import (`react`, `@filament/react`…), mapped to the bundle's
+    // shared entries, and the modules registered for this front end, by view name, for the registry to import.
+    $importMap = [
+        'imports' => collect(FrontendBundle::getSharedModules($frontendFramework))
+            ->map(fn (string $id): string => FilamentAsset::getScriptSrc($id, 'filament/inertia'))
+            ->all(),
+    ];
+    $componentModules = ComponentRegistry::getComponentModules($frontendFramework);
 @endphp
 
 <!DOCTYPE html>
@@ -60,9 +71,19 @@
             }
         </script>
 
+        <script type="importmap" @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif>
+            {!! json_encode($importMap, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
+        </script>
+
+        @if (filled($componentModules))
+            <script type="application/json" id="filament-inertia-component-modules">
+                {!! json_encode($componentModules, JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}
+            </script>
+        @endif
+
         <script
             type="module"
-            src="{{ FilamentAsset::getScriptSrc(FrontendBundle::getEntryAssetId(FrontendBundle::current()), 'filament/inertia') }}"
+            src="{{ FilamentAsset::getScriptSrc(FrontendBundle::getEntryAssetId($frontendFramework), 'filament/inertia') }}"
             @if (filled($cspNonce)) nonce="{{ $cspNonce }}" @endif
         ></script>
 

@@ -1,0 +1,2 @@
+/*! Includes @ui-sdk/core and @ui-sdk/react (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */
+import{a as o}from"../chunks/chunk-ZPOKIBQT.js";import{d as r}from"../chunks/chunk-ZCT5VBZE.js";var t=r(o()),x=r(o());function f(e,m,n){return(0,t.jsx)(e,m,n)}var export_Fragment=x.Fragment;export{export_Fragment as Fragment,f as jsxDEV};

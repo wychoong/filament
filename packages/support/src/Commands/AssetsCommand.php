@@ -79,6 +79,11 @@ class AssetsCommand extends Command
 
         [$from, $to] = str_replace('/', DIRECTORY_SEPARATOR, [$from, $to]);
 
+        // An asset already in the public directory is served where it is.
+        if ($from === $to) {
+            return;
+        }
+
         $filesystem->ensureDirectoryExists(
             (string) str($to)
                 ->beforeLast(DIRECTORY_SEPARATOR),

@@ -1,5 +1,6 @@
 import * as esbuild from 'esbuild'
 import * as fs from 'fs'
+import { createRequire } from 'module'
 import Vue from 'unplugin-vue/esbuild'
 import { buildInter } from './fonts.js'
 
@@ -55,7 +56,7 @@ const defaultOptions = {
                             Date.now(),
                         ).toLocaleTimeString()}: ${
                             build.initialOptions.outfile ??
-                                build.initialOptions.outdir
+                            build.initialOptions.outdir
                         }`,
                     )
                 })
@@ -188,6 +189,76 @@ widgets.forEach((widget) => {
 // `InertiaServiceProvider` registers so `php artisan filament:assets` publishes them beside the entry.
 if (!isDev) {
     cleanDirectory('./packages/inertia/dist/react/chunks')
+    cleanDirectory('./packages/inertia/dist/react/shared')
+}
+
+// The shared runtime entries (round 10): stable, unhashed modules beside `app.js` that the root view's import map points
+// the bare specifiers of an application's own components at (`react`, `@filament/react`…), so a component built by the
+// application, with those specifiers external, runs on the bundle's own React, Inertia and Filament contexts. They are
+// entries of the same split build as `app.js`, so their code sits in the chunks `app.js` already loads, once.
+const require = createRequire(import.meta.url)
+
+// React's packages are CommonJS, whose export names esbuild cannot list for `export *`: each shared entry re-exports
+// the names of the production build by name.
+const reactSharedModules = {
+    react: 'react/cjs/react.production.js',
+    'react/jsx-runtime': 'react/cjs/react-jsx-runtime.production.js',
+    'react-dom': 'react-dom/cjs/react-dom.production.js',
+    'react-dom/client': 'react-dom/cjs/react-dom-client.production.js',
+}
+
+function sharedModulesPlugin(sources) {
+    return {
+        name: 'filament-shared-modules',
+        setup(build) {
+            build.onResolve({ filter: /^filament-shared:/ }, (args) => ({
+                path: args.path.slice('filament-shared:'.length),
+                namespace: 'filament-shared',
+            }))
+
+            build.onLoad(
+                { filter: /.*/, namespace: 'filament-shared' },
+                (args) => ({
+                    contents: sources[args.path],
+                    resolveDir: process.cwd(),
+                    loader: 'js',
+                }),
+            )
+        },
+    }
+}
+
+function reExportCommonJs(specifier, productionFile) {
+    const names = Object.keys(
+        require(`../node_modules/${productionFile}`),
+    ).filter((name) => /^[A-Za-z_$][\w$]*$/.test(name) && name !== 'default')
+
+    return `import * as module from ${JSON.stringify(specifier)}\nexport const { ${names.join(', ')} } = module\nexport default module.default ?? module\n`
+}
+
+const reactSharedSources = {
+    ...Object.fromEntries(
+        Object.entries(reactSharedModules).map(([specifier, file]) => [
+            specifier,
+            reExportCommonJs(specifier, file),
+        ]),
+    ),
+    // Vite's development transform imports `jsxDEV` from `react/jsx-dev-runtime`, which React's production build leaves
+    // undefined: it is mapped to the production `jsx()`, so a component served by `vite dev` renders on this React.
+    'react/jsx-dev-runtime':
+        "import { jsx } from 'react/jsx-runtime'\nexport { Fragment } from 'react/jsx-runtime'\nexport function jsxDEV(type, props, key) { return jsx(type, props, key) }\n",
+    '@inertiajs/react': "export * from '@inertiajs/react'\n",
+}
+
+/** The import map's specifiers, each with the shared entry it points at (relative to the bundle's directory). */
+const reactSharedEntries = {
+    react: 'shared/react',
+    'react/jsx-runtime': 'shared/react-jsx-runtime',
+    'react/jsx-dev-runtime': 'shared/react-jsx-dev-runtime',
+    'react-dom': 'shared/react-dom',
+    'react-dom/client': 'shared/react-dom-client',
+    '@inertiajs/react': 'shared/inertia-react',
+    '@filament/react': 'shared/filament-react',
 }
 
 compile({
@@ -197,8 +268,22 @@ compile({
     jsx: 'automatic',
     target: ['es2022'],
     splitting: true,
-    entryPoints: { app: './packages/inertia/resources/js/react/app.tsx' },
-    entryNames: '[name]',
+    entryPoints: {
+        app: './packages/inertia/resources/js/react/app.tsx',
+        ...Object.fromEntries(
+            Object.entries(reactSharedEntries).map(([specifier, entry]) => [
+                entry,
+                specifier === '@filament/react'
+                    ? './packages/inertia/resources/js/react/public.tsx'
+                    : `filament-shared:${specifier}`,
+            ]),
+        ),
+    },
+    plugins: [
+        ...defaultOptions.plugins,
+        sharedModulesPlugin(reactSharedSources),
+    ],
+    entryNames: '[dir]/[name]',
     chunkNames: 'chunks/[name]-[hash]',
     banner: {
         js: '/*! Includes @ui-sdk/core and @ui-sdk/react (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */',
@@ -269,6 +354,13 @@ const vueOptions = {
 
 if (!isDev) {
     cleanDirectory('./packages/inertia/dist/vue/chunks')
+    cleanDirectory('./packages/inertia/dist/vue/shared')
+}
+
+const vueSharedEntries = {
+    vue: 'shared/vue',
+    '@inertiajs/vue3': 'shared/inertia-vue',
+    '@filament/vue': 'shared/filament-vue',
 }
 
 compile({
@@ -277,15 +369,32 @@ compile({
     format: 'esm',
     target: ['es2022'],
     splitting: true,
-    entryPoints: { app: './packages/inertia/resources/js/vue/app.ts' },
-    entryNames: '[name]',
+    entryPoints: {
+        app: './packages/inertia/resources/js/vue/app.ts',
+        ...Object.fromEntries(
+            Object.entries(vueSharedEntries).map(([specifier, entry]) => [
+                entry,
+                specifier === '@filament/vue'
+                    ? './packages/inertia/resources/js/vue/public.ts'
+                    : `filament-shared:${specifier}`,
+            ]),
+        ),
+    },
+    entryNames: '[dir]/[name]',
     chunkNames: 'chunks/[name]-[hash]',
     banner: {
         js: '/*! Includes @ui-sdk/core and @ui-sdk/vue (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */',
     },
     outdir: './packages/inertia/dist/vue',
     define: { ...defaultOptions.define, ...vueOptions.define },
-    plugins: [...defaultOptions.plugins, ...vueOptions.plugins],
+    plugins: [
+        ...defaultOptions.plugins,
+        ...vueOptions.plugins,
+        sharedModulesPlugin({
+            vue: "export * from 'vue'\n",
+            '@inertiajs/vue3': "export * from '@inertiajs/vue3'\n",
+        }),
+    ],
 })
 
 await writeComponentsManifest(

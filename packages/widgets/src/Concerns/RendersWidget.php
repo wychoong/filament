@@ -4,6 +4,7 @@ namespace Filament\Widgets\Concerns;
 
 use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Concerns\CanBeLazyLoaded;
+use Filament\Support\Frontend\Frontend;
 use Filament\Widgets\WidgetConfiguration;
 use Illuminate\Contracts\View\View;
 
@@ -67,6 +68,27 @@ trait RendersWidget
     protected function getViewData(): array
     {
         return [];
+    }
+
+    /**
+     * The widget's `$view`, if it has one: the component a JavaScript front end renders for a custom widget.
+     */
+    #[Unexposed]
+    public function getFrontendView(): ?string
+    {
+        return $this->view ?? null;
+    }
+
+    /**
+     * The plain data of `getViewData()` (scalars, `null` and arrays of them) for a custom widget's front-end component;
+     * other values are left out, so the front end never receives an object.
+     *
+     * @return array<string, mixed>
+     */
+    #[Unexposed]
+    public function getFrontendViewData(): array
+    {
+        return array_filter($this->getViewData(), Frontend::isPlainData(...));
     }
 
     #[Unexposed]

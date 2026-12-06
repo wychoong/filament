@@ -234,7 +234,20 @@ trait RendersBasePage
             'maxContentWidth' => ($maxContentWidth instanceof Width) ? $maxContentWidth->value : $maxContentWidth,
             'content' => $content?->toFrontendArray(),
             'state' => $this->getFrontendState(),
+            // For a custom page component: the page's `getViewData()`, where it is plain data.
+            ...(filled($viewData = $this->getFrontendViewData()) ? ['viewData' => $viewData] : []),
         ];
+    }
+
+    /**
+     * The plain data of `getViewData()` (scalars, `null` and arrays of them); other values are left out, so the front
+     * end never receives an object.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendViewData(): array
+    {
+        return array_filter($this->getViewData(), Frontend::isPlainData(...));
     }
 
     /**

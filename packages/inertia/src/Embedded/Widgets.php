@@ -4,9 +4,13 @@ namespace Filament\Inertia\Embedded;
 
 use Closure;
 use Filament\Inertia\ComponentRegistry;
+use Filament\Inertia\Exceptions\ViewNotAvailableException;
+use Filament\Inertia\FrontendBundle;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Serializers\PageSerializer;
+use Filament\Inertia\Widgets\AccountWidget;
 use Filament\Inertia\Widgets\ChartWidget;
+use Filament\Inertia\Widgets\FilamentInfoWidget;
 use Filament\Inertia\Widgets\StatsOverviewWidget;
 use Filament\Inertia\Widgets\TableWidget;
 use Filament\Inertia\Widgets\Widget;
@@ -23,7 +27,8 @@ use Inertia\Inertia;
  * is built on the server for the request, with the data the page gives it, and only when `canView()` allows
  * it. A stats overview widget is sent as its content schema, a table widget as its table (with its query
  * string state under a prefix, and its actions naming the widget in their context, `widget`), a chart widget as
- * its chart's data for the `chart` Alpine component. Other widgets show the "not available" placeholder.
+ * its chart's data for the `chart` Alpine component, a custom widget (its own `$view`) as that view and its plain view
+ * data, rendered by the component registered under the view. Other widgets render nothing.
  */
 class Widgets
 {
@@ -114,6 +119,10 @@ class Widgets
                 $content = [...$this->serializeContent($host, $key), 'icons' => app(IconRegistry::class)->all()];
 
                 ComponentRegistry::ensureViewsAreAvailable($content);
+
+                if (filled($content['view'] ?? null) && ComponentRegistry::shouldCheckViews() && (! ComponentRegistry::hasComponent($content['view']))) {
+                    throw new ViewNotAvailableException($content['view'], framework: FrontendBundle::current());
+                }
 
                 return $content;
             };
@@ -213,6 +222,15 @@ class Widgets
                     ...$host->getFrontendChartData(),
                     'filterParameter' => RelationManagers::getQueryStringPrefix($key) . 'filter',
                 ],
+            ],
+            // A custom widget (its own `$view`): the component registered under that view renders it, with the plain
+            // data of its `getViewData()`.
+            // Filament's own account and info widgets have Blade views and no front-end component yet: they render nothing.
+            (! $host instanceof AccountWidget) && (! $host instanceof FilamentInfoWidget) && filled($view = method_exists($host, 'getFrontendView') ? $host->getFrontendView() : null) => [
+                'widget' => $key,
+                'widgetClass' => null,
+                'view' => $view,
+                'viewData' => $host->getFrontendViewData(),
             ],
             default => [],
         };

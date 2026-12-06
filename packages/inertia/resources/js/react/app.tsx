@@ -2,7 +2,11 @@ import { createInertiaApp } from '@inertiajs/react'
 import { createRoot } from 'react-dom/client'
 import { builtInComponents, builtInPages } from './built-ins.tsx'
 import FilamentPage from './pages/page.tsx'
-import { registerComponents, registerPages, resolvePage } from './registry.tsx'
+import {
+    registerBuiltInComponents,
+    registerBuiltInPages,
+    resolvePageAsync,
+} from './registry.tsx'
 
 export {
     registerComponents,
@@ -17,8 +21,8 @@ export {
     useCondition,
 } from './context.tsx'
 
-registerComponents(builtInComponents)
-registerPages(builtInPages)
+registerBuiltInComponents(builtInComponents)
+registerBuiltInPages(builtInPages)
 
 /**
  * A page whose `$view` has no registered page component is rendered as a standard Filament page, with
@@ -31,8 +35,16 @@ function missingPage(view: string) {
 }
 
 createInertiaApp({
-    resolve: (name: string) =>
-        (resolvePage(name) ?? missingPage(name)) as never,
+    // A page registered in PHP as a module is loaded first; Inertia waits for the promise.
+    resolve: (name: string) => {
+        const page = resolvePageAsync(name)
+
+        if (page instanceof Promise) {
+            return page.then((loaded) => loaded ?? missingPage(name)) as never
+        }
+
+        return (page ?? missingPage(name)) as never
+    },
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />)
     },

@@ -62,6 +62,44 @@ class FrontendBundle
         };
     }
 
+    /**
+     * The bare specifiers an application's own components import from the bundle (round 10), each with the id of the
+     * shared entry it is mapped to by the root view's import map. The entries sit in `dist/{framework}/shared/` and
+     * share the chunks `app.js` loads, so a component built with these specifiers external runs on the bundle's own
+     * React or Vue, Inertia adapter and Filament contexts. UI SDK is not mapped: `@filament/react` and `@filament/vue`
+     * export the Filament components built on it instead.
+     *
+     * @return array<string, string>
+     */
+    public static function getSharedModules(FrontendFramework $framework): array
+    {
+        static::ensureIsServed($framework);
+
+        $prefix = match ($framework) {
+            FrontendFramework::React => 'shared/',
+            default => "{$framework->value}/shared/",
+        };
+
+        $entries = match ($framework) {
+            FrontendFramework::React => [
+                'react' => 'react',
+                'react/jsx-runtime' => 'react-jsx-runtime',
+                'react/jsx-dev-runtime' => 'react-jsx-dev-runtime',
+                'react-dom' => 'react-dom',
+                'react-dom/client' => 'react-dom-client',
+                '@inertiajs/react' => 'inertia-react',
+                '@filament/react' => 'filament-react',
+            ],
+            default => [
+                'vue' => 'vue',
+                '@inertiajs/vue3' => 'inertia-vue',
+                '@filament/vue' => 'filament-vue',
+            ],
+        };
+
+        return array_map(fn (string $entry): string => $prefix . $entry, $entries);
+    }
+
     protected static function ensureIsServed(FrontendFramework $framework): void
     {
         if (! in_array($framework, static::FRAMEWORKS, strict: true)) {

@@ -8,6 +8,8 @@ import type {
 } from '../../../core/types.ts'
 import type { ChartNode } from '../../../core/widgets.ts'
 import { usePage } from '../../context.ts'
+import { resolveComponent } from '../../registry.ts'
+import Missing from '../Missing.vue'
 import Schema from '../Schema.vue'
 import Table from '../table/Table.vue'
 import type { TableNode } from '../table/types.ts'
@@ -20,6 +22,9 @@ type WidgetContent = {
     table?: TableNode
     content?: SchemaNode | null
     chart?: ChartNode
+    /** A custom widget's `$view`: the registered component renders it, with the widget's plain view data. */
+    view?: string
+    viewData?: Record<string, unknown>
     icons?: Record<string, IconDefinition>
 }
 
@@ -52,6 +57,28 @@ usePoll(
     { autoStart: Boolean(pollingInterval) },
 )
 
+// A custom widget: the component registered under its `$view` (a module registered in PHP is loaded on demand), with a
+// node whose props are the widget's key and view data.
+const customWidget = computed(() => {
+    const view = content.value?.view
+
+    if (!view) {
+        return null
+    }
+
+    return {
+        component: resolveComponent(view) ?? Missing,
+        node: {
+            type: view,
+            key,
+            statePath: null,
+            visibility: null,
+            props: { widget: key, viewData: content.value?.viewData ?? {} },
+            schemas: {},
+        } satisfies ComponentNode,
+    }
+})
+
 // The icons of a widget's content come with it, as it is a prop of its own.
 watchEffect(() => {
     if (content.value?.icons) {
@@ -74,6 +101,7 @@ watchEffect(() => {
     >
         <Table v-if="content.table" :table="content.table" is-embedded />
         <ChartWidget v-else-if="content.chart" :chart="content.chart" />
+        <component :is="customWidget.component" v-else-if="customWidget" :node="customWidget.node" />
         <Schema v-else :schema="content.content ?? null" />
     </div>
 </template>

@@ -3,7 +3,10 @@
 namespace Filament\Inertia;
 
 use Filament\Enums\FrontendFramework;
+use Filament\Inertia\Assets\FrontendComponent;
 use Filament\Inertia\Exceptions\ViewNotAvailableException;
+use Filament\Support\Facades\FilamentAsset;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Knows which view names each front end (React, Vue) can render: the built-in ones, listed in
@@ -34,6 +37,13 @@ class ComponentRegistry
     protected static array $pages = [];
 
     protected static ?bool $shouldCheckViews = null;
+
+    /**
+     * Built-in view names a registered module tried to provide, warned about once.
+     *
+     * @var array<string, true>
+     */
+    protected static array $warnedBuiltInViews = [];
 
     /**
      * Tells the server the application registered components for these views in JavaScript: for every front end, or
@@ -77,7 +87,8 @@ class ComponentRegistry
 
         return isset(static::$components['*'][$view])
             || isset(static::$components[$framework->value][$view])
-            || in_array($view, static::getBuiltIns($framework)['components'], strict: true);
+            || in_array($view, static::getBuiltIns($framework)['components'], strict: true)
+            || array_key_exists($view, static::getComponentModules($framework));
     }
 
     public static function hasPage(string $view, ?FrontendFramework $framework = null): bool
@@ -86,7 +97,52 @@ class ComponentRegistry
 
         return isset(static::$pages['*'][$view])
             || isset(static::$pages[$framework->value][$view])
-            || in_array($view, static::getBuiltIns($framework)['pages'], strict: true);
+            || in_array($view, static::getBuiltIns($framework)['pages'], strict: true)
+            || array_key_exists($view, static::getComponentModules($framework));
+    }
+
+    /**
+     * The view names of the modules registered as assets for a front end (`ReactComponent` / `VueComponent`, through
+     * `FilamentAsset::register()` or `$panel->assets()`), each with the URL the browser imports it from: the map the
+     * root view gives the registry. A built-in view name is left out, with a warning in the log, as built-in
+     * components cannot be replaced (a class that renders differently gets its own `$view`).
+     *
+     * @return array<string, string>
+     */
+    public static function getComponentModules(?FrontendFramework $framework = null): array
+    {
+        $framework ??= FrontendBundle::current();
+        $builtIns = static::getBuiltIns($framework);
+        $modules = [];
+
+        foreach (FilamentAsset::getScripts() as $asset) {
+            if ((! $asset instanceof FrontendComponent) || ($asset->getFramework() !== $framework)) {
+                continue;
+            }
+
+            foreach ($asset->getViews() as $view) {
+                if (in_array($view, $builtIns['components'], strict: true) || in_array($view, $builtIns['pages'], strict: true)) {
+                    static::warnAboutBuiltInView($view, $asset);
+
+                    continue;
+                }
+
+                $modules[$view] = $asset->getSrc();
+            }
+        }
+
+        return $modules;
+    }
+
+    protected static function warnAboutBuiltInView(string $view, FrontendComponent $asset): void
+    {
+        if (isset(static::$warnedBuiltInViews[$view])) {
+            return;
+        }
+
+        static::$warnedBuiltInViews[$view] = true;
+
+        Log::warning("The component module [{$asset->getId()}] of [{$asset->getPackage()}] cannot provide [{$view}]: it is a built-in Filament view, which cannot be replaced. Give the class its own \$view and register the module under that name.");
     }
 
     /**
@@ -155,5 +211,6 @@ class ComponentRegistry
         static::$components = [];
         static::$pages = [];
         static::$shouldCheckViews = null;
+        static::$warnedBuiltInViews = [];
     }
 }

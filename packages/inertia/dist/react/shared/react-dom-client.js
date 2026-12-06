@@ -1,0 +1,2 @@
+/*! Includes @ui-sdk/core and @ui-sdk/react (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */
+import{a as t}from"../chunks/chunk-3NU5NV4G.js";import"../chunks/chunk-66AFDOPP.js";import"../chunks/chunk-ZLAKEJ6E.js";import{d as e}from"../chunks/chunk-ZCT5VBZE.js";var o=e(t()),{createRoot:r,hydrateRoot:a,version:d}=o,l=o.default??o;export{r as createRoot,l as default,a as hydrateRoot,d as version};

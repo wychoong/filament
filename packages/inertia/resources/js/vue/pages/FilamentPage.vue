@@ -17,7 +17,8 @@ defineOptions({ inheritAttrs: false })
 
 /**
  * The page component Inertia renders for every Filament page. The page's form state lives in a store in the browser,
- * and the request flow is the shared page client's (`core/page-client.ts`); this component renders its state.
+ * and the request flow is the shared page client's (`core/page-client.ts`); this component renders its state. A custom page
+ * component (`Page` in `@filament/vue`) gives its content as the default slot, in place of the content schema.
  */
 const props = withDefaults(
     defineProps<{
@@ -57,12 +58,14 @@ watchEffect(() => {
         :subheading="page.subheading"
         :max-width-class="page.maxWidthClass ?? null"
     >
-        <MissingView v-if="missingView" :view="missingView" />
+        <slot v-if="$slots.default" />
+        <MissingView v-else-if="missingView" :view="missingView" />
         <Schema v-else :schema="page.content" />
     </SimpleLayout>
     <PanelLayout v-else-if="shared?.layout" :layout="shared.layout">
         <PageBody :page="page">
-            <MissingView v-if="missingView" :view="missingView" />
+            <slot v-if="$slots.default" />
+            <MissingView v-else-if="missingView" :view="missingView" />
             <Schema v-else :schema="page.content" />
         </PageBody>
     </PanelLayout>
@@ -70,7 +73,8 @@ watchEffect(() => {
         <div class="fi-main-ctn" style="display: flex; opacity: 1">
             <main id="fi-main-content" tabindex="-1" class="fi-main">
                 <PageBody :page="page">
-                    <MissingView v-if="missingView" :view="missingView" />
+                    <slot v-if="$slots.default" />
+                    <MissingView v-else-if="missingView" :view="missingView" />
                     <Schema v-else :schema="page.content" />
                 </PageBody>
             </main>

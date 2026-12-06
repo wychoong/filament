@@ -126,6 +126,11 @@ trait SerializesToFrontend
      */
     protected function getFrontendCellProps(): array
     {
-        return [];
+        if (! $this->hasView()) {
+            return [];
+        }
+
+        // A column with its own `$view` is an application's component: it gets the record's state, as plain data.
+        return ['state' => Frontend::value($this->getState())];
     }
 }

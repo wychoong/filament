@@ -1,0 +1,2 @@
+/*! Includes @ui-sdk/core and @ui-sdk/react (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */
+import{a,b,c,d}from"./chunk-COJ5CRD7.js";import"./chunk-JK2D5TID.js";import"./chunk-T6SBNMJ3.js";import"./chunk-6CU7CTS4.js";import"./chunk-2UIVPU7T.js";import"./chunk-UPUJDIOO.js";import"./chunk-74JRWJUG.js";import"./chunk-ZPOKIBQT.js";import"./chunk-66AFDOPP.js";import"./chunk-ZLAKEJ6E.js";import"./chunk-ZCT5VBZE.js";export{b as canOpenImageEditor,d as default,a as editedFileName,c as hasAspectRatio};

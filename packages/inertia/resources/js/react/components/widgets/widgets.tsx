@@ -14,7 +14,10 @@ import {
     statChartElementsIn,
 } from '../../../core/widgets.ts'
 import { PageContext, usePage } from '../../context.tsx'
-import type { FilamentComponentProps } from '../../registry.tsx'
+import {
+    resolveComponent,
+    type FilamentComponentProps,
+} from '../../registry.tsx'
 import {
     classNames,
     isFilled,
@@ -22,6 +25,7 @@ import {
     textProps,
 } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
+import { Missing } from '../missing.tsx'
 import { Schema } from '../schema.tsx'
 import { Table, type TableNode } from '../table/table.tsx'
 
@@ -31,6 +35,9 @@ type WidgetContent = {
     table?: TableNode
     content?: SchemaNode | null
     chart?: ChartNode
+    /** A custom widget's `$view`: the registered component renders it, with the widget's plain view data. */
+    view?: string
+    viewData?: Record<string, unknown>
     icons?: Record<string, unknown>
 }
 
@@ -91,11 +98,46 @@ export function Widget({ node }: FilamentComponentProps) {
                     <Table table={content.table} isEmbedded />
                 ) : content.chart ? (
                     <ChartWidget chart={content.chart} />
+                ) : content.view ? (
+                    <CustomWidget
+                        view={content.view}
+                        widget={key}
+                        viewData={content.viewData ?? {}}
+                    />
                 ) : (
                     <Schema schema={content.content ?? null} />
                 )}
             </div>
         </PageContext.Provider>
+    )
+}
+
+/**
+ * A custom widget: the component registered under its `$view` (a module registered in PHP is loaded on demand),
+ * rendered with a node whose props are the widget's key and view data, or the "not available" placeholder.
+ */
+function CustomWidget({
+    view,
+    widget,
+    viewData,
+}: {
+    view: string
+    widget: string
+    viewData: Record<string, unknown>
+}) {
+    const Component = resolveComponent(view) ?? Missing
+
+    return (
+        <Component
+            node={{
+                type: view,
+                key: widget,
+                statePath: null,
+                visibility: null,
+                props: { widget, viewData },
+                schemas: {},
+            }}
+        />
     )
 }
 

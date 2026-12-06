@@ -483,6 +483,8 @@ class Entry extends Component
             'action' => ($action instanceof Action) ? $action->toFrontendArray()['mount'] : null,
             'hasAboveContent' => $this->hasChildSchemaConfiguration($this::ABOVE_CONTENT_SCHEMA_KEY),
             'hasBeforeContent' => $this->hasChildSchemaConfiguration($this::BEFORE_CONTENT_SCHEMA_KEY),
+            // An entry with its own `$view` is an application's component: it gets its state, as plain data.
+            ...($this->hasView() ? ['state' => Frontend::value($this->getState())] : []),
         ];
     }
 
