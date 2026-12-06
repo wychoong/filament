@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { QueryValue } from '../../../core/table.ts'
+import {
+    createTableSelect,
+    modalTableSelectLabels,
+} from '../../../core/table-select.ts'
 import {
     PageContext,
     useFieldState,
@@ -22,16 +25,6 @@ type TableSelectTable = TableNode & {
     icons?: Record<string, never>
 }
 
-function keysOf(state: unknown): string[] {
-    if (Array.isArray(state)) {
-        return state.filter((key) => key !== null && key !== '').map(String)
-    }
-
-    return state === null || state === undefined || state === ''
-        ? []
-        : [String(state)]
-}
-
 /**
  * A table select (`TableSelect::toEmbeddedHtml()`): the field's table, rendered with the page table's component,
  * whose search, sort, filters, page and records per page are kept here, in React state, and sent with each request
@@ -46,48 +39,33 @@ export function TableSelect({ node }: FilamentComponentProps) {
     const accessibilityAttributes = useAccessibilityAttributes(node)
     const live = useLiveUpdates(node)
     const [table, setTable] = useState<TableSelectTable | null>(props.table)
-    const tableState = useRef<Record<string, QueryValue | undefined>>({})
-    const request = useRef<AbortController | null>(null)
+    const nodeKey = useRef(node.key)
+    nodeKey.current = node.key
+    const [tableSelect] = useState(() =>
+        createTableSelect<TableSelectTable>({
+            callMethod: (method, args, signal) =>
+                page.callComponentMethod<TableSelectTable | null>(
+                    nodeKey.current ?? '',
+                    method,
+                    args,
+                    nestingIndex,
+                    signal,
+                ),
+            onTable: setTable,
+        }),
+    )
 
     // A page response re-renders the field with its default table state; the state typed here is kept.
     useEffect(() => {
-        if (Object.keys(tableState.current).length === 0) {
+        if (!tableSelect.hasOwnState()) {
             setTable(props.table)
         }
     }, [props.table])
-
-    const load = (onFinish?: () => void) => {
-        request.current?.abort()
-        const controller = new AbortController()
-        request.current = controller
-
-        page.callComponentMethod<TableSelectTable | null>(
-            node.key ?? '',
-            'getTableForJs',
-            {
-                tableState: Object.fromEntries(
-                    Object.entries(tableState.current).filter(
-                        ([, value]) => value !== null && value !== undefined,
-                    ),
-                ),
-            },
-            nestingIndex,
-            controller.signal,
-        )
-            .then((response) => {
-                if (response.result) {
-                    setTable(response.result)
-                }
-            })
-            .catch(() => {})
-            .finally(() => onFinish?.())
-    }
 
     if (!table) {
         return null
     }
 
-    const selected = keysOf(state)
     const isDisabled = Boolean(props.isDisabled)
 
     return (
@@ -108,27 +86,16 @@ export function TableSelect({ node }: FilamentComponentProps) {
                 >
                     <Table
                         table={table}
-                        controller={{
-                            visit: (changes) => {
-                                tableState.current = {
-                                    ...tableState.current,
-                                    ...changes,
-                                }
-                                load()
-                            },
-                            reload: (onFinish) => load(onFinish),
-                            selected,
-                            setSelected: (keys) => {
-                                setState(
-                                    props.isMultiple ? keys : (keys[0] ?? null),
-                                )
+                        controller={tableSelect.controller({
+                            state,
+                            setState: (next) => {
+                                setState(next)
                                 live.onChange(state)
                             },
-                            maxSelectable: props.isMultiple
-                                ? (props.maxItems ?? null)
-                                : 1,
-                            isSelectionDisabled: isDisabled,
-                        }}
+                            isMultiple: Boolean(props.isMultiple),
+                            maxItems: props.maxItems ?? null,
+                            isDisabled,
+                        })}
                     />
                 </PageContext.Provider>
             </div>
@@ -144,11 +111,7 @@ export function TableSelect({ node }: FilamentComponentProps) {
 export function ModalTableSelect({ node }: FilamentComponentProps) {
     const props = node.props
     const accessibilityAttributes = useAccessibilityAttributes(node)
-    const labels = props.isMultiple
-        ? (props.optionLabels ?? [])
-        : isFilled(props.optionLabel)
-          ? [props.optionLabel]
-          : []
+    const labels = modalTableSelectLabels(props)
 
     return (
         <FieldWrapper node={node} labelTag="div">

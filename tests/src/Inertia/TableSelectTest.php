@@ -179,12 +179,12 @@ it('opens the modal table select’s modal with its table, and sets the field fr
     expect($refused->viewData('page')['props']['errors'])->toHaveKey('mountedActions.0.data.selection');
 });
 
-it('searches, pages, selects and saves records in a table select and a modal table select in the browser', function (): void {
+it('searches, pages, selects and saves records in a table select and a modal table select in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $posts = '[id="form.posts"]';
 
-    $page = visit('/react/table-select')
+    $page = visit("/{$panel}/table-select")
         ->assertSee('Table select')
         ->assertSeeIn($posts, 'Alpha')
         ->assertDontSeeIn($posts, 'Charlie');
@@ -222,7 +222,7 @@ it('searches, pages, selects and saves records in a table select and a modal tab
         ->click('.fi-modal tbody tr:first-child .fi-ta-record-checkbox')
         ->click('.fi-modal-footer-actions button[type="submit"]')
         ->assertSeeIn('[id="form.related"] .fi-badge', 'Delta')
-        ->screenshot(filename: 'inertia-table-select');
+        ->screenshot(filename: $panel === 'react' ? 'inertia-table-select' : 'inertia-vue-table-select');
 
     $page->click('.fi-sc-actions button[type="submit"]')
         ->assertSee('Saved selection')
@@ -230,4 +230,4 @@ it('searches, pages, selects and saves records in a table select and a modal tab
         ->assertSee('"featured":' . $this->posts[1]->getKey())
         ->assertSee('"related":[' . $this->posts[3]->getKey() . ']')
         ->assertNoJavaScriptErrors();
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

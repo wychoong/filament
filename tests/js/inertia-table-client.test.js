@@ -253,3 +253,35 @@ test('an editable cell saves a changed value, keeps an invalid one with its erro
     assert.equal(normalizeEditableValue(true), '1')
     assert.equal(normalizeEditableValue(null), '')
 })
+
+test('a table select keeps its table state in the browser, asks for the table with it and selects through the field', async () => {
+    const { createTableSelect, modalTableSelectLabels, tableSelectKeys } = await import('../../packages/inertia/resources/js/core/table-select.ts')
+    const calls = []
+    const tables = []
+    const tableSelect = createTableSelect({
+        callMethod: async (method, args) => {
+            calls.push({ method, args })
+
+            return { result: { page: calls.length } }
+        },
+        onTable: (table) => tables.push(table),
+    })
+    let state = null
+    const controller = () => tableSelect.controller({ state, setState: (next) => (state = next), isMultiple: false, maxItems: null, isDisabled: false })
+
+    assert.equal(tableSelect.hasOwnState(), false)
+    controller().visit({ search: 'rel', page: null })
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.deepEqual(calls[0], { method: 'getTableForJs', args: { tableState: { search: 'rel' } } })
+    assert.deepEqual(tables, [{ page: 1 }])
+    assert.equal(tableSelect.hasOwnState(), true)
+
+    assert.equal(controller().maxSelectable, 1)
+    controller().setSelected(['3'])
+    assert.equal(state, '3')
+    assert.deepEqual(controller().selected, ['3'])
+
+    assert.deepEqual(tableSelectKeys([1, null, '', 2]), ['1', '2'])
+    assert.deepEqual(modalTableSelectLabels({ isMultiple: false, optionLabel: '' }), [])
+    assert.deepEqual(modalTableSelectLabels({ isMultiple: true, optionLabels: ['A', 'B'] }), ['A', 'B'])
+})

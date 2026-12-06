@@ -6,10 +6,12 @@ import FileUpload from './upload/FileUpload.vue'
 import Hidden from './Hidden.vue'
 import Items from './Items.vue'
 import KeyValue from './KeyValue.vue'
+import ModalTableSelect from './ModalTableSelect.vue'
 import OneTimeCodeInput from './OneTimeCodeInput.vue'
 import Radio from './Radio.vue'
 import Select from './Select.vue'
 import Slider from './Slider.vue'
+import TableSelect from './TableSelect.vue'
 import TagsInput from './TagsInput.vue'
 import TextInput from './TextInput.vue'
 import Textarea from './Textarea.vue'
@@ -25,6 +27,7 @@ export const fieldComponents = {
     'filament-forms::components.file-upload': FileUpload,
     'filament-forms::components.hidden': Hidden,
     'filament-forms::components.key-value': KeyValue,
+    'filament-forms::components.modal-table-select': ModalTableSelect,
     'filament-forms::components.one-time-code-input': OneTimeCodeInput,
     'filament-forms::components.radio': Radio,
     'filament-forms::components.repeater.index': Items,
@@ -32,6 +35,7 @@ export const fieldComponents = {
     'filament-forms::components.repeater.table': Items,
     'filament-forms::components.select': Select,
     'filament-forms::components.slider': Slider,
+    'filament-forms::components.table-select': TableSelect,
     'filament-forms::components.tags-input': TagsInput,
     'filament-forms::components.text-input': TextInput,
     'filament-forms::components.textarea': Textarea,
