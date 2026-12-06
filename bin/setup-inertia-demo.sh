@@ -352,6 +352,7 @@ cat > app/Filament/Resources/Tasks/TaskResource.php <<'PHP'
 namespace App\Filament\Resources\Tasks;
 
 use App\Filament\Forms\Components\StarRating;
+use App\Filament\OwnComponents;
 use App\Filament\Tables\Columns\StarRatingColumn;
 use App\Filament\Resources\Tasks\Pages\CreateTask;
 use App\Filament\Resources\Tasks\Pages\EditTask;
@@ -368,7 +369,6 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Inertia\Assets\ReactComponent;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
@@ -432,7 +432,7 @@ class TaskResource extends Resource
                             // A server-side reactive field: changing it re-renders the schema.
                             ->live(),
                         // The demo's own component (round 10) in an Inertia panel; the built-in field with Livewire.
-                        class_exists(ReactComponent::class)
+                        OwnComponents::areUsed()
                             ? StarRating::make('priority')
                                 ->default(3)
                                 ->required()
@@ -475,7 +475,7 @@ class TaskResource extends Resource
                         'doing' => 'warning',
                         default => 'gray',
                     }),
-                class_exists(ReactComponent::class)
+                OwnComponents::areUsed()
                     ? StarRatingColumn::make('priority')->sortable()
                     : TextColumn::make('priority')->sortable(),
                 IconColumn::make('is_urgent')
@@ -1006,7 +1006,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Inertia\Forms\Components\FileUpload as InertiaFileUpload;
 use App\Filament\Infolists\Components\StarRatingEntry;
-use Filament\Inertia\Assets\ReactComponent;
+use App\Filament\OwnComponents;
 use Filament\Infolists\Components\CodeEntry;
 use Filament\Infolists\Components\ColorEntry;
 use Filament\Infolists\Components\IconEntry;
@@ -1164,7 +1164,7 @@ class GadgetResource extends Resource
                         ImageEntry::make('photo')->disk('public')->placeholder('No photo'),
                         TextEntry::make('released_on')->date()->placeholder('Not released'),
                         // The demo's own entry component (round 10), in an Inertia panel.
-                        ...(class_exists(ReactComponent::class) ? [
+                        ...(OwnComponents::areUsed() ? [
                             StarRatingEntry::make('rating')
                                 ->state(fn (Gadget $record): int => ($record->getKey() % 5) + 1),
                         ] : []),
@@ -1352,6 +1352,28 @@ PHP
 # a "Task progress" dashboard widget. A Livewire-only install keeps the built-in field and column and has neither the
 # page nor the widget.
 mkdir -p app/Filament/Forms/Components app/Filament/Tables/Columns app/Filament/Infolists/Components resources/js/filament
+
+cat > app/Filament/OwnComponents.php <<'PHP'
+<?php
+
+namespace App\Filament;
+
+use Filament\Enums\FrontendFramework;
+use Filament\Inertia\Assets\ReactComponent;
+
+class OwnComponents
+{
+    /**
+     * Whether the current panel renders the demo's own components: an Inertia panel. A Livewire panel (the only one
+     * of a Livewire-only install, or a second panel beside the demo's) keeps the built-in field and column.
+     */
+    public static function areUsed(): bool
+    {
+        return class_exists(ReactComponent::class)
+            && in_array(filament()->getCurrentOrDefaultPanel()?->getFrontendFramework(), [FrontendFramework::React, FrontendFramework::Vue], strict: true);
+    }
+}
+PHP
 
 cat > app/Filament/Forms/Components/StarRating.php <<'PHP'
 <?php

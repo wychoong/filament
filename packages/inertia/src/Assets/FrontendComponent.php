@@ -107,13 +107,13 @@ abstract class FrontendComponent extends Js
 
         $path = str_replace('\\', '/', (string) $this->getPath());
 
-        if (dirname($path) !== str_replace('\\', '/', (string) ($devServer['outDir'] ?? ''))) {
+        if (dirname($path) !== str_replace('\\', '/', $devServer['outDir'])) {
             return null;
         }
 
         $entry = $devServer['entries'][basename($path, '.js')] ?? null;
 
-        return is_string($entry) ? rtrim((string) $devServer['url'], '/') . $entry : null;
+        return is_string($entry) ? rtrim($devServer['url'], '/') . $entry : null;
     }
 
     /**

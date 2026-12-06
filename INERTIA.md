@@ -125,7 +125,7 @@ In Livewire Filament the server holds state, so PHP closures are the default and
 ### Custom components
 
 - **Existing 5.x contract first.** `JsComponent`, `JsField` and JS widgets (a module that default-exports a mount function returning `update` / `destroy`) are mounted by the React app unchanged. Users who already wrote React, Vue or Svelte renderers migrate nothing, and this path needs no shared React instance.
-- **Native components** (a React component receiving the serialised props plus `useField()`-style hooks) are registered from the user's own Vite entry, which imports the Filament app and calls `registerComponents()`, under the same name the PHP class already uses for `$view` (`protected string $view = 'filament.forms.components.rating'`), and `registerPages()` for a page's `$view`. Design the registry for this now; the user-owned entry (`$panel->viteEntry(...)`) can land after the built-ins.
+- **Native components** (a React or Vue component receiving the serialised props plus `useField()`-style hooks from `@filament/react` / `@filament/vue`) are built by the application on their own, with React or Vue external, registered in PHP under the name the PHP class already uses for `$view` (`ReactComponent::make('acme.rating', …)`), and loaded on demand through the root view's import map (round 10; see "Round 10: custom components"). The user-owned full entry (`$panel->viteEntry(...)`) originally sketched here was dropped: there is no JavaScript full-build tier.
 - A view name with no registered component is detected in the browser: a visible "not available in the React front end" placeholder naming the view, and a console error; never a blank. The build writes the names the prebuilt bundle registers to `dist/react/components.json`, and in tests the server throws `ViewNotAvailableException` for a view that is neither there nor registered with `Filament\Inertia\ComponentRegistry::registerComponents()` / `registerPages()` (`ComponentRegistry::checkViews(false)` turns the check off).
 
 ## Round 1: vertical slice
@@ -800,6 +800,181 @@ Still the placeholder: table record grouping (group headers and the grouping set
 
 Item 6 stopped after column groups and summaries. Resume with item 6's remaining parts, in this order: record grouping (React's `GroupHeaderRow`, `GroupCheckbox`, `GroupingSettings` and `useCollapsedGroups` in `react/components/table/table-structure.tsx`; move the collapsed-groups logic to `core/` first), the column manager (`ColumnManager`, posting to the `column-manager` endpoint), columns layouts (`react/components/table/table-layout.tsx`), record reordering (`react/components/table/table-reordering.tsx`'s `useRecordReordering()`: its state logic belongs in `core/`; the Vue sortable wrapper is ready and takes `isDraggableByItem` for rows and cards), and editable columns (`react/components/table/editable-columns.tsx`). Then the rest of item 7: file upload, `TableSelect` / `ModalTableSelect`, and the editors last. The walks still React-only because of an unported component (`SmallFieldsTest`'s avatar walk, `TablesTest`'s grouping and column manager walk) should then be switched to both panels, and the dual walks that turn the view check off for them (`SmallFieldsTest`, `TablesTest`) should turn it back on.
 
+## Round 10: custom components
+
+Tier 2 of the agreed design (see "Custom components and theming"), for React and Vue: an application or a plugin builds **only its own component files**, Filament's prebuilt bundle is never recompiled, and the component runs on the bundle's own React or Vue, Inertia adapter and Filament contexts. There is no JavaScript full-build tier (no `viteEntry()` compiling Filament's source in the application), as decided with the user. Theming tokens are the next round.
+
+### Writing, building, registering and scaffolding a component
+
+The PHP class is unchanged: `$view` names the component.
+
+```php
+class Rating extends Field { protected string $view = 'acme.rating'; }
+```
+
+```tsx
+// resources/js/filament/rating.tsx (React)
+import { FieldWrapper, useField } from '@filament/react'
+
+export default function Rating() {
+    const { id, state, setState, onBlur, isDisabled } = useField<number | null>()
+
+    return (
+        <FieldWrapper>
+            {[1, 2, 3, 4, 5].map((value) => (
+                <button key={value} type="button" disabled={isDisabled} onClick={() => { setState(value); onBlur() }}>
+                    {(state ?? 0) >= value ? '★' : '☆'}
+                </button>
+            ))}
+        </FieldWrapper>
+    )
+}
+```
+
+```vue
+<!-- resources/js/filament/rating.vue (Vue) -->
+<script setup lang="ts">
+import { FieldWrapper, useField } from '@filament/vue'
+const { state, setState, onBlur, isDisabled } = useField<number | null>()
+</script>
+<template>
+    <FieldWrapper>
+        <button v-for="value in 5" :key="value" type="button" :disabled="isDisabled" @click="setState(value); onBlur()">
+            {{ (state ?? 0) >= value ? '★' : '☆' }}
+        </button>
+    </FieldWrapper>
+</template>
+```
+
+**Build** with the application's own Vite and the preset shipped in the package (plain JavaScript, imported from `vendor`, not on npm; needs Vite 8; for Vue, the application also installs `@vitejs/plugin-vue` and `vue` for the SFC compiler only):
+
+```js
+// vite.config.js (or a second config, as the demo's vite.filament.config.js)
+import { defineConfig } from 'vite'
+import vue from '@vitejs/plugin-vue' // Vue only
+import filamentComponents from './vendor/filament/inertia/resources/js/vite/filament-components.js'
+
+export default defineConfig({
+    plugins: [filamentComponents({ framework: 'react' })], // or [vue(), filamentComponents({ framework: 'vue' })]
+})
+```
+
+Each file matching `input` (default `resources/js/filament/*.{jsx,tsx}` or `*.vue`) becomes `[name].js` in `outDir` (default `public/filament/components/{framework}`), with `react`, `react/jsx-runtime`, `react/jsx-dev-runtime`, `react-dom`, `react-dom/client`, `@inertiajs/react`, `@filament/react` (or `vue`, `@inertiajs/vue3`, `@filament/vue`) external; React JSX uses Vite's own transform with the automatic runtime (no `@vitejs/plugin-react`). Code two entries share goes to `chunks/` beside them. The contract is not Vite's: "an ES module whose only bare imports are those specifiers". The same component builds with plain esbuild in one command:
+
+```bash
+esbuild resources/js/filament/rating.tsx --bundle --format=esm --jsx=automatic --minify \
+    --external:react --external:react/jsx-runtime --external:react-dom --external:@filament/react \
+    --outdir=public/filament/components/react
+```
+
+**Register** the built file under the view name, per front end, as Filament registers other assets:
+
+```php
+use Filament\Inertia\Assets\ReactComponent;
+use Filament\Inertia\Assets\VueComponent;
+
+$panel->assets([                                   // on the panel, or FilamentAsset::register([...]) in a service provider
+    ReactComponent::make('acme.rating', public_path('filament/components/react/rating.js')),
+]);
+
+// A plugin, in its service provider: published by `php artisan filament:assets` to js/acme/rating/components/vue/acme.rating.js
+FilamentAsset::register([VueComponent::make('acme.rating', __DIR__ . '/../dist/vue/rating.js')], 'acme/rating');
+
+// One module providing several names, which it registers itself (registerComponents()) or gets its default export for:
+ReactComponent::make('acme-kit', $path)->views(['acme.stars', 'acme.hearts']);
+```
+
+**Scaffold:** `php artisan make:filament-inertia-component Rating --type=field|column|entry|page|widget [--react|--vue] [--force]` (prompts for what is missing; with `--no-interaction` the type is `field` and the front end React) writes the class under `app/Filament/{Forms/Components|Tables/Columns|Infolists/Components|Pages|Widgets}` (`$view` `filament.components.rating`, `filament.pages.…`, `filament.widgets.…`; pages and widgets extend the `Filament\Inertia\…` classes), the component in `resources/js/filament/`, and prints the `->assets([...])` line and the Vite lines.
+
+**Types:** `packages/inertia/resources/types/filament-react.d.ts` and `filament-vue.d.ts` (`declare module '@filament/react'`), added to the application's `tsconfig.json` (`include`), next to `@types/react` or `vue`. A JS test checks the declarations list exactly the exports of the public entries, and the fixture build type-checks the React fixtures and the scaffold's stubs against them.
+
+**Styling:** Filament's `fi-*` classes and CSS variables work as they are (the demo's stars use `var(--warning-500)` and `var(--gray-300)`, the progress bar `var(--primary-500)`); the public `Section`, `FieldWrapper`, `EntryWrapper` and `Action` emit Filament's markup. A component's own CSS goes through the application's theme (`php artisan make:filament-theme`) or its own stylesheet; there is no new CSS pipeline, and the preset emits no CSS of its own.
+
+### Development loop and the hot reload finding
+
+`npx vite` with the preset serves the components: the plugin writes `public/filament-components-{framework}.hot` (URL, `outDir`, each entry's source) while it runs, a module registered from `outDir` is then imported from the dev server as its source (`http://localhost:5173/resources/js/filament/rating.tsx`), and the root view loads Vite's client. Saving a component reloads the page (checked in both demos: edit, reload, the change shown, no console error). `vite build --watch` plus a manual reload works as well, with no publish step, since the output is served from `public/`.
+
+**State-preserving HMR is blocked**, not attempted further (it would need Filament to ship development builds): React Fast Refresh needs `@vitejs/plugin-react` and React DOM's development build, which registers the refresh hooks (`scheduleRefresh`, `setRefreshHandler`); the bundle's React is the production build. Vue's HMR needs `__VUE_HMR_RUNTIME__`, which only Vue's development runtime defines; `@vitejs/plugin-vue`'s dev output calls it unguarded (`ReferenceError: __VUE_HMR_RUNTIME__ is not defined`, seen in the spike), so the preset injects a no-op stand-in and reloads the page instead. What else it took: Vite's dev server rewrites external specifiers to `/@id/@filament/react`, which the import map does not match, so the preset's middleware puts the bare specifiers back; Vite's file watcher also sees the application's writes (sessions, logs), so only changes to files in the module graph reload (the first attempt reloaded the login page in a loop); and React's production `react/jsx-dev-runtime` leaves `jsxDEV` undefined, so the import map's `react/jsx-dev-runtime` is a Filament shim calling the production `jsx()`. Open question: whether to ship development builds of the shared entries (React and Vue dev runtimes, roughly doubling those chunks) for real HMR.
+
+### Public API (the stable surface)
+
+Everything else in the bundles is internal.
+
+| React (`@filament/react`) | Vue (`@filament/vue`) | What |
+| --- | --- | --- |
+| `registerComponents()`, `registerPages()` | same | Register by view name; built-in names are refused (console error) |
+| `useNode(node?)`, `useNodeProps(node?)` | same, computed refs | The node of the rendered component and its serialised props (named after the PHP getters) |
+| `useField(node?)` | same, refs | `state`, `setState()` (writes the store; `live()` refreshes debounced as built-in fields do), `onBlur()` (for `live(onBlur: true)`; a click-only control calls it after `setState()`), `id`, `statePath`, `errors`, `error`, `isDisabled`, `isRequired`, `isLive`, `isLiveOnBlur`, `props` |
+| `useSchemaState(node?)` | same | `get(path, {isAbsolute})`, `set(path, value, {isAbsolute, isLive})` over the form store, relative to the component's container |
+| `useComponentMethod(node?)` | same | Calls a method of the component's PHP class through the existing `component` endpoint (with the open actions when in a modal) |
+| `useMountAction()` | same | Opens a page action's modal by name, or runs it, through the action endpoint |
+| `useRecordState(node?)` | same | The `state` of a custom column's cell or entry |
+| `FieldWrapper`, `EntryWrapper` | same (slots) | Label, required mark, hints, helper text, errors / entry label, URL or action |
+| `Schema`, `ChildSchema` | same | Render serialised schemas (a component's child schemas) |
+| `Action`, `ActionGroup` | `Action` (groups too) | A serialised action (button, link, icon button, badge; a group as a dropdown; its modal through the page) |
+| `Icon` | same | An icon the server put in the icon map (`Frontend::icon()` in the class's props) |
+| `Section` | same (slots) | Filament's section card from props |
+| `Page` | same (default slot) | The page layout, header, header actions, widgets, modals and notifications, with the component's content |
+| `Text` | same | Serialised text (`{ html }` for `Htmlable`) |
+
+A column component also receives `column`, `cell` and `isInteractive`; the cell wrapper (link to the record URL or the column's action) is applied around it as for built-in columns. A widget component renders inside the `fi-wi-widget` element (with its grid placement, lazy loading and polling as for built-in widgets) and gets `props.viewData` and `props.widget`. A page component receives Inertia's page props (`page`, `actions`, `table`, …) and passes them to `Page`.
+
+Not exported, on purpose: a props-based button, badge, modal or dropdown. Their colour classes are computed on the server (`FilamentColor` maps shades per component), so a custom component gets them as serialised actions (`Action`, an action group for a dropdown, `useMountAction()` for a modal) rather than client-side primitives that would only approximate the colours.
+
+### Decisions
+
+- **Shared runtime entries** in `dist/react/shared/` and `dist/vue/shared/`, entries of the same split esbuild build as `app.js` (`entryNames: '[dir]/[name]'`), so they share its chunks: the test and the demos see one React or Vue (the custom modules import the shared entries; no other copy is requested). React's CommonJS packages are re-exported by name (the names of the production builds, read at build time), as esbuild cannot list them for `export *`. Registered as assets (`shared/react`, `vue/shared/vue`, …) and published by `filament:assets` beside the entry, versioned with `?v=` like `app.js`.
+- **The import map** maps the React/Vue packages, `react/jsx-runtime` (and the dev shim), `@inertiajs/react` / `@inertiajs/vue3` and `@filament/*`. **UI SDK is not mapped**: `@filament/*` exports the Filament components built on it, which keeps UI SDK (beta) internal and swappable.
+- **The browser's map** of view name → module URL is a JSON `<script id="filament-inertia-component-modules">` in the root view, for the current panel's front end (not a page prop: it is static per panel). The registry imports a module the first time a node or page with one of its names renders (one import per URL), shows Filament's loading placeholder (`fi-async-component`), then the component; if the import fails, or the module provides neither the name nor a default export, the "not available in the … front end" placeholder with a console error naming the URL. Pages: Inertia's `resolve` waits for the module. A lazy component stays the component of its name, so loading does not remount.
+- **`ReactComponent` / `VueComponent` extend `Js`**, so they are ordinary script assets (registered with `FilamentAsset::register()` or `$panel->assets()`, published by `filament:assets`, never printed as a `<script>`; always loaded on request), following how `AlpineComponent` is registered. Published to `js/{package}/components/{framework}/{view}.js` (`::` becomes `/`). A file already under `public/` is served where it is, versioned by its modification time, and not copied (`AssetsCommand` now skips an asset whose source is its destination); this is what makes the preset's default output need no publish step.
+- **Built-in names cannot be replaced**: the server leaves a module's built-in view names out of the map with a log warning, and the JS registry refuses them with a console error. Replacing a built-in is an own class with its own `$view`.
+- **`ComponentRegistry`** counts registered modules as available for their front end only (`hasComponent()`, `hasPage()`, `getComponentModules()`); a custom widget's view is checked too.
+- **Fixtures** (`tests/js/inertia-components`) are built with the preset by `tests/js/build-inertia-components.js` (part of `npm run test:js`), and by `InertiaTestCase` when missing or older than their sources (under a file lock for parallel processes); the fixture panels register them with `->assets()`.
+
+### Contract additions
+
+- Root view: the import map and the component module map (above); with the preset's dev server running, Vite's client.
+- A table column with its own `$view` sends its cell's `state` (plain data, `Frontend::value()`); built-in columns are unchanged (`ViewColumn` now gets `state` too).
+- An infolist entry with its own `$view` sends `state`.
+- A page sends `viewData`: the plain data of `getViewData()`, only when not empty.
+- A widget with its own `$view` (not the account or info widget) sends `view` and `viewData` (plain data of `getViewData()`) as its content; it used to render nothing. New public widget methods: `getFrontendView()`, `getFrontendViewData()`.
+
+### Demo
+
+`bin/setup-inertia-demo.sh` (React, and `--vue`) writes `resources/js/filament/` (a live star rating for the task priority, which marks the task urgent at five stars; a star rating column on the task list; a rating entry on the gadget view page; a "Roadmap" page; a "Task progress" dashboard widget), installs `vite@^8` (and for Vue `@vitejs/plugin-vue`, `vue`) with npm, builds them with `vite.filament.config.js` and registers them on the panel. If npm or the build fails, the script warns and continues (the views then show the placeholder). A Livewire-only install keeps the built-in priority field and column and has neither the page nor the widget.
+
+### Tests
+
+- `tests/src/Inertia/CustomComponentsTest.php`: the import map per front end (before the bundle, `?v=`), the module map per front end, publishing under the package and front end, serving from `public/` in place, `views()` and the refused built-in name with its warning, the server check (registered per front end; a view with no module throws), the serialised custom field, entry, column and widget, live refresh, validation, the custom page's `viewData` and header actions, the dev-server mapping, the scaffold for every type, and browser walks on both panels: the custom field renders, edits (live), validates, saves, with the entry, column and widget shown, the module requested once and the shared entries used; a page without custom components requests no module; the custom page with its header action; a module that cannot be loaded shows the placeholder.
+- `tests/js/inertia-component-modules.test.js`: lazy loading once per URL, a module registering several names, failures and their errors, reading the root view's map, and the declarations matching the public entries.
+- `JsComponent` / `JsField` were not ported to Vue this round (their Vue gap stays as listed in round 9).
+
+### Bundles
+
+| | `app.js` (gzipped) | At load: `app.js` and its static imports | With all shared entries |
+| --- | --- | --- | --- |
+| React before | 204,155 (58,864) | 850,857 bytes in 16 files (279,064) | — |
+| React after | 152,657 (44,465) | 859,958 in 20 files (284,949) | 868,828 in 27 files (289,329) |
+| Vue before | 253,425 (71,892) | 706,712 in 9 files (233,039) | — |
+| Vue after | 175,005 (48,443) | 757,984 in 13 files (254,296) | 767,908 in 16 files (258,516) |
+
+Gzipped sizes are summed per file. `app.js` shrank because code it shares with the shared entries moved into chunks; the shared entries themselves are 18,794 bytes together (re-exports only, no duplicated code). React's load grew by 9 KB (the registry's loader and the split). Vue's grew by 51 KB: `export * from 'vue'` keeps Vue's whole runtime (Transition, KeepAlive, Teleport, Suspense, …) that tree shaking used to drop, since a custom component may use any of it. A curated export list would win that back at the cost of breaking components that use an unlisted helper.
+
+### Gaps
+
+- The component module map and the import map are per page load: an Inertia visit to another panel with a different front end or other registered components keeps the first panel's maps (a full load fixes it).
+- No state-preserving HMR (above). Vite 8 only for the preset (`rolldownOptions`).
+- The application's Vue SFC compiler version must be compatible with the bundle's Vue runtime (3.5).
+- Code shared between a plugin's components lands in `chunks/`, which `filament:assets` does not publish for a module registered by path; a plugin builds each component on its own or serves the directory itself.
+- `JsComponent` / `JsField` are still React-only.
+
+### Verification (end of round 10)
+
+- Full suite (`vendor/bin/pest --parallel --exclude-group=serial`): 13482 passed, 74 skipped, 0 failed (`MixedInstallTest` and `UploadsTest` did not fail). `vendor/bin/pest tests/src/Inertia --parallel` (browser tests included): 268 passed (round 9: 240). `composer test:inertia-only`: 14 passed. `npm run test:js`: 103 JS tests passed, the renderer fixtures and the custom component fixtures built (type check included).
+- `bin/check-install-states.sh inertia livewire both`: all three passed, after a fix: the first run failed in `both`, whose extra Livewire panel serves the demo's task resource, which then asked for the `demo.star-rating-column` Blade view; the demo now picks its own components per panel (`App\Filament\OwnComponents::areUsed()`).
+- PHPStan on the changed PHP files: no errors in the package code (the two `trait.unused` notices for traits analysed only through their users); the fixtures report the same `$form` magic property and `widgets()` argument errors as the existing fixtures (`JsRendererPage`, the panel provider's widget list). `vendor/bin/pint --dirty`: passed.
+- **Demos.** `bin/setup-inertia-demo.sh --fresh` and `--vue --fresh` (`DEMO_COMPOSER_FLAGS=--prefer-source`) built their own components with npm and Vite and were driven in Chromium against `php artisan serve` (deviceScaleFactor 2): the dashboard's Task progress widget, the star column in the task list, the star field on the task edit page (choosing five stars turned "Urgent" on through the live refresh; saved), the rating entry on the gadget view page, the Roadmap page with its header action's notification. Network: each custom module was requested only on the page using it (none on Gadget cards), always with the bundle's shared entries (`shared/filament-react.js` and `shared/react-jsx-runtime.js`; `vue/shared/vue.js` and `vue/shared/filament-vue.js`), and no other React or Vue file. Console errors: none in React; in Vue only the known "[table columns layout]" and "[table reordering]" placeholders of Gadget cards. `vite dev` with the preset was then run in each demo: the components came from the dev server, an edited file reloaded the page with the change, no console error (Vue after adding the HMR stand-in). The demo walks ran before the `OwnComponents` fix, which only changes Livewire panels. Screenshots in the session scratchpad (not committed): `demo-r10-{react,vue}-{field-form,column-table,entry-view-page,page-custom,widget-dashboard}.png`. The demo applications were deleted.
+
 ## Open questions after the proof of concept
 
 ### Upload method signatures (decided for the proof of concept, open afterwards)
@@ -852,7 +1027,7 @@ Link prefetching (sidebar items, row links); instant visits; optimistic updates 
 
 ## Custom components and theming (later round, design agreed with the user)
 
-Not implemented. This records the design agreed with the user for the round after the driver separation.
+The design agreed with the user for the round after the driver separation. **Custom components (tier 2) are implemented since round 10** (see "Round 10: custom components"), for React and Vue; theming is not implemented yet.
 
 ### Custom components
 
@@ -871,7 +1046,7 @@ Not implemented. This records the design agreed with the user for the round afte
 
 - A stable, versioned `@filament/react` surface: field state and errors (`useField()`), calling actions, schema refresh, layout primitives (section, grid, modal, dropdown, icon), and the registry (`registerComponents()`). Everything not exported is internal.
 - The prebuilt bundle rebuilt as shared ES module chunks (React, Inertia, UI SDK and `@filament/react` as separate chunks named in the import map) instead of today's single `app.js`.
-- Hot reload with React coming from an import map is unproven: Vite's React refresh expects to own React. Spike first; it may need a development mode in which Filament serves its chunks to the application's dev server.
+- Hot reload with React coming from an import map is unproven: Vite's React refresh expects to own React. Spike first; it may need a development mode in which Filament serves its chunks to the application's dev server. (Round 10: `vite dev` serves the components and reloads the page on a change; state-preserving HMR is blocked by the production React and Vue builds, see "Development loop and the hot reload finding".)
 - Check which non-colour values the shipped CSS actually reads from variables before promising tokens for them; values compiled into utilities would need the CSS to be rebuilt to read variables.
 
 ## Round 3: breadth (fields, layout, columns, infolists)
