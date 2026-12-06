@@ -6,11 +6,16 @@ import {
     CalendarWeekday,
 } from '@ui-sdk/react/calendar'
 import { Popover, PopoverContent } from '@ui-sdk/react/popover'
-import dayjs from 'dayjs/esm'
-import customParseFormat from 'dayjs/esm/plugin/customParseFormat'
-import localeData from 'dayjs/esm/plugin/localeData'
-import advancedFormat from 'dayjs/esm/plugin/advancedFormat'
 import { useMemo, useState } from 'react'
+import {
+    dateTimeDisplayText,
+    initialCalendarMonth,
+    monthNames,
+    resolveDayjsLocale,
+    today,
+    withMonthOfYear,
+    withYear,
+} from '../../../core/date-time-picker.ts'
 import {
     parseDateTimeState,
     toIsoDate,
@@ -22,7 +27,6 @@ import {
 import { useFieldState } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import { classNames, isFilled, plainText } from '../../utilities.tsx'
-import { locales } from './date-time-picker-locales.ts'
 import {
     FieldWrapper,
     InputWrapper,
@@ -30,56 +34,37 @@ import {
 } from './field-wrapper.tsx'
 import { useLiveUpdates } from './live.ts'
 
-dayjs.extend(customParseFormat)
-dayjs.extend(localeData)
-dayjs.extend(advancedFormat)
-
-function resolveLocale(locale: string): string {
-    const definition = locales[locale] ?? locales.en
-
-    // Registers the locale without changing dayjs's global one.
-    return dayjs.locale(definition, undefined, true) ?? 'en'
-}
-
-function today(): string {
-    return dayjs().format('YYYY-MM-DD')
-}
-
 /**
  * Filament's date-time picker (`native(false)`), with the markup of `DateTimePicker::toEmbeddedHtml()`: a read-only
  * trigger showing the state in the display format, and a panel with the month select, year input, calendar grid
  * (UI SDK's `Calendar`: roles, arrow keys, `min` / `max` and unavailable dates) and the time inputs. The panel is a UI
  * SDK popover in the top layer.
  */
-export default function CalendarDateTimePicker({ node }: FilamentComponentProps) {
+export default function CalendarDateTimePicker({
+    node,
+}: FilamentComponentProps) {
     const props = node.props
     const [state, setState] = useFieldState<string | null>(node.statePath)
     const accessibilityAttributes = useAccessibilityAttributes(node)
     const live = useLiveUpdates(node)
     const [isOpen, setIsOpen] = useState(false)
     const [trigger, setTrigger] = useState<HTMLInputElement | null>(null)
-    const locale = useMemo(() => resolveLocale(props.locale ?? 'en'), [
-        props.locale,
-    ])
+    const locale = useMemo(
+        () => resolveDayjsLocale(props.locale),
+        [props.locale],
+    )
     const parts = parseDateTimeState(state)
     const selectedDate = parts?.date ?? null
-    const [month, setMonth] = useState<string>(
-        (selectedDate ?? toIsoDate(props.defaultFocusedDate) ?? toIsoDate(props.minDate) ?? today()).slice(0, 7),
+    const [month, setMonth] = useState<string>(() =>
+        initialCalendarMonth(state, props.defaultFocusedDate, props.minDate),
     )
     const hasDate = Boolean(props.hasDate)
     const hasTime = Boolean(props.hasTime)
     const isInteractive = !props.isDisabled && !props.isReadOnly
 
-    const displayText = parts
-        ? dayjs(state as string, 'YYYY-MM-DD HH:mm:ss')
-              .locale(locale)
-              .format(props.displayFormat ?? 'YYYY-MM-DD HH:mm:ss')
-        : ''
+    const displayText = dateTimeDisplayText(state, locale, props.displayFormat)
 
-    const months: string[] = useMemo(
-        () => dayjs().locale(locale).localeData().months(),
-        [locale],
-    )
+    const months: string[] = useMemo(() => monthNames(locale), [locale])
 
     const commit = (next: string | null) => {
         setState(next)
@@ -91,7 +76,13 @@ export default function CalendarDateTimePicker({ node }: FilamentComponentProps)
             return
         }
 
-        setMonth((selectedDate ?? toIsoDate(props.defaultFocusedDate) ?? toIsoDate(props.minDate) ?? today()).slice(0, 7))
+        setMonth(
+            initialCalendarMonth(
+                state,
+                props.defaultFocusedDate,
+                props.minDate,
+            ),
+        )
         setIsOpen(true)
     }
 
@@ -224,7 +215,12 @@ export default function CalendarDateTimePicker({ node }: FilamentComponentProps)
                                             value={Number(monthOfYear) - 1}
                                             onChange={(event) =>
                                                 setMonth(
-                                                    `${year}-${String(Number(event.target.value) + 1).padStart(2, '0')}`,
+                                                    withMonthOfYear(
+                                                        month,
+                                                        Number(
+                                                            event.target.value,
+                                                        ),
+                                                    ),
                                                 )
                                             }
                                         >
@@ -244,17 +240,13 @@ export default function CalendarDateTimePicker({ node }: FilamentComponentProps)
                                             className="fi-fo-date-time-picker-year-input"
                                             value={Number(year)}
                                             onChange={(event) => {
-                                                const nextYear = Number(
-                                                    event.target.value,
+                                                const nextMonth = withYear(
+                                                    month,
+                                                    Number(event.target.value),
                                                 )
 
-                                                if (
-                                                    nextYear >= 1 &&
-                                                    nextYear <= 9999
-                                                ) {
-                                                    setMonth(
-                                                        `${String(nextYear).padStart(4, '0')}-${monthOfYear}`,
-                                                    )
+                                                if (nextMonth) {
+                                                    setMonth(nextMonth)
                                                 }
                                             }}
                                         />
@@ -353,7 +345,11 @@ export default function CalendarDateTimePicker({ node }: FilamentComponentProps)
 
                             {hasTime && (
                                 <div className="fi-fo-date-time-picker-time-inputs">
-                                    {timeInput('hour', 23, props.hoursStep ?? 1)}
+                                    {timeInput(
+                                        'hour',
+                                        23,
+                                        props.hoursStep ?? 1,
+                                    )}
                                     <span className="fi-fo-date-time-picker-time-input-separator">
                                         :
                                     </span>

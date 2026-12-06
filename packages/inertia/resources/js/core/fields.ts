@@ -31,7 +31,9 @@ export function splitTags(text: string, splitKeys: string[]): string[] {
 
     const pattern = new RegExp(
         separators
-            .map((separator) => separator.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .map((separator) =>
+                separator.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
+            )
             .join('|'),
     )
 
@@ -39,6 +41,74 @@ export function splitTags(text: string, splitKeys: string[]): string[] {
         .split(pattern)
         .map((tag) => tag.trim())
         .filter((tag) => tag !== '')
+}
+
+/** The tags `text` adds: split at the split keys, without the ones already there. */
+export function newTags(
+    tags: string[],
+    text: string,
+    splitKeys: string[],
+): string[] {
+    return splitTags(text, splitKeys).filter((tag) => !tags.includes(tag))
+}
+
+/**
+ * What a key press in a tags input does: add the typed text (Enter, or a split key with text typed), remove the
+ * last tag (Backspace in an empty input), or nothing.
+ */
+export function tagsInputKeyAction(
+    eventKey: string,
+    typed: string,
+    tagCount: number,
+    splitKeys: string[],
+): 'add' | 'removeLast' | null {
+    const key = eventKey === ' ' ? 'Space' : eventKey
+
+    if (key === 'Enter' || splitKeys.includes(key)) {
+        return typed.trim() === '' && key !== 'Enter' ? null : 'add'
+    }
+
+    return key === 'Backspace' && typed === '' && tagCount > 0
+        ? 'removeLast'
+        : null
+}
+
+/**
+ * Whether text entered in a tags input is added at once rather than kept as typed: a suggestion picked from the
+ * datalist (`insertReplacementText`, or no input type for a suggestion's text), or text holding a split character
+ * (typed fast, pasted or filled in).
+ */
+export function addsTagsAtOnce(
+    text: string,
+    inputType: string | undefined,
+    suggestions: string[],
+    splitKeys: string[],
+): boolean {
+    if (
+        inputType === 'insertReplacementText' ||
+        (inputType === undefined && suggestions.includes(text))
+    ) {
+        return true
+    }
+
+    return (
+        splitKeys.some((key) => key.length === 1 && text.includes(key)) ||
+        (splitKeys.includes('Space') && text.includes(' '))
+    )
+}
+
+/** Whether a tags input's tags can be dragged: `reorderable()`, enabled, and more than one tag, none repeated. */
+export function areTagsReorderable(
+    tags: string[],
+    isReorderable: boolean,
+    isDisabled: boolean,
+): boolean {
+    return (
+        isReorderable &&
+        !isDisabled &&
+        tags.length > 1 &&
+        new Set(tags).size === tags.length
+    )
 }
 
 /**
@@ -74,6 +144,48 @@ export function stateFromRows(
     return rows
         .filter((row) => row.key !== '' && row.key !== null)
         .map(({ key, value }) => ({ key, value }))
+}
+
+export type KeyValueRow = { id: number; key: string; value: string }
+
+let nextKeyValueRowId = 1
+
+/** An empty key-value row, with an id of its own. */
+export function emptyKeyValueRow(): KeyValueRow {
+    return { id: nextKeyValueRowId++, key: '', value: '' }
+}
+
+/** Rows with ids, and one empty row to type into when there are none, as `key-value.js` starts. */
+export function keyValueRows(state: unknown): KeyValueRow[] {
+    const rows = rowsFromState(state).map((row) => ({
+        ...row,
+        id: nextKeyValueRowId++,
+    }))
+
+    return rows.length ? rows : [emptyKeyValueRow()]
+}
+
+/** The rows after deleting one, keeping an empty row to type into when it was the last. */
+export function withoutKeyValueRow(
+    rows: KeyValueRow[],
+    id: number,
+): KeyValueRow[] {
+    const remaining = rows.filter((row) => row.id !== id)
+
+    return remaining.length ? remaining : [emptyKeyValueRow()]
+}
+
+/** A reordering message (`:label`, `:position`, `:count`) filled in. */
+export function reorderingMessage(
+    template: unknown,
+    label: string,
+    position: number,
+    count: number,
+): string {
+    return String(template ?? '')
+        .replaceAll(':label', label)
+        .replaceAll(':position', String(position))
+        .replaceAll(':count', String(count))
 }
 
 /**

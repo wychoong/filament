@@ -9,20 +9,16 @@ import {
     useAccessibilityAttributes,
 } from './field-wrapper.tsx'
 import { useLiveUpdates } from './live.ts'
-import { moveItem, rowsFromState, stateFromRows } from '../../../core/fields.ts'
-
-type Row = { id: number; key: string; value: string }
-
-let nextRowId = 1
-
-/** Rows with ids, and one empty row to type into when there are none, as `key-value.js` starts. */
-function toRows(state: unknown): Row[] {
-    const rows = rowsFromState(state).map((row) => ({ ...row, id: nextRowId++ }))
-
-    return rows.length ? rows : [{ id: nextRowId++, key: '', value: '' }]
-}
-
-
+import {
+    emptyKeyValueRow,
+    keyValueRows,
+    type KeyValueRow as Row,
+    moveItem,
+    reorderingMessage,
+    rowsFromState,
+    stateFromRows,
+    withoutKeyValueRow,
+} from '../../../core/fields.ts'
 
 /**
  * A key-value field, with the markup of `KeyValue::toEmbeddedHtml()`: a table of key and value inputs, the
@@ -34,7 +30,7 @@ export function KeyValue({ node }: FilamentComponentProps) {
     const [state, setState] = useFieldState<unknown>(node.statePath)
     const accessibilityAttributes = useAccessibilityAttributes(node)
     const live = useLiveUpdates(node)
-    const [rows, setRows] = useState<Row[]>(() => toRows(state))
+    const [rows, setRows] = useState<Row[]>(() => keyValueRows(state))
     const [status, setStatus] = useState('')
     const lastWrittenState = useRef<string>(
         JSON.stringify(stateFromRows(rowsFromState(state))),
@@ -50,7 +46,7 @@ export function KeyValue({ node }: FilamentComponentProps) {
         }
 
         lastWrittenState.current = serialised
-        setRows(toRows(state))
+        setRows(keyValueRows(state))
     }, [state])
 
     const update = (nextRows: Row[]) => {
@@ -71,10 +67,12 @@ export function KeyValue({ node }: FilamentComponentProps) {
 
         if (props.reordering) {
             setStatus(
-                String(props.reordering.moved ?? '')
-                    .replaceAll(':label', rowLabel(rows[from]))
-                    .replaceAll(':position', String(to + 1))
-                    .replaceAll(':count', String(rows.length)),
+                reorderingMessage(
+                    props.reordering.moved,
+                    rowLabel(rows[from]),
+                    to + 1,
+                    rows.length,
+                ),
             )
         }
     }
@@ -150,161 +148,180 @@ export function KeyValue({ node }: FilamentComponentProps) {
                                     )
                                 }
                             >
-                            {rows.map((row, index) => (
-                                <SortableItem key={row.id} id={String(row.id)}>
-                                {(sortable) => (
-                                <tr
-                                    ref={sortable.itemRef}
-                                    className={
-                                        sortable.isDragging
-                                            ? 'fi-sortable-ghost'
-                                            : undefined
-                                    }
-                                >
-                                    {props.isReorderable && (
-                                        <td className="fi-has-action">
-                                            <div
-                                                className="fi-fo-key-value-table-row-sortable-handle"
+                                {rows.map((row, index) => (
+                                    <SortableItem
+                                        key={row.id}
+                                        id={String(row.id)}
+                                    >
+                                        {(sortable) => (
+                                            <tr
+                                                ref={sortable.itemRef}
+                                                className={
+                                                    sortable.isDragging
+                                                        ? 'fi-sortable-ghost'
+                                                        : undefined
+                                                }
                                             >
-                                                <Action
-                                                    node={props.reorderAction}
-                                                    onClick={() => {}}
-                                                    elementProps={{
-                                                        ref: sortable.handleRef,
-                                                        ...withoutTabStop(
-                                                            sortable.handleAttributes,
-                                                        ),
-                                                    }}
-                                                />
-                                            </div>
-                                            <div className="fi-sr-only">
-                                                <button
-                                                    type="button"
-                                                    tabIndex={-1}
-                                                    data-reorder-direction="up"
-                                                    disabled={index === 0}
-                                                    onClick={() =>
-                                                        move(index, index - 1)
-                                                    }
-                                                >
-                                                    {props.moveUpLabel}
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    tabIndex={-1}
-                                                    data-reorder-direction="down"
-                                                    disabled={
-                                                        index ===
-                                                        rows.length - 1
-                                                    }
-                                                    onClick={() =>
-                                                        move(index, index + 1)
-                                                    }
-                                                >
-                                                    {props.moveDownLabel}
-                                                </button>
-                                            </div>
-                                        </td>
-                                    )}
+                                                {props.isReorderable && (
+                                                    <td className="fi-has-action">
+                                                        <div className="fi-fo-key-value-table-row-sortable-handle">
+                                                            <Action
+                                                                node={
+                                                                    props.reorderAction
+                                                                }
+                                                                onClick={() => {}}
+                                                                elementProps={{
+                                                                    ref: sortable.handleRef,
+                                                                    ...withoutTabStop(
+                                                                        sortable.handleAttributes,
+                                                                    ),
+                                                                }}
+                                                            />
+                                                        </div>
+                                                        <div className="fi-sr-only">
+                                                            <button
+                                                                type="button"
+                                                                tabIndex={-1}
+                                                                data-reorder-direction="up"
+                                                                disabled={
+                                                                    index === 0
+                                                                }
+                                                                onClick={() =>
+                                                                    move(
+                                                                        index,
+                                                                        index -
+                                                                            1,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {
+                                                                    props.moveUpLabel
+                                                                }
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                tabIndex={-1}
+                                                                data-reorder-direction="down"
+                                                                disabled={
+                                                                    index ===
+                                                                    rows.length -
+                                                                        1
+                                                                }
+                                                                onClick={() =>
+                                                                    move(
+                                                                        index,
+                                                                        index +
+                                                                            1,
+                                                                    )
+                                                                }
+                                                            >
+                                                                {
+                                                                    props.moveDownLabel
+                                                                }
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                )}
 
-                                    <td>
-                                        <input
-                                            aria-label={props.keyLabel}
-                                            disabled={
-                                                !props.canEditKeys || isDisabled
-                                            }
-                                            placeholder={
-                                                props.keyPlaceholder ??
-                                                undefined
-                                            }
-                                            type="text"
-                                            value={row.key}
-                                            onChange={(event) =>
-                                                update(
-                                                    rows.map((candidate) =>
-                                                        candidate.id === row.id
-                                                            ? {
-                                                                  ...candidate,
-                                                                  key: event
-                                                                      .target
-                                                                      .value,
-                                                              }
-                                                            : candidate,
-                                                    ),
-                                                )
-                                            }
-                                            onBlur={live.onBlur}
-                                            className="fi-input"
-                                        />
-                                    </td>
-
-                                    <td>
-                                        <input
-                                            aria-label={props.valueLabel}
-                                            disabled={
-                                                !props.canEditValues ||
-                                                isDisabled
-                                            }
-                                            placeholder={
-                                                props.valuePlaceholder ??
-                                                undefined
-                                            }
-                                            type="text"
-                                            value={row.value}
-                                            onChange={(event) =>
-                                                update(
-                                                    rows.map((candidate) =>
-                                                        candidate.id === row.id
-                                                            ? {
-                                                                  ...candidate,
-                                                                  value: event
-                                                                      .target
-                                                                      .value,
-                                                              }
-                                                            : candidate,
-                                                    ),
-                                                )
-                                            }
-                                            onBlur={live.onBlur}
-                                            className="fi-input"
-                                        />
-                                    </td>
-
-                                    {props.deleteAction && (
-                                        <td className="fi-has-action">
-                                            <div>
-                                                <Action
-                                                    node={props.deleteAction}
-                                                    onClick={() =>
-                                                    {
-                                                        const remaining =
-                                                            rows.filter(
-                                                                (candidate) =>
-                                                                    candidate.id !==
-                                                                    row.id,
+                                                <td>
+                                                    <input
+                                                        aria-label={
+                                                            props.keyLabel
+                                                        }
+                                                        disabled={
+                                                            !props.canEditKeys ||
+                                                            isDisabled
+                                                        }
+                                                        placeholder={
+                                                            props.keyPlaceholder ??
+                                                            undefined
+                                                        }
+                                                        type="text"
+                                                        value={row.key}
+                                                        onChange={(event) =>
+                                                            update(
+                                                                rows.map(
+                                                                    (
+                                                                        candidate,
+                                                                    ) =>
+                                                                        candidate.id ===
+                                                                        row.id
+                                                                            ? {
+                                                                                  ...candidate,
+                                                                                  key: event
+                                                                                      .target
+                                                                                      .value,
+                                                                              }
+                                                                            : candidate,
+                                                                ),
                                                             )
+                                                        }
+                                                        onBlur={live.onBlur}
+                                                        className="fi-input"
+                                                    />
+                                                </td>
 
-                                                        update(
-                                                            remaining.length
-                                                                ? remaining
-                                                                : [
-                                                                      {
-                                                                          id: nextRowId++,
-                                                                          key: '',
-                                                                          value: '',
-                                                                      },
-                                                                  ],
-                                                        )
-                                                    }
-                                                    }
-                                                />
-                                            </div>
-                                        </td>
-                                    )}
-                                </tr>
-                                )}
-                                </SortableItem>
-                            ))}
+                                                <td>
+                                                    <input
+                                                        aria-label={
+                                                            props.valueLabel
+                                                        }
+                                                        disabled={
+                                                            !props.canEditValues ||
+                                                            isDisabled
+                                                        }
+                                                        placeholder={
+                                                            props.valuePlaceholder ??
+                                                            undefined
+                                                        }
+                                                        type="text"
+                                                        value={row.value}
+                                                        onChange={(event) =>
+                                                            update(
+                                                                rows.map(
+                                                                    (
+                                                                        candidate,
+                                                                    ) =>
+                                                                        candidate.id ===
+                                                                        row.id
+                                                                            ? {
+                                                                                  ...candidate,
+                                                                                  value: event
+                                                                                      .target
+                                                                                      .value,
+                                                                              }
+                                                                            : candidate,
+                                                                ),
+                                                            )
+                                                        }
+                                                        onBlur={live.onBlur}
+                                                        className="fi-input"
+                                                    />
+                                                </td>
+
+                                                {props.deleteAction && (
+                                                    <td className="fi-has-action">
+                                                        <div>
+                                                            <Action
+                                                                node={
+                                                                    props.deleteAction
+                                                                }
+                                                                onClick={() =>
+                                                                    update(
+                                                                        withoutKeyValueRow(
+                                                                            rows,
+                                                                            row.id,
+                                                                        ),
+                                                                    )
+                                                                }
+                                                            />
+                                                        </div>
+                                                    </td>
+                                                )}
+                                            </tr>
+                                        )}
+                                    </SortableItem>
+                                ))}
                             </SortableList>
                         </tbody>
                     </table>
@@ -325,10 +342,7 @@ export function KeyValue({ node }: FilamentComponentProps) {
                             <Action
                                 node={props.addAction}
                                 onClick={() =>
-                                    setRows([
-                                        ...rows,
-                                        { id: nextRowId++, key: '', value: '' },
-                                    ])
+                                    setRows([...rows, emptyKeyValueRow()])
                                 }
                             />
                         </div>

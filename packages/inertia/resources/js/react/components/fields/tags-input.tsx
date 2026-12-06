@@ -1,18 +1,27 @@
 import { useState, type KeyboardEvent } from 'react'
 import { useFieldState } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
-import { classNames, isFilled, parseStyle, plainText } from '../../utilities.tsx'
+import {
+    classNames,
+    isFilled,
+    parseStyle,
+    plainText,
+} from '../../utilities.tsx'
 import {
     FieldWrapper,
     InputWrapper,
     useAccessibilityAttributes,
     useInlineAffixes,
 } from './field-wrapper.tsx'
-import { splitTags } from '../../../core/fields.ts'
+import {
+    addsTagsAtOnce,
+    areTagsReorderable,
+    newTags,
+    splitTags,
+    tagsInputKeyAction,
+} from '../../../core/fields.ts'
 import { SortableItem, SortableList, withoutRole } from '../../sortable.tsx'
 import { useLiveUpdates } from './live.ts'
-
-
 
 /**
  * A tags input, with the markup of `TagsInput::toEmbeddedHtml()`: the text input, the suggestions as a `<datalist>`,
@@ -37,9 +46,7 @@ export function TagsInput({ node }: FilamentComponentProps) {
     }
 
     const addTags = (text: string) => {
-        const additions = splitTags(text, splitKeys).filter(
-            (tag) => !tags.includes(tag),
-        )
+        const additions = newTags(tags, text, splitKeys)
 
         setNewTag('')
 
@@ -64,20 +71,17 @@ export function TagsInput({ node }: FilamentComponentProps) {
     }
 
     const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-        const key = event.key === ' ' ? 'Space' : event.key
+        const action = tagsInputKeyAction(
+            event.key,
+            newTag,
+            tags.length,
+            splitKeys,
+        )
 
-        if (key === 'Enter' || splitKeys.includes(key)) {
-            if (newTag.trim() === '' && key !== 'Enter') {
-                return
-            }
-
+        if (action === 'add') {
             event.preventDefault()
             addTags(newTag)
-
-            return
-        }
-
-        if (key === 'Backspace' && newTag === '' && tags.length > 0) {
+        } else if (action === 'removeLast') {
             deleteTag(tags[tags.length - 1])
         }
     }
@@ -129,31 +133,15 @@ export function TagsInput({ node }: FilamentComponentProps) {
                             onChange={(event) => {
                                 const text = event.target.value
 
-                                // A suggestion picked from the datalist is added at once.
+                                // A suggestion picked from the datalist, or text holding a split character, is added at once.
                                 if (
-                                    (
-                                        event.nativeEvent as InputEvent
-                                    ).inputType ===
-                                        'insertReplacementText' ||
-                                    ((
-                                        event.nativeEvent as InputEvent
-                                    ).inputType === undefined &&
-                                        suggestions.includes(text))
-                                ) {
-                                    addTags(text)
-
-                                    return
-                                }
-
-                                // Text that holds a split character (typed fast, pasted or filled in) is split at once.
-                                if (
-                                    splitKeys.some(
-                                        (key) =>
-                                            key.length === 1 &&
-                                            text.includes(key),
-                                    ) ||
-                                    (splitKeys.includes('Space') &&
-                                        text.includes(' '))
+                                    addsTagsAtOnce(
+                                        text,
+                                        (event.nativeEvent as InputEvent)
+                                            .inputType,
+                                        suggestions,
+                                        splitKeys,
+                                    )
                                 ) {
                                     addTags(text)
 
@@ -189,56 +177,66 @@ export function TagsInput({ node }: FilamentComponentProps) {
                         <div className="fi-fo-tags-input-tags-ctn">
                             <SortableList
                                 ids={tags}
-                                isEnabled={
-                                    Boolean(props.isReorderable) &&
-                                    !isDisabled &&
-                                    tags.length > 1 &&
-                                    new Set(tags).size === tags.length
-                                }
+                                isEnabled={areTagsReorderable(
+                                    tags,
+                                    Boolean(props.isReorderable),
+                                    isDisabled,
+                                )}
                                 onReorder={(keys) => update(keys)}
                             >
-                            {tags.map((tag, index) => (
-                                <SortableItem key={`${tag}-${index}`} id={tag}>
-                                {(sortable) => (
-                                <span
-                                    ref={(element) => {
-                                        sortable.itemRef(element)
-                                        sortable.handleRef(element)
-                                    }}
-                                    className={classNames(props.badgeClass, {
-                                        'fi-sortable-ghost': sortable.isDragging,
-                                    })}
-                                    style={parseStyle(props.badgeStyle)}
-                                    {...withoutRole(sortable.handleAttributes)}
-                                >
-                                    <span className="fi-badge-label-ctn">
-                                        <span className="fi-badge-label">
-                                            {props.tagPrefix}
-                                            <span>{tag}</span>
-                                            {props.tagSuffix}
-                                        </span>
-                                    </span>
-
-                                    {!isDisabled && (
-                                        <button
-                                            type="button"
-                                            aria-label={`${props.deleteLabel}: ${tag}`}
-                                            className="fi-badge-delete-btn"
-                                            onClick={(event) => {
-                                                event.stopPropagation()
-                                                deleteTag(tag)
-                                            }}
-                                        >
+                                {tags.map((tag, index) => (
+                                    <SortableItem
+                                        key={`${tag}-${index}`}
+                                        id={tag}
+                                    >
+                                        {(sortable) => (
                                             <span
-                                                aria-hidden="true"
-                                                className="fi-badge-delete-btn-icon"
-                                            />
-                                        </button>
-                                    )}
-                                </span>
-                                )}
-                                </SortableItem>
-                            ))}
+                                                ref={(element) => {
+                                                    sortable.itemRef(element)
+                                                    sortable.handleRef(element)
+                                                }}
+                                                className={classNames(
+                                                    props.badgeClass,
+                                                    {
+                                                        'fi-sortable-ghost':
+                                                            sortable.isDragging,
+                                                    },
+                                                )}
+                                                style={parseStyle(
+                                                    props.badgeStyle,
+                                                )}
+                                                {...withoutRole(
+                                                    sortable.handleAttributes,
+                                                )}
+                                            >
+                                                <span className="fi-badge-label-ctn">
+                                                    <span className="fi-badge-label">
+                                                        {props.tagPrefix}
+                                                        <span>{tag}</span>
+                                                        {props.tagSuffix}
+                                                    </span>
+                                                </span>
+
+                                                {!isDisabled && (
+                                                    <button
+                                                        type="button"
+                                                        aria-label={`${props.deleteLabel}: ${tag}`}
+                                                        className="fi-badge-delete-btn"
+                                                        onClick={(event) => {
+                                                            event.stopPropagation()
+                                                            deleteTag(tag)
+                                                        }}
+                                                    >
+                                                        <span
+                                                            aria-hidden="true"
+                                                            className="fi-badge-delete-btn-icon"
+                                                        />
+                                                    </button>
+                                                )}
+                                            </span>
+                                        )}
+                                    </SortableItem>
+                                ))}
                             </SortableList>
                         </div>
                     )}

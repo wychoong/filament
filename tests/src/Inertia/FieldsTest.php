@@ -218,10 +218,10 @@ it('validates select limits on the server', function (): void {
             ->etc());
 });
 
-it('edits every simple and choice field in the browser', function (): void {
+it('edits every simple and choice field in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    $page = visit('/react/fields')
+    $page = visit("/{$panel}/fields")
         ->assertSee('Your full name')
         ->click('Suggest')
         ->assertValue('[id="form.name"]', 'Grace Hopper')
@@ -251,7 +251,7 @@ it('edits every simple and choice field in the browser', function (): void {
         ->click('[id="form.published_at"]')
         ->click('.fi-fo-date-time-picker-calendar-day:has-text("15")')
         ->assertValue('[id="form.published_at"]', '15/12/2026 14:30')
-        ->screenshot(filename: 'inertia-fields');
+        ->screenshot(filename: "inertia-fields-{$panel}");
 
     $page->click('Save')
         ->assertSee('Saved')
@@ -263,4 +263,4 @@ it('edits every simple and choice field in the browser', function (): void {
         ->assertSee('"published_at":"2026-12-15 14:30:00"')
         ->assertSee('"keywords":["laravel","vue"]')
         ->assertNoJavaScriptErrors();
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

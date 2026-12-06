@@ -1,5 +1,10 @@
 import { Popover, PopoverContent } from '@ui-sdk/react/popover'
 import { createElement, useEffect, useRef, useState } from 'react'
+import {
+    colorChangedValue,
+    colorPickerTag,
+    loadColorPickers,
+} from '../../../core/color-picker.ts'
 import { useFieldState } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import { classNames, isFilled, plainText } from '../../utilities.tsx'
@@ -10,22 +15,6 @@ import {
     useInlineAffixes,
 } from './field-wrapper.tsx'
 import { useLiveUpdates } from './live.ts'
-
-const PICKER_TAGS: Record<string, string> = {
-    hsl: 'hsl-string-color-picker',
-    rgb: 'rgb-string-color-picker',
-    rgba: 'rgba-string-color-picker',
-    hex: 'hex-color-picker',
-}
-
-let pickersLoaded: Promise<unknown> | null = null
-
-/** vanilla-colorful's pickers, the ones the Blade colour picker uses, loaded once in their own chunk. */
-function loadPickers(): Promise<unknown> {
-    pickersLoaded ??= import('./color-picker-elements.ts')
-
-    return pickersLoaded
-}
 
 /**
  * A colour picker, with the markup of `ColorPicker::toEmbeddedHtml()`: a text input, the colour preview, and the panel
@@ -41,10 +30,12 @@ export function ColorPicker({ node }: FilamentComponentProps) {
     const { hasInlinePrefix, hasInlineSuffix } = useInlineAffixes(node)
     const [isOpen, setIsOpen] = useState(false)
     const [isLoaded, setIsLoaded] = useState(false)
-    const [inputElement, setInputElement] = useState<HTMLInputElement | null>(null)
+    const [inputElement, setInputElement] = useState<HTMLInputElement | null>(
+        null,
+    )
     const picker = useRef<HTMLElement>(null)
     const latestState = useRef(state)
-    const tag = PICKER_TAGS[props.format] ?? PICKER_TAGS.hex
+    const tag = colorPickerTag(props.format)
     const isDisabled = Boolean(props.isDisabled)
 
     latestState.current = state
@@ -54,7 +45,7 @@ export function ColorPicker({ node }: FilamentComponentProps) {
             return
         }
 
-        loadPickers().then(() => setIsLoaded(true))
+        loadColorPickers().then(() => setIsLoaded(true))
     }, [isOpen])
 
     useEffect(() => {
@@ -65,8 +56,7 @@ export function ColorPicker({ node }: FilamentComponentProps) {
         }
 
         const onColorChanged = (event: Event) => {
-            const value = (event as CustomEvent<{ value: string }>).detail
-                .value
+            const value = colorChangedValue(event)
 
             if (value === latestState.current) {
                 return
@@ -136,10 +126,15 @@ export function ColorPicker({ node }: FilamentComponentProps) {
 
                         <div
                             aria-hidden="true"
-                            className={classNames('fi-fo-color-picker-preview', {
-                                'fi-empty': !state,
-                            })}
-                            style={state ? { backgroundColor: state } : undefined}
+                            className={classNames(
+                                'fi-fo-color-picker-preview',
+                                {
+                                    'fi-empty': !state,
+                                },
+                            )}
+                            style={
+                                state ? { backgroundColor: state } : undefined
+                            }
                             onClick={() =>
                                 !isDisabled &&
                                 (isOpen ? close() : setIsOpen(true))

@@ -101,3 +101,65 @@ test('uploads are checked against accepted types as `acceptedFileTypes()` lists 
     assert.equal(formatFileSize(1500), '1.5 KB')
     assert.equal(formatFileSize(2_500_000), '2.5 MB')
 })
+
+import {
+    addsTagsAtOnce,
+    areTagsReorderable,
+    keyValueRows,
+    newTags,
+    reorderingMessage,
+    tagsInputKeyAction,
+    withoutKeyValueRow,
+} from '../../packages/inertia/resources/js/core/fields.ts'
+import { evaluateCode, sliderConfigurationKey, sliderOptions } from '../../packages/inertia/resources/js/core/slider.ts'
+import { colorPickerTag } from '../../packages/inertia/resources/js/core/color-picker.ts'
+
+test('tags input: new tags, key actions, text added at once and reorderability', () => {
+    assert.deepEqual(newTags(['a'], 'a, b,c', [',']), ['b', 'c'])
+    assert.equal(tagsInputKeyAction('Enter', '', 0, [',']), 'add')
+    assert.equal(tagsInputKeyAction(',', '  ', 0, [',']), null)
+    assert.equal(tagsInputKeyAction(' ', 'x', 0, ['Space']), 'add')
+    assert.equal(tagsInputKeyAction('Backspace', '', 2, []), 'removeLast')
+    assert.equal(tagsInputKeyAction('Backspace', 'x', 2, []), null)
+    assert.equal(addsTagsAtOnce('vue', 'insertReplacementText', [], []), true)
+    assert.equal(addsTagsAtOnce('vue', undefined, ['vue'], []), true)
+    assert.equal(addsTagsAtOnce('a,b', 'insertText', [], [',']), true)
+    assert.equal(addsTagsAtOnce('a b', 'insertText', [], ['Space']), true)
+    assert.equal(addsTagsAtOnce('ab', 'insertText', [], [',']), false)
+    assert.equal(areTagsReorderable(['a', 'b'], true, false), true)
+    assert.equal(areTagsReorderable(['a', 'a'], true, false), false)
+    assert.equal(areTagsReorderable(['a', 'b'], true, true), false)
+})
+
+test('key-value rows keep an empty row to type into, and reordering messages are filled in', () => {
+    const rows = keyValueRows({ color: 'red' })
+
+    assert.deepEqual(rows.map(({ key, value }) => ({ key, value })), [{ key: 'color', value: 'red' }])
+    assert.equal(keyValueRows(null).length, 1)
+
+    const remaining = withoutKeyValueRow(rows, rows[0].id)
+    assert.equal(remaining.length, 1)
+    assert.equal(remaining[0].key, '')
+    assert.notEqual(remaining[0].id, rows[0].id)
+    assert.equal(reorderingMessage(':label moved to :position of :count', 'color', 2, 3), 'color moved to 2 of 3')
+})
+
+test('slider options follow the field, with developer JavaScript evaluated', () => {
+    const props = { minValue: 0, maxValue: 10, decimalPlaces: 1, isRtl: true, pipsMode: 'steps', tooltips: { code: '[true]' } }
+    const options = sliderOptions(props, null)
+
+    assert.equal(options.start, 0)
+    assert.equal(options.direction, 'rtl')
+    assert.deepEqual(options.range, { min: 0, max: 10 })
+    assert.equal(options.format.to(1.26), 1.3)
+    assert.deepEqual(options.tooltips, [true])
+    assert.equal(options.pips.mode, 'steps')
+    assert.deepEqual(evaluateCode([{ code: '1 + 1' }, 3]), [2, 3])
+    assert.notEqual(sliderConfigurationKey(props), sliderConfigurationKey({ ...props, step: 2 }))
+})
+
+test('colour pickers use the element of their format', () => {
+    assert.equal(colorPickerTag('rgba'), 'rgba-string-color-picker')
+    assert.equal(colorPickerTag('unknown'), 'hex-color-picker')
+    assert.equal(colorPickerTag(null), 'hex-color-picker')
+})

@@ -1,9 +1,13 @@
 import Checkbox from './Checkbox.vue'
+import ColorPicker from './ColorPicker.vue'
 import CheckboxList from './CheckboxList.vue'
 import DateTimePicker from './DateTimePicker.vue'
 import Hidden from './Hidden.vue'
+import KeyValue from './KeyValue.vue'
 import Radio from './Radio.vue'
 import Select from './Select.vue'
+import Slider from './Slider.vue'
+import TagsInput from './TagsInput.vue'
 import TextInput from './TextInput.vue'
 import Textarea from './Textarea.vue'
 import Toggle from './Toggle.vue'
@@ -12,10 +16,14 @@ import ToggleButtons from './ToggleButtons.vue'
 export const fieldComponents = {
     'filament-forms::components.checkbox': Checkbox,
     'filament-forms::components.checkbox-list': CheckboxList,
+    'filament-forms::components.color-picker': ColorPicker,
     'filament-forms::components.date-time-picker': DateTimePicker,
     'filament-forms::components.hidden': Hidden,
+    'filament-forms::components.key-value': KeyValue,
     'filament-forms::components.radio': Radio,
     'filament-forms::components.select': Select,
+    'filament-forms::components.slider': Slider,
+    'filament-forms::components.tags-input': TagsInput,
     'filament-forms::components.text-input': TextInput,
     'filament-forms::components.textarea': Textarea,
     'filament-forms::components.toggle': Toggle,
