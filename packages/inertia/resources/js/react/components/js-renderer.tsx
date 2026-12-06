@@ -1,40 +1,19 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import createJsRenderer, {
+import {
+    containerOf,
+    jsFieldConfiguration,
+    jsFieldRendererProps,
+    mountJsRenderer,
+    rendererUtilities,
     snapshot,
-} from '../../../../../support/resources/js/js-renderer.js'
-import { resolveRelativePath } from '../../core/paths.ts'
+    type RendererDefinition,
+    type RendererLifecycle,
+} from '../../core/js-renderer.ts'
 import type { FilamentComponentProps } from '../registry.tsx'
 import { useFieldError, usePage } from '../context.tsx'
 import { FieldWrapper } from './fields/field-wrapper.tsx'
 import { useLiveUpdates } from './fields/live.ts'
 import { Icon } from './icon.tsx'
-
-type RendererDefinition = { code: string } | { url: string } | null
-
-type RendererLifecycle = ReturnType<typeof createJsRenderer>
-
-/**
- * A renderer given as `RawJs` in PHP is developer-authored code, evaluated as the Blade view inlines it
- * into `x-data`. A module URL is imported by `createJsRenderer()` relative to the document.
- */
-function resolveRenderer(definition: RendererDefinition): unknown {
-    if (!definition) {
-        return null
-    }
-
-    if ('url' in definition) {
-        return definition.url
-    }
-
-    return new Function(`return (${definition.code})`)()
-}
-
-/**
- * The parent of a state path, which `$get()` and `$set()` resolve relative paths from.
- */
-function containerOf(statePath: string | null): string {
-    return statePath ? statePath.split('.').slice(0, -1).join('.') : ''
-}
 
 /**
  * Mounts a JS renderer into a host element through the shared `createJsRenderer()` contract, inside the
@@ -80,35 +59,24 @@ function AsyncRendererHost({
         setIsLoading(true)
         setHasError(false)
 
-        let resolved: unknown
-
-        try {
-            resolved = resolveRenderer(renderer)
-        } catch (error) {
-            console.error(`${description} import failed:`, error)
-            setHasError(true)
-            setIsLoading(false)
-
-            return
-        }
-
-        const instance = createJsRenderer({
-            renderer: resolved,
-            getBaseUrl: () => element.ownerDocument.baseURI,
-            getContext: () => getContext(element),
+        const instance = mountJsRenderer({
+            element,
+            renderer,
+            getContext,
             getProps,
-            onError: (phase: string, error: unknown) =>
-                console.error(`${description} ${phase} failed:`, error),
+            description,
             onReady: () => setIsLoading(false),
             onFailure: () => {
-                element.replaceChildren()
                 setHasError(true)
                 setIsLoading(false)
             },
         })
 
+        if (!instance) {
+            return
+        }
+
         lifecycle.current = instance
-        instance.init()
 
         return () => {
             lifecycle.current = null
@@ -164,45 +132,21 @@ function AsyncRendererHost({
     )
 }
 
-/**
- * The utilities a renderer gets in its context: `$get()`, `$set()`, `$state` and `$statePath`, read from
- * and written to the page's form store. `$set(path, value, isAbsolute, isLive)` refreshes the schema
- * when `isLive` is true, as `$wire.$set(..., true)` does in Livewire.
- */
+/** The renderer utilities (`rendererUtilities()` in the shared core) over the page's form store. */
 function useRendererUtilities(
     statePath: string | null,
     containerStatePath: string,
 ) {
     const { store, setState, refreshSchema } = usePage()
 
-    return () => {
-        const resolve = (path: string, isAbsolute?: boolean) =>
-            isAbsolute ? path : resolveRelativePath(path, containerStatePath)
-
-        return {
-            $get: (path: string, isAbsolute?: boolean) =>
-                snapshot(store.get(resolve(path, isAbsolute)) ?? null),
-            $set: (
-                path: string,
-                value: unknown,
-                isAbsolute?: boolean,
-                isLive = false,
-            ) => {
-                const resolvedPath = resolve(path, isAbsolute)
-                const previousValue = store.get(resolvedPath)
-
-                setState(resolvedPath, value)
-
-                if (isLive) {
-                    refreshSchema(resolvedPath, previousValue)
-                }
-            },
-            $statePath: statePath,
-            get $state() {
-                return statePath ? snapshot(store.get(statePath) ?? null) : null
-            },
-        }
-    }
+    return () =>
+        rendererUtilities({
+            store,
+            setState,
+            refreshSchema,
+            statePath,
+            containerStatePath,
+        })
 }
 
 /**
@@ -258,16 +202,7 @@ export function JsField({ node }: FilamentComponentProps) {
     const live = useLiveUpdates(node)
     const getUtilities = useRendererUtilities(statePath, containerOf(statePath))
 
-    const fieldConfiguration = {
-        id: props.id,
-        ariaDescribedBy: props.ariaDescribedBy,
-        isDisabled: Boolean(props.isDisabled),
-        isReadOnly: Boolean(props.isReadOnly),
-        isRequired: Boolean(props.isRequired),
-        isInvalid: Boolean(error),
-        isLive: Boolean(props.isLive),
-        isLiveOnBlur: Boolean(props.isLiveOnBlur),
-    }
+    const fieldConfiguration = jsFieldConfiguration(props, Boolean(error))
 
     const latest = useRef({
         fieldConfiguration,
@@ -280,44 +215,12 @@ export function JsField({ node }: FilamentComponentProps) {
         live,
     }
 
-    const callbacks = {
-        onChange: (nextValue: unknown) => {
-            const { fieldConfiguration } = latest.current
-
-            if (
-                !statePath ||
-                fieldConfiguration.isDisabled ||
-                fieldConfiguration.isReadOnly
-            ) {
-                return
-            }
-
-            const previousValue = store.get(statePath)
-
-            if (JSON.stringify(nextValue) === JSON.stringify(previousValue)) {
-                return
-            }
-
-            setState(statePath, snapshot(nextValue))
-            latest.current.live.onChange(previousValue)
-        },
-        onBlur: () => latest.current.live.onBlur(),
-    }
-
-    const getProps = () => {
-        const currentValue = statePath ? store.get(statePath) : undefined
-
-        if (currentValue === undefined) {
-            return undefined
-        }
-
-        return {
-            ...latest.current.fieldConfiguration,
-            value: snapshot(currentValue),
-            configuration: snapshot(latest.current.configuration),
-            ...callbacks,
-        }
-    }
+    const { getProps, getContextProps } = jsFieldRendererProps({
+        store,
+        setState,
+        statePath,
+        getLatest: () => latest.current,
+    })
 
     return (
         <FieldWrapper node={node}>
@@ -325,14 +228,7 @@ export function JsField({ node }: FilamentComponentProps) {
                 renderer={props.renderer}
                 getContext={(host) => ({
                     host,
-                    props: getProps() ?? {
-                        ...fieldConfiguration,
-                        value: null,
-                        configuration: snapshot(
-                            props.rendererConfiguration ?? {},
-                        ),
-                        ...callbacks,
-                    },
+                    props: getContextProps(),
                     utilities: getUtilities(),
                 })}
                 getProps={getProps}

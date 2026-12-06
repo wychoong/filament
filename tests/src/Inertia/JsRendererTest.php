@@ -43,10 +43,10 @@ it('reevaluates the renderer configuration when the live JS field changes', func
             ->etc());
 });
 
-it('draws the JS field and component, updates the preview live and saves in the browser', function (): void {
+it('draws the JS field and component, updates the preview live and saves in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    $page = visit('/react/js-renderer');
+    $page = visit("/{$panel}/js-renderer");
 
     $page
         ->assertSee('Preview: red')
@@ -60,7 +60,7 @@ it('draws the JS field and component, updates the preview live and saves in the 
         ->click('Save')
         ->assertSee('The colour field is required.')
         ->assertNoJavaScriptErrors();
-});
+})->with(['react', 'vue']);
 
 it('shows a placeholder for a view the React front end cannot render', function (): void {
     Artisan::call('filament:assets');

@@ -1,5 +1,6 @@
 {
     "components": [
+        "Filament\\Forms\\Components\\JsField",
         "Filament\\Infolists\\Components\\CodeEntry",
         "Filament\\Infolists\\Components\\ColorEntry",
         "Filament\\Infolists\\Components\\IconEntry",
@@ -11,6 +12,7 @@
         "Filament\\Schemas\\Components\\EmbeddedTable",
         "Filament\\Schemas\\Components\\Html",
         "Filament\\Schemas\\Components\\Icon",
+        "Filament\\Schemas\\Components\\JsComponent",
         "Filament\\Schemas\\Components\\RenderHook",
         "Filament\\Tables\\Columns\\CheckboxColumn",
         "Filament\\Tables\\Columns\\ColorColumn",

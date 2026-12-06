@@ -3,6 +3,7 @@ import { actionComponents } from './components/actions/index.ts'
 import { fieldComponents } from './components/fields/index.ts'
 import { entryComponents } from './components/infolists/index.ts'
 import { layoutComponents } from './components/layout/index.ts'
+import { jsRendererComponents } from './components/renderers/index.ts'
 import { tableComponents } from './components/table/index.ts'
 import { widgetComponents } from './components/widgets/index.ts'
 import FilamentPage from './pages/FilamentPage.vue'
@@ -20,6 +21,7 @@ export const builtInComponents: Record<string, Component> = {
     ...tableComponents,
     ...entryComponents,
     ...widgetComponents,
+    ...jsRendererComponents,
 }
 
 /**
