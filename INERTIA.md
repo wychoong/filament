@@ -718,6 +718,88 @@ Not ported, each rendering the "not available in the Vue front end" placeholder 
 
 Steps 1 to 5 and the first item of step 6 (view page and infolist entries) are done. Next, in the brief's order: relation managers (driving them in a Vue browser walk; they already render) and tabs, dashboard widgets (stats, table widget, charts: the chart logic in `react/components/widgets/charts.ts` is framework-free and should move to `core/` first), global search and database notifications (removing the topbar placeholders), then the date-time picker, colour picker, tags input, key-value, repeater and builder with `@dnd-kit/vue` `0.5.3` behind a wrapper with `react/sortable.tsx`'s interface, the table extras, file upload, editors, wizard and `TableSelect`.
 
+## Vue adapter, round 9
+
+Continued the Vue adapter's breadth in the brief's order. Items 1 to 5 are done; item 6 is partly done (column groups and summaries); of item 7 only the wizard is done, taken out of order because the demo's gadget form (and its repeater) sits inside a wizard. One commit per item, each pushed.
+
+### What landed
+
+| Item | Vue | Moved to `core/` (React consumes it) |
+| --- | --- | --- |
+| 1. Relation managers, sub-navigation | Already rendered; no front-end change. The relation manager walks (search and create, tabs, filters, live modal field) and the sub-navigation walk now run against both panels. The fixture user resource's sub-navigation gained an "All users" item, so the walk moves between items in the sidebar and, at 375 px, through the mobile dropdown. | — |
+| 2. Dashboard widgets | Stats (with sparklines), table widgets, chart widgets (filter, polling, lazy loading, collapsible, empty state) | `core/charts.ts` (was `react/components/widgets/charts.ts`, still its own chunk); `core/widgets.ts` (chart node types, `RawJs` options, colour elements, canvas style, filter URL) |
+| 3. Global search, database notifications | Both, in the topbar or sidebar; the two topbar placeholders are gone | `core/global-search.ts` (debounced cancellable search and status, key bindings, arrow key targets, in-page visits); `core/database-notifications.ts` (loading, operations, polling) |
+| 4. Small fields and layout | `DateTimePicker` with `native(false)` (own chunk with dayjs and UI SDK's Vue calendar), colour picker, slider, tags input, key-value, one-time code input; `Callout`, `Flex`, `FusedGroup`, `EmptyState`, schema `Image`, `UnorderedList`, `Html` | `core/date-time-picker.ts` and `core/date-time-picker-locales.ts`; `core/color-picker.ts` and `core/color-picker-elements.ts`; `core/slider.ts` (noUiSlider options and mounting); tags input, key-value and one-time code helpers in `core/fields.ts` |
+| 5. Repeater, builder, dragging | `@dnd-kit/vue` `0.5.3` (pinned exactly) behind `vue/sortable.ts` and its lazy chunk `vue/sortable-dnd.ts`; repeater (index, simple, table), builder with block picker; reordering of a multiple select's badges, tags and key-value rows | `core/sortable-dnd.ts` (sensors, plugins without dnd-kit's accessibility plugin, handle attributes, Filament's announcements, putting a dropped element back where the framework rendered it); `core/items.ts` (item shapes, prefixes, collapsed state, pending order, labels, block picker search and groups, item action mounts) |
+| 6. Table extras (partial) | Column groups, summary rows (the table's and a group's summary before its records), summarizers | Column group, summarizer and summary row types into `core/table.ts` |
+| 7. Wizard only | The wizard and its steps (header, panels, footer; next step validated through `nextStep()`) | `core/wizard.ts` (starting step, query string, accessible steps, next step from the event) |
+
+### The Vue sortable wrapper
+
+Same interface as React's: `SortableList` (`ids`, `isEnabled`, `animationDuration`, `getLabel`, `messages`; a `reorder` event with the keys and the dropped key, where React has `onReorder`) and `SortableItem` (`id`, `isDisabled`, `isDraggableByItem`), whose default slot gets `{isEnabled, isDragging, itemRef, handleRef, handleAttributes}`; `withoutTabStop()` and `withoutRole()` as in React. Differences forced by Vue or `@dnd-kit/vue`:
+
+- **Refs.** `itemRef` and `handleRef` are function refs (`:ref="sortable.itemRef"`); a ref on a component (the reorder action as a handle) uses the component's root element. `@dnd-kit/vue`'s `useSortable()` takes the element and handle as refs, so the item view keeps them in `shallowRef`s.
+- **Rendering the drop.** React renders the new order inside `flushSync()` before dnd-kit measures where to animate the drop to. Vue has no synchronous flush for a component update, so the wrapper puts the dragged element back, calls the reorder at once and Vue patches on its next tick; the drop animation still lands in the right place in the walks (repeater by mouse and keyboard, badges, key-value by keyboard).
+- **Announcements and instructions** are teleported to `<body>` (React uses a portal). The live region style has explicit units, as Vue does not add `px` to numbers.
+- **Bundle.** `chunks/sortable-dnd-*.js` in the Vue bundle is 116,706 bytes (38,930 gzipped), loaded the first time a list is sortable; React's is 120,297 bytes.
+
+### Other differences from React
+
+- **Chart data.** `structuredClone()` refuses Vue's reactive proxies, so the chart widget clones `toRaw()` of the data and options.
+- **Lazy date-time picker.** `defineAsyncComponent()`'s loading component gets no props, so the field loads `CalendarDateTimePicker.vue` once itself and shows a disabled trigger until it arrives.
+- **UI SDK.** The Vue calendar's grid, weekday, day and heading parts are drawn through their `#render` slots (`{props, state, children}`), as React uses `render` elements and a `className` function; the one-time code input's blur is listened to with `focusout` on the root, as Vue's `@blur` on the component root does not reach the input.
+- **Colour picker.** vanilla-colorful's custom elements are rendered with `<component :is="tag">`, so Vue needs no `isCustomElement` setting.
+
+### Contract and PHP changes
+
+None. No JSON contract change and no PHP fork per framework. The only PHP changes are tests and the user resource fixture's sub-navigation item.
+
+### Tests
+
+- Browser walks now run against both panels (`->with(['react', 'vue'])`): relation managers (three walks), sub-navigation (sidebar and mobile dropdown), the dashboard widgets, global search and database notifications, every simple and choice field (`FieldsPage`), items (add, clone, collapse, block picker; drag by mouse and keyboard), plus new dual walks: key-value keyboard reordering, a multiple select's badge dragging, a one-time code that submits the form, the layout page (its components, and the original wizard walk, now on both panels), and the columns page's images, colours, column groups and summaries. Walks of pages that still hold an unported component (the avatar upload, grouping and the column manager) turn the server's view check off for that test and do not assert console errors, as the Vue placeholder logs one; the React-only walks of those pages are unchanged.
+- In the sub-navigation walk the mobile dropdown's trigger is clicked from a script: Pest Browser's `click()` on it never returns at that viewport size, with either front end.
+- JS tests for everything moved: `tests/js/inertia-widgets.test.js`, `tests/js/inertia-panel.test.js` (global search, database notifications), `tests/js/inertia-items.test.js` (items, sortable helpers, wizard), and additions to `tests/js/inertia-fields.test.js` (tags input, key-value, slider, colour picker, one-time code).
+
+### Status after round 9
+
+Rows of the round 8 table that changed (everything else as it was):
+
+| Feature | React | Vue |
+| --- | --- | --- |
+| Global search, database notifications | yes | yes (round 9) |
+| Dashboard widgets: stats, table widgets, charts; widgets in pages | yes | yes (round 9) |
+| `DateTimePicker` with `native(false)`, colour picker, slider, tags input (reorderable), key-value (reorderable), one-time code input | yes | yes (round 9) |
+| `Flex`, `FusedGroup`, `Callout`, `EmptyState`, `Image`, `UnorderedList`, `Html` | yes | yes (round 9) |
+| Repeater (three layouts) and builder, dragging by mouse and keyboard; reordering a multiple select's badges | yes | yes (round 9) |
+| Table column groups and summaries | yes | yes (round 9) |
+| Wizard | yes | yes (round 9) |
+| Table record grouping, column manager, columns layouts, record reordering; editable columns | yes | placeholder naming the feature or column |
+| Relation managers and sub-navigation | yes | yes, browser-tested (round 9) |
+
+### Gaps after round 9 (Vue only)
+
+Still the placeholder: table record grouping (group headers and the grouping settings), the column manager, columns layouts (`Split`, `Stack`, `Grid`, `Panel`), record reordering in tables, editable columns (`TextInputColumn`, `SelectColumn`, `ToggleColumn`, `CheckboxColumn`), file upload (both interfaces), `TableSelect` / `ModalTableSelect`, the rich, markdown and code editors, and `JsComponent` / `JsField`. Not browser-tested in Vue: the builder's block picker search, the table repeater's and simple repeater's dragging (the index repeater's is), tag dragging, the colour picker's panel (never opened in a walk), and the slider (rendered in the fields walk, not dragged).
+
+### Verification (end of round 9)
+
+- Full suite (`vendor/bin/pest --parallel --exclude-group=serial`): 13454 passed, 74 skipped, 0 failed, after the last code commit (the wizard); 13453 passed, 74 skipped, 0 failed before it. `MixedInstallTest` and `UploadsTest` did not fail.
+- `vendor/bin/pest tests/src/Inertia --parallel` (browser tests included): 240 passed (round 8: 221).
+- `composer test:inertia-only`: 14 passed. `bin/check-install-states.sh inertia livewire both`: all three passed (the Inertia state still builds a React panel only). Both run before the wizard commit, which changed no PHP outside tests.
+- JS tests (`node --test tests/js/*.test.js`): 98 passed (round 8: 73). The renderer fixture build of `npm run test:js` was not run.
+- PHPStan on the one changed non-test PHP file (`tests/src/Fixtures/Inertia/Resources/Users/UserResource.php`): one error, `missingType.parameter` on `getRecordSubNavigation($page)`, which is untyped on purpose (see its docblock) and was reported before this round too. The changed Pest test files are not analysed cleanly by PHPStan here (Pest's `$this`), as before. `vendor/bin/pint --dirty`: passed (one spacing fix in `WidgetsTest`).
+- **Demo.** `bin/setup-inertia-demo.sh --vue --fresh` (with `DEMO_COMPOSER_FLAGS=--prefer-source`) built and was driven in Chromium against `php artisan serve` (deviceScaleFactor 2): the dashboard with stats, sparklines, the table widget and the chart; global search open with results; the database notifications slide-over; the gadget list with its column group and summary rows (grouping, the column manager, reordering and the editable columns still show placeholders); the gadget form's wizard (Basics step with the searchable select, the `native(false)` date picker open, the colour picker open with vanilla-colorful's picker, tags), the Details step with the specs repeater dragged by its handle (mid-drag screenshot; the order went from `Weight, Warranty` to `Warranty, Weight` through the `reorder` action), and the Extras step. Console errors: only the expected "not available in the Vue front end" messages (on the gadget list: grouping, column manager, reordering, the three editable column types; on the gadget form: the three editors, file upload, `TableSelect`, `ModalTableSelect`). In the scripted run, clicking the notifications button right after closing global search with Escape did not open the slide-over once; a second script doing the same steps opened it, and the browser walk covers it, so it was not reproduced. Screenshots in the session scratchpad (not committed): `demo-vue-r9-dashboard.png`, `demo-vue-r9-topbar-search.png`, `demo-vue-r9-topbar-notifications.png`, `demo-vue-r9-table-summaries.png`, `demo-vue-r9-gadget-form-basics.png`, `demo-vue-r9-gadget-date-picker.png`, `demo-vue-r9-gadget-color-picker.png`, `demo-vue-r9-repeater-mid-drag.png`, `demo-vue-r9-repeater-after-drop.png`, `demo-vue-r9-gadget-form-extras.png`. The demo application was deleted afterwards.
+- **Intermediate commit note.** The relation managers commit (item 1) also carried the staged rename of `react/components/widgets/charts.ts` to `core/charts.ts` without React's import change, so the React bundle does not build at that one commit; the next commit fixes it.
+
+### Bundles (end of round 9)
+
+- `dist/vue/app.js` 253,425 bytes (71,784 gzipped); with the chunks it imports directly at load, 704,966 bytes (228,592 gzipped) in 7 files (round 8: 619,884, 202,715 gzipped, in 5). The entry is now split: Vue's runtime and UI SDK's shared code sit in a chunk shared with the lazy chunks. All of `dist/vue`: 1,338,208 bytes (429,734 gzipped).
+- Vue's lazy chunks: `charts-*` 288,509 (96,069 gzipped, Chart.js), `CalendarDateTimePicker-*` 145,999 (37,805, dayjs and its locales), `sortable-dnd-*` 116,706 (38,930, dnd-kit), `nouislider-*` 28,315 (9,912), `color-picker-elements-*` 8,970 (3,763, vanilla-colorful).
+- React for comparison: `dist/react/app.js` 204,155 bytes (58,767 gzipped); 3,943,593 bytes in all; its `sortable-dnd-*` chunk 120,297 bytes.
+
+### Where round 9 stopped
+
+Item 6 stopped after column groups and summaries. Resume with item 6's remaining parts, in this order: record grouping (React's `GroupHeaderRow`, `GroupCheckbox`, `GroupingSettings` and `useCollapsedGroups` in `react/components/table/table-structure.tsx`; move the collapsed-groups logic to `core/` first), the column manager (`ColumnManager`, posting to the `column-manager` endpoint), columns layouts (`react/components/table/table-layout.tsx`), record reordering (`react/components/table/table-reordering.tsx`'s `useRecordReordering()`: its state logic belongs in `core/`; the Vue sortable wrapper is ready and takes `isDraggableByItem` for rows and cards), and editable columns (`react/components/table/editable-columns.tsx`). Then the rest of item 7: file upload, `TableSelect` / `ModalTableSelect`, and the editors last. The walks still React-only because of an unported component (`SmallFieldsTest`'s avatar walk, `TablesTest`'s grouping and column manager walk) should then be switched to both panels, and the dual walks that turn the view check off for them (`SmallFieldsTest`, `TablesTest`) should turn it back on.
+
 ## Open questions after the proof of concept
 
 ### Upload method signatures (decided for the proof of concept, open afterwards)
@@ -731,7 +813,7 @@ Round 6 step 1 settled the proof of concept's arrangement (confirmed by the user
 
 ### Known gaps after round 8
 
-- **Vue front end:** see "Vue adapter" → "Gaps" for what still renders the placeholder in a `vue()` panel.
+- **Vue front end:** see "Vue adapter, round 9" → "Gaps after round 9" for what still renders the placeholder in a `vue()` panel.
 - **`bin/check-install-states.sh`** builds its Inertia state with a React panel only; a Vue panel is not exercised there (the demo script's `--vue` was run by hand).
 - **UI SDK `0.1.0-beta.24`** is younger than the repository's `.npmrc` seven-day minimum release age; it was installed with a per-command override and `npm ci` from the lockfile works with `.npmrc` unchanged.
 
