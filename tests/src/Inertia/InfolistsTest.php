@@ -149,12 +149,12 @@ it('opens a view action\'s modal with its infolist', function (): void {
         ->assertJsonPath('props.actions.modals.0.schema.components.0.props.content.items.0.text', 'Hello');
 });
 
-it('shows a view page\'s infolist in the browser', function (): void {
+it('shows a view page\'s infolist in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $post = createInfolistPost();
 
-    visit("/react/posts/{$post->getKey()}")
+    visit("/{$panel}/posts/{$post->getKey()}")
         ->assertSeeIn('.fi-in-entry .fi-in-entry-label', 'Title')
         ->assertSeeIn('.fi-in-text', 'Hello')
         ->assertSee('The headline')
@@ -168,6 +168,6 @@ it('shows a view page\'s infolist in the browser', function (): void {
         ->assertDontSee('tech')
         ->click('Show 1 more')
         ->assertSee('tech')
-        ->screenshot(filename: 'inertia-infolist')
+        ->screenshot(filename: "inertia-{$panel}-infolist")
         ->assertNoJavaScriptErrors();
-});
+})->with(['react', 'vue']);

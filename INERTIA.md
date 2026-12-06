@@ -688,7 +688,8 @@ None to the JSON so far (steps 1 and 2). `FrontendFramework::getLabel()` was add
 | `DateTimePicker` with `native(false)` | yes | placeholder |
 | Modals and slide-overs (UI SDK's Vue `Dialog`, `AlertDialog` for confirmations): header, icon, close button, form wrapper, schema content, `Htmlable` content, footer actions, Escape and click-away settings, click-through, sticky classes | yes | yes (step 5) |
 | Action flow: open as a partial reload, `shouldRun`, run, validation keeping the modal, nested actions with parent data, `cancelParentActions()`, live modal fields, `?action=` deep links cleaned from the URL, notifications and redirects, record and bulk actions, user menu actions, schema component actions (affix actions, select create option) | yes | yes (step 5; through the shared page client) |
-| Table extras: column groups, summaries, grouping, column manager, columns layout, reordering; image, colour and editable columns | yes | placeholder naming the feature or column (step 6) |
+| Table extras: column groups, summaries, grouping, column manager, columns layout, reordering; editable columns | yes | placeholder naming the feature or column |
+| View pages and infolists: entry wrapper (label slots, hints, helper text, URL / action content), text, icon, image, colour, key-value, code and repeatable (list and table) entries; `ImageColumn` and `ColorColumn` | yes | yes (step 6) |
 
 Everything not listed renders the Vue placeholder.
 
