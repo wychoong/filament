@@ -3,6 +3,7 @@ import { usePage as useInertiaPage } from '@inertiajs/vue3'
 import { computed, watchEffect } from 'vue'
 import type { ActionsProp } from '../../core/page-client.ts'
 import type { NotificationNode, PageNode, Text } from '../../core/types.ts'
+import Modal from '../components/actions/Modal.vue'
 import MissingView from '../components/MissingView.vue'
 import Notifications from '../components/Notifications.vue'
 import Schema from '../components/Schema.vue'
@@ -38,7 +39,7 @@ const inertiaPage = useInertiaPage<{
     }
 }>()
 
-providePageContext(props as never)
+const { snapshot } = providePageContext(props as never)
 
 const shared = computed(() => inertiaPage.props.filament)
 
@@ -75,6 +76,13 @@ watchEffect(() => {
             </main>
         </div>
     </div>
+
+    <!-- The modals of the mounted actions, bottom first; each opens on top of the one before it. -->
+    <Modal
+        v-for="modal in snapshot.modals"
+        :key="`${modal.nestingIndex}.${modal.name}`"
+        :modal="modal"
+    />
 
     <Notifications :notifications="shared?.notifications ?? []" />
 </template>

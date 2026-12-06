@@ -78,17 +78,17 @@ it('signs out', function (): void {
     $this->assertGuest();
 });
 
-it('signs in, navigates, switches the theme and signs out in the browser', function (): void {
+it('signs in, navigates, switches the theme and signs out in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $user = User::factory()->create(['password' => bcrypt('secret')]);
 
-    $page = visit('/react/posts');
+    $page = visit("/{$panel}/posts");
 
     $page
         ->assertSee('Sign in')
-        ->assertPathIs('/react/login')
-        ->screenshot(filename: 'inertia-login')
+        ->assertPathIs("/{$panel}/login")
+        ->screenshot(filename: "inertia-{$panel}-login")
         ->type('[id="form.email"]', $user->email)
         ->type('[id="form.password"]', 'wrong')
         ->click('.fi-sc-form button[type="submit"]')
@@ -97,25 +97,25 @@ it('signs in, navigates, switches the theme and signs out in the browser', funct
         ->type('[id="form.password"]', 'secret')
         ->click('.fi-sc-form button[type="submit"]')
         ->assertSee('No posts')
-        ->assertPathIs('/react/posts')
+        ->assertPathIs("/{$panel}/posts")
         ->assertVisible('.fi-sidebar-nav')
-        ->screenshot(filename: 'inertia-shell')
+        ->screenshot(filename: "inertia-{$panel}-shell")
         ->click('.fi-sidebar-item-btn:has-text("Actions")')
         ->assertSee('Greet')
-        ->assertPathIs('/react/actions')
+        ->assertPathIs("/{$panel}/actions")
         ->click('.fi-user-menu-trigger')
         ->click('[aria-label="Enable dark theme"]')
         ->assertScript('document.documentElement.classList.contains("dark")', true)
         ->assertScript('localStorage.getItem("filament:theme:mode")', 'dark')
-        ->screenshot(filename: 'inertia-shell-dark')
+        ->screenshot(filename: "inertia-{$panel}-shell-dark")
         ->click('.fi-user-menu-trigger')
         ->click('Sign out')
         ->assertSee('Sign in')
-        ->assertPathIs('/react/login')
+        ->assertPathIs("/{$panel}/login")
         ->assertNoJavaScriptErrors();
 
     $this->assertGuest();
-});
+})->with(['react', 'vue']);
 
 it('signs in to the intended page, runs header actions, switches the theme and signs out in the browser', function (string $panel): void {
     Artisan::call('filament:assets');

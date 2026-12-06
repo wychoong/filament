@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Artisan;
 
 uses(InertiaTestCase::class);
 
-it('signs in, lists, searches, creates, edits and deletes a record in the browser', function (): void {
+it('signs in, lists, searches, creates, edits and deletes a record in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $user = User::factory()->create(['password' => bcrypt('secret')]);
@@ -17,15 +17,15 @@ it('signs in, lists, searches, creates, edits and deletes a record in the browse
 
     $closeNotification = '.fi-no-notification-close-btn';
 
-    $page = visit('/react/posts');
+    $page = visit("/{$panel}/posts");
 
     $page
-        ->assertPathIs('/react/login')
+        ->assertPathIs("/{$panel}/login")
         ->assertSee('Sign in')
         ->type('[id="form.email"]', $user->email)
         ->type('[id="form.password"]', 'secret')
         ->click('.fi-sc-form button[type="submit"]')
-        ->assertPathIs('/react/posts')
+        ->assertPathIs("/{$panel}/posts")
         ->assertSee('Existing post')
         ->assertSee('Another post')
         ->type('.fi-ta-search-field input', 'Existing')
@@ -33,7 +33,7 @@ it('signs in, lists, searches, creates, edits and deletes a record in the browse
         ->assertDontSee('Another post')
         ->assertQueryStringHas('search', 'Existing')
         ->click('New post')
-        ->assertPathIs('/react/posts/create')
+        ->assertPathIs("/{$panel}/posts/create")
         ->assertSee('Create Post')
         ->click('.fi-sc-form button[type="submit"]')
         ->assertSee('The title field is required.')
@@ -52,7 +52,7 @@ it('signs in, lists, searches, creates, edits and deletes a record in the browse
         ->click('.fi-header .fi-btn:has-text("Delete")')
         ->assertSee('Are you sure you would like to do this?')
         ->click('.fi-modal-footer-actions button[type="submit"]')
-        ->assertPathIs('/react/posts')
+        ->assertPathIs("/{$panel}/posts")
         ->assertSee('Deleted')
         ->assertDontSee('Slice post renamed')
         ->assertNoJavaScriptErrors();
@@ -62,4 +62,4 @@ it('signs in, lists, searches, creates, edits and deletes a record in the browse
     expect($post->rating)->toBe(7);
 
     $this->assertSoftDeleted($post);
-});
+})->with(['react', 'vue']);

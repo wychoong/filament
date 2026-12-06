@@ -459,7 +459,7 @@ it('runs a bulk action on the selected records that the table query returns', fu
     $this->assertNotSoftDeleted($outsideQuery);
 });
 
-it('searches, sorts, filters, paginates, selects and deletes in the browser', function (): void {
+it('searches, sorts, filters, paginates, selects and deletes in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     foreach (['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliett', 'Kilo', 'Lima'] as $index => $title) {
@@ -472,13 +472,13 @@ it('searches, sorts, filters, paginates, selects and deletes in the browser', fu
 
     $closeNotification = '.fi-no-notification-close-btn';
 
-    $page = visit('/react/posts?sort=title:asc');
+    $page = visit("/{$panel}/posts?sort=title:asc");
 
     $page
         ->assertSee('Alpha')
         ->assertSee('Showing 1 to 10 of 12 results')
         ->assertDontSee('Kilo')
-        ->screenshot(filename: 'inertia-table-list')
+        ->screenshot(filename: "inertia-{$panel}-table-list")
         ->click('[aria-label="Go to page 2"]')
         ->assertSee('Kilo')
         ->assertDontSee('Alpha')
@@ -516,7 +516,7 @@ it('searches, sorts, filters, paginates, selects and deletes in the browser', fu
         ->assertNoJavaScriptErrors();
 
     expect(Post::query()->count())->toBe(9);
-});
+})->with(['react', 'vue']);
 
 it('searches, sorts, filters, paginates and selects in the browser', function (string $panel): void {
     Artisan::call('filament:assets');

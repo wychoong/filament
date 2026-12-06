@@ -685,7 +685,9 @@ None to the JSON so far (steps 1 and 2). `FrontendFramework::getLabel()` was add
 | Create and edit pages (validation errors, "Create & create another", redirects, notifications); live fields through the schema endpoint; `When` and `RawJs` visibility and `disabled(When)` | yes | yes (step 4) |
 | Fields: `Textarea` (autosize), `Toggle` (UI SDK `Switch`), `Radio`, `CheckboxList` (search, select all), `ToggleButtons` (radio, checkbox, `aria-pressed` and grouped), `Hidden`, native `DateTimePicker`, JavaScript `Select` (client search, server search, several values with `maxItems()`, option groups, clearing, unknown labels from the server) | yes | yes (step 4; badge reordering not ported) |
 | Layout: `Fieldset` (and `MorphToSelect`'s view), `Tabs` (browser tabs, query string and storage persistence, vertical, without panels, tabs following a host property), `Tab` | yes | yes (step 4) |
-| `DateTimePicker` with `native(false)`, the select's create / edit option actions (they need modals) | yes | placeholder / step 5 |
+| `DateTimePicker` with `native(false)` | yes | placeholder |
+| Modals and slide-overs (UI SDK's Vue `Dialog`, `AlertDialog` for confirmations): header, icon, close button, form wrapper, schema content, `Htmlable` content, footer actions, Escape and click-away settings, click-through, sticky classes | yes | yes (step 5) |
+| Action flow: open as a partial reload, `shouldRun`, run, validation keeping the modal, nested actions with parent data, `cancelParentActions()`, live modal fields, `?action=` deep links cleaned from the URL, notifications and redirects, record and bulk actions, user menu actions, schema component actions (affix actions, select create option) | yes | yes (step 5; through the shared page client) |
 | Table extras: column groups, summaries, grouping, column manager, columns layout, reordering; image, colour and editable columns | yes | placeholder naming the feature or column (step 6) |
 
 Everything not listed renders the Vue placeholder.

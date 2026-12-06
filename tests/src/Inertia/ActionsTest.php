@@ -428,13 +428,13 @@ it('runs an action of a schema component with the form\'s state, and refuses a c
             ->etc());
 });
 
-it('opens modals, validates their forms and runs actions in the browser', function (): void {
+it('opens modals, validates their forms and runs actions in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     // A notification covers the header actions until it is closed.
     $closeNotification = '.fi-no-notification-close-btn';
 
-    $page = visit('/react/actions');
+    $page = visit("/{$panel}/actions");
 
     $page
         ->assertSee('Actions')
@@ -445,7 +445,7 @@ it('opens modals, validates their forms and runs actions in the browser', functi
         ->click('Rename')
         ->assertVisible('.fi-modal-window')
         ->assertValue('[id="mountedActionSchema0.name"]', 'Draft')
-        ->screenshot(filename: 'inertia-actions-modal')
+        ->screenshot(filename: "inertia-{$panel}-actions-modal")
         ->clear('[id="mountedActionSchema0.name"]')
         ->click('.fi-modal-footer-actions button[type="submit"]')
         ->assertSee('The name field is required.')
@@ -474,19 +474,19 @@ it('opens modals, validates their forms and runs actions in the browser', functi
         ->assertSee('Published')
         ->assertMissing('.fi-modal-window')
         ->assertNoJavaScriptErrors();
-});
-it('opens action groups, nested modals, live modal fields and user menu actions in the browser, keeping the URL', function (): void {
+})->with(['react', 'vue']);
+it('opens action groups, nested modals, live modal fields and user menu actions in the browser, keeping the URL', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $closeNotification = '.fi-no-notification-close-btn';
 
-    $page = visit('/react/actions?greeting=1');
+    $page = visit("/{$panel}/actions?greeting=1");
 
     $page
         ->assertSee('Actions')
         ->click('[aria-label="More actions"]')
         ->assertVisible('[role="menu"]')
-        ->screenshot(filename: 'inertia-action-group-open')
+        ->screenshot(filename: "inertia-{$panel}-action-group-open")
         ->click('[role="menuitem"]:has-text("Archive")')
         ->assertSee('Archived')
         ->click($closeNotification)
@@ -499,7 +499,7 @@ it('opens action groups, nested modals, live modal fields and user menu actions 
         ->assertValue('[id="mountedActionSchema0.slug"]', 'hello-world')
         ->click('.fi-modal-footer-actions button:has-text("Suggest")')
         ->assertValue('[id="mountedActionSchema1.suggestion"]', 'Re: Hello World')
-        ->screenshot(filename: 'inertia-nested-action-open')
+        ->screenshot(filename: "inertia-{$panel}-nested-action-open")
         ->assertScript('window.location.search', '?greeting=1')
         ->clear('[id="mountedActionSchema1.suggestion"]')
         ->type('[id="mountedActionSchema1.suggestion"]', 'Better')
@@ -521,7 +521,7 @@ it('opens action groups, nested modals, live modal fields and user menu actions 
         ->assertSee('Noted Hi')
         ->assertNoJavaScriptErrors();
 
-    $page = visit('/react/actions?action=rename');
+    $page = visit("/{$panel}/actions?action=rename");
 
     $page
         ->assertVisible('.fi-modal-window')
@@ -530,7 +530,7 @@ it('opens action groups, nested modals, live modal fields and user menu actions 
         ->assertMissing('.fi-modal-window')
         ->assertScript('window.location.search', '')
         ->assertNoJavaScriptErrors();
-});
+})->with(['react', 'vue']);
 
 it('deletes a record through the confirmation modal of the delete action and redirects to the list', function (): void {
     $post = Post::factory()->create();
