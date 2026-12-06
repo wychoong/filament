@@ -518,7 +518,53 @@ it('searches, sorts, filters, paginates, selects and deletes in the browser', fu
     expect(Post::query()->count())->toBe(9);
 });
 
-it('renders badges, formatted dates, icon columns and copyable cells from data in the browser', function (): void {
+it('searches, sorts, filters, paginates and selects in the browser', function (string $panel): void {
+    Artisan::call('filament:assets');
+
+    foreach (['Alpha', 'Bravo', 'Charlie', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliett', 'Kilo', 'Lima'] as $index => $title) {
+        Post::factory()->create([
+            'title' => $title,
+            'string_backed_enum' => ($index < 3) ? 'two' : 'one',
+            'published_at' => now(),
+        ]);
+    }
+
+    visit("/{$panel}/posts?sort=title:asc")
+        ->assertSee('Alpha')
+        ->assertSee('Showing 1 to 10 of 12 results')
+        ->assertDontSee('Kilo')
+        ->screenshot(filename: "inertia-{$panel}-table-list")
+        ->click('[aria-label="Go to page 2"]')
+        ->assertSee('Kilo')
+        ->assertDontSee('Alpha')
+        ->assertQueryStringHas('page', '2')
+        ->click('.fi-ta-header-cell-title .fi-ta-header-cell-sort-btn')
+        ->assertSee('Lima')
+        ->assertQueryStringHas('sort', 'title:desc')
+        ->assertQueryStringMissing('page')
+        ->type('.fi-ta-search-field input', 'har')
+        ->assertSee('Showing 1 result')
+        ->assertSee('Charlie')
+        ->assertQueryStringHas('search', 'har')
+        ->clear('.fi-ta-search-field input')
+        ->assertSee('Showing 1 to 10 of 12 results')
+        ->click('.fi-ta-filters-dropdown .fi-icon-btn')
+        ->select('[id="tableFiltersForm.string_backed_enum.value"]', 'two')
+        ->click('Apply filters')
+        ->assertSee('Showing 1 to 3 of 3 results')
+        ->assertDontSee('Lima')
+        ->assertScript('new URL(window.location.href).searchParams.get("filters[string_backed_enum][value]")', 'two')
+        ->click('.fi-ta-row:nth-child(1) .fi-ta-record-checkbox')
+        ->click('.fi-ta-row:nth-child(2) .fi-ta-record-checkbox')
+        ->assertSee('2 records selected')
+        ->assertPresent('.fi-ta-header-toolbar button:has-text("Delete selected")')
+        ->click('.fi-ta-selection-indicator button')
+        ->assertDontSee('2 records selected')
+        ->assertAttributeContains('.fi-ta-row:nth-child(1) .fi-ta-cell-title a', 'href', "/{$panel}/posts/")
+        ->assertNoJavaScriptErrors();
+})->with(['react', 'vue']);
+
+it('renders badges, formatted dates, icon columns and copyable cells from data in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     Post::factory()->create([
@@ -528,7 +574,7 @@ it('renders badges, formatted dates, icon columns and copyable cells from data i
         'is_published' => true,
     ]);
 
-    $page = visit('/react/posts');
+    $page = visit("/{$panel}/posts");
 
     $page
         ->assertSeeIn('.fi-ta-cell-string-backed-enum .fi-badge', 'two')
@@ -539,9 +585,9 @@ it('renders badges, formatted dates, icon columns and copyable cells from data i
         ->assertSeeIn('.fi-tooltip', 'Published')
         ->click('.fi-ta-cell-published-at .fi-copyable')
         ->assertSeeIn('.fi-tooltip', 'Copied the date')
-        ->assertPathIs('/react/posts')
+        ->assertPathIs("/{$panel}/posts")
         ->assertNoJavaScriptErrors();
-});
+})->with(['react', 'vue']);
 
 it('renders image and colour cells, column groups, summaries, groups and the column manager in the browser', function (): void {
     Artisan::call('filament:assets');

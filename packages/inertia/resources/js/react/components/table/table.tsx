@@ -11,7 +11,17 @@ import {
     type ReactNode,
 } from 'react'
 import { createFormStore } from '../../../core/form-store.ts'
-import { pluralize, tableUrl, type QueryValue } from '../../../core/table.ts'
+import { pluralize } from '../../../core/table.ts'
+import {
+    ariaSort,
+    createSearchDebouncer,
+    createTableNavigation,
+    isEveryKeySelected,
+    limitSelection,
+    type TableController,
+    toggleKey,
+    togglePageKeys,
+} from '../../../core/table-client.ts'
 import type { ComponentNode, SchemaNode, Text } from '../../../core/types.ts'
 import { PageContext, usePage } from '../../context.tsx'
 import {
@@ -66,8 +76,8 @@ import {
     type SummaryRowNode,
 } from './table-structure.tsx'
 
-/** The props a table visit asks for, as an Inertia partial reload. */
-export const TABLE_PROPS = ['table', 'filament', 'errors']
+export { TABLE_PROPS } from '../../../core/table-client.ts'
+export type { TableController } from '../../../core/table-client.ts'
 
 type Attributes = { class: string | null; style: string | null }
 
@@ -296,21 +306,6 @@ export function RenderHook({ node }: FilamentComponentProps) {
 }
 
 /**
- * What a table whose state is kept by its owner (a table select field) does instead of visiting URLs: its search,
- * sort, filters, page and records per page change through `visit()` (keyed by the table's query string names), it
- * reloads through `reload()`, and its selection is `selected` (a field's state) rather than the page's bulk selection.
- */
-export type TableController = {
-    visit: (changes: Record<string, QueryValue | undefined>) => void
-    reload: (onFinish: () => void) => void
-    selected: string[]
-    setSelected: (keys: string[]) => void
-    /** Selection is shown even without bulk actions; at most this many records (`1` makes it a single choice). */
-    maxSelectable?: number | null
-    isSelectionDisabled?: boolean
-}
-
-/**
  * A table with the same markup as `Table::toHtml()`. Search, sort, filters and pagination live in the
  * query string; changing them reloads only the `table` prop. A table given a `controller` takes its state and
  * selection from it instead, and never touches the URL.
@@ -345,72 +340,28 @@ export function Table({
             return
         }
 
-        // A single choice keeps the record chosen last; a limited one refuses records past the limit.
-        controller.setSelected(
-            maxSelectable === 1
-                ? keys.filter((key) => !selected.includes(key)).slice(-1)
-                : maxSelectable !== null
-                  ? keys.slice(0, Math.max(maxSelectable, selected.length))
-                  : keys,
-        )
+        controller.setSelected(limitSelection(keys, selected, maxSelectable))
     }
 
-    const visit = (
-        changes: Record<string, QueryValue | undefined>,
-        shouldResetPage = true,
-    ) => {
-        if (controller) {
-            controller.visit({
-                ...changes,
-                ...(shouldResetPage ? { [table.queryString.page]: null } : {}),
-            })
-
-            return
-        }
-
-        const url = tableUrl(window.location.href, {
-            ...changes,
-            ...(shouldResetPage ? { [table.queryString.page]: null } : {}),
-        })
-
-        if (isEmbedded) {
-            reloadPage(url)
-
-            return
-        }
-
-        router.get(
-            url,
-            {},
-            {
-                only: TABLE_PROPS,
-                preserveState: true,
-                preserveScroll: true,
-                replace: true,
-            },
-        )
-    }
+    const navigation = createTableNavigation({
+        router,
+        getPageParameter: () => table.queryString.page,
+        isEmbedded,
+        getController: () => controller,
+        reloadPage,
+    })
+    const visit = navigation.visit
 
     const selectableKeys = table.records
         .filter((record) => record.isSelectable)
         .map((record) => record.key)
-    const isPageSelected =
-        selectableKeys.length > 0 &&
-        selectableKeys.every((key) => selected.includes(key))
+    const isPageSelected = isEveryKeySelected(selected, selectableKeys)
 
     const toggleRecord = (key: string) =>
-        setSelectedTableRecords(
-            selected.includes(key)
-                ? selected.filter((selectedKey) => selectedKey !== key)
-                : [...selected, key],
-        )
+        setSelectedTableRecords(toggleKey(selected, key))
 
     const togglePage = () =>
-        setSelectedTableRecords(
-            isPageSelected
-                ? selected.filter((key) => !selectableKeys.includes(key))
-                : [...new Set([...selected, ...selectableKeys])],
-        )
+        setSelectedTableRecords(togglePageKeys(selected, selectableKeys))
 
     const reordering = table.reordering ?? null
     const isReordering = Boolean(reordering?.isReordering)
@@ -453,21 +404,7 @@ export function Table({
 
     const tableContext: TableContextValue = {
         host: table.host ?? {},
-        reload: (onFinish) => {
-            if (controller) {
-                controller.reload(onFinish)
-
-                return
-            }
-
-            if (isEmbedded) {
-                reloadPage(window.location.href, onFinish)
-
-                return
-            }
-
-            router.reload({ only: TABLE_PROPS, onFinish })
-        },
+        reload: navigation.reload,
     }
 
     const reorder = useRecordReordering({
@@ -1088,13 +1025,7 @@ function ColumnHeader({
     icons: TableNode['iconKeys']
     onSort: (sort: string | null) => void
 }) {
-    const ariaSort = column.isSortable
-        ? column.sortDirection === 'asc'
-            ? 'ascending'
-            : column.sortDirection === 'desc'
-              ? 'descending'
-              : 'none'
-        : undefined
+    const ariaSortValue = ariaSort(column)
 
     // The label, with the column's header tooltip, as the Blade header cell renders it.
     const label = isFilled(column.headerTooltip) ? (
@@ -1116,7 +1047,7 @@ function ColumnHeader({
     return (
         <th
             scope="col"
-            aria-sort={ariaSort}
+            aria-sort={ariaSortValue}
             className={column.attributes.class ?? undefined}
             style={parseStyle(column.attributes.style)}
         >
@@ -1152,49 +1083,30 @@ function SearchField({
     onSearch: (value: string) => void
 }) {
     const [value, setValue] = useState(search.value ?? '')
-    const timeout = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const lastSearched = useRef(search.value ?? '')
-
-    // A visit that changes the search elsewhere (such as the browser's back button) updates the field.
-    useEffect(() => {
-        lastSearched.current = search.value ?? ''
-        setValue(search.value ?? '')
-    }, [search.value])
-
-    useEffect(
-        () => () => {
-            if (timeout.current) {
-                clearTimeout(timeout.current)
-            }
-        },
+    const latest = useRef({ search, onSearch })
+    latest.current = { search, onSearch }
+    const debouncer = useMemo(
+        () =>
+            createSearchDebouncer({
+                getDebounce: () => latest.current.search.debounce,
+                isOnBlur: () => latest.current.search.isOnBlur,
+                onSearch: (nextValue) => latest.current.onSearch(nextValue),
+                initialValue: search.value ?? '',
+            }),
         [],
     )
 
-    const searchFor = (nextValue: string) => {
-        if (nextValue === lastSearched.current) {
-            return
-        }
+    // A visit that changes the search elsewhere (such as the browser's back button) updates the field.
+    useEffect(() => {
+        debouncer.reset(search.value ?? '')
+        setValue(search.value ?? '')
+    }, [search.value])
 
-        lastSearched.current = nextValue
-        onSearch(nextValue)
-    }
+    useEffect(() => () => debouncer.dispose(), [])
 
     const onChange = (event: ChangeEvent<HTMLInputElement>) => {
-        const nextValue = event.target.value
-        setValue(nextValue)
-
-        if (search.isOnBlur) {
-            return
-        }
-
-        if (timeout.current) {
-            clearTimeout(timeout.current)
-        }
-
-        timeout.current = setTimeout(
-            () => searchFor(nextValue),
-            search.debounce,
-        )
+        setValue(event.target.value)
+        debouncer.onInput(event.target.value)
     }
 
     return (
@@ -1216,11 +1128,11 @@ function SearchField({
                         className="fi-input fi-input-has-inline-prefix"
                         value={value}
                         onChange={onChange}
-                        onBlur={() => search.isOnBlur && searchFor(value)}
+                        onBlur={() => debouncer.onBlur(value)}
                         onKeyDown={(event) => {
                             if (event.key === 'Enter') {
                                 event.preventDefault()
-                                searchFor(value)
+                                debouncer.onEnter(value)
                             }
                         }}
                     />

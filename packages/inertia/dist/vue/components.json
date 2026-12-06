@@ -1,13 +1,18 @@
 {
     "components": [
         "Filament\\Schemas\\Components\\EmbeddedSchema",
+        "Filament\\Schemas\\Components\\EmbeddedTable",
         "Filament\\Schemas\\Components\\Icon",
         "Filament\\Schemas\\Components\\RenderHook",
+        "Filament\\Tables\\Columns\\IconColumn",
+        "Filament\\Tables\\Columns\\TextColumn",
         "filament-forms::components.checkbox",
+        "filament-forms::components.select",
         "filament-forms::components.text-input",
         "filament-schemas::components.actions",
         "filament-schemas::components.form",
         "filament-schemas::components.grid",
+        "filament-schemas::components.livewire",
         "filament-schemas::components.section",
         "filament-schemas::components.text",
         "filament::components.badge",

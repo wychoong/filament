@@ -15,6 +15,7 @@ import type {
     HtmlAttributes,
     Text,
 } from '../../../core/types.ts'
+import { createCopyable, type CopyableData } from '../../../core/copyable.ts'
 import { Action } from '../actions/action.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import {
@@ -73,13 +74,7 @@ export type ColumnComponentProps = FilamentComponentProps & {
     isInteractive: boolean
 }
 
-export type CopyableData = {
-    state: string
-    message: string
-    duration: number
-    label: string
-    failureMessage: string
-}
+export type { CopyableData } from '../../../core/copyable.ts'
 
 type TextItem = {
     attributes?: HtmlAttributes
@@ -292,90 +287,18 @@ export function useCopyable(
     isStandalone: boolean,
 ) {
     const [feedback, setFeedback] = useState<string | null>(null)
-    const feedbackTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
-    const isCopying = useRef(false)
-
-    useEffect(
-        () => () => {
-            if (feedbackTimeout.current) {
-                clearTimeout(feedbackTimeout.current)
-            }
-        },
-        [],
+    const latest = useRef({ copyable, isStandalone })
+    latest.current = { copyable, isStandalone }
+    const behaviour = useRef<ReturnType<typeof createCopyable> | null>(null)
+    behaviour.current ??= createCopyable(
+        () => latest.current.copyable,
+        () => latest.current.isStandalone,
+        setFeedback,
     )
 
-    const showFeedback = (message: string) => {
-        if (feedbackTimeout.current) {
-            clearTimeout(feedbackTimeout.current)
-        }
+    useEffect(() => () => behaviour.current?.dispose(), [])
 
-        setFeedback(message)
-
-        feedbackTimeout.current = setTimeout(
-            () => setFeedback(null),
-            copyable?.duration ?? 2000,
-        )
-    }
-
-    const copy = async (event: MouseEvent<HTMLElement>) => {
-        if (!copyable) {
-            return
-        }
-
-        event.preventDefault()
-        event.stopPropagation()
-
-        if (!isStandalone) {
-            window.navigator.clipboard.writeText(copyable.state).catch(() => {})
-            showFeedback(copyable.message)
-
-            return
-        }
-
-        if (isCopying.current) {
-            return
-        }
-
-        isCopying.current = true
-
-        try {
-            await window.navigator.clipboard.writeText(copyable.state)
-            showFeedback(copyable.message)
-        } catch {
-            showFeedback(copyable.failureMessage)
-        } finally {
-            isCopying.current = false
-        }
-    }
-
-    const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-        if (!isStandalone || event.target !== event.currentTarget) {
-            return
-        }
-
-        if (event.key === 'Enter') {
-            event.preventDefault()
-
-            if (!event.repeat) {
-                event.currentTarget.click()
-            }
-        }
-
-        if (event.key === ' ') {
-            event.preventDefault()
-        }
-    }
-
-    const onKeyUp = (event: KeyboardEvent<HTMLElement>) => {
-        if (
-            isStandalone &&
-            event.key === ' ' &&
-            event.target === event.currentTarget
-        ) {
-            event.preventDefault()
-            event.currentTarget.click()
-        }
-    }
+    const { copy, onKeyDown, onKeyUp } = behaviour.current
 
     return {
         feedback,
@@ -384,9 +307,11 @@ export function useCopyable(
                   role: isStandalone ? 'button' : undefined,
                   tabIndex: isStandalone ? 0 : undefined,
                   'aria-label': isStandalone ? copyable.label : undefined,
-                  onClick: copy,
-                  onKeyDown,
-                  onKeyUp,
+                  onClick: (event: MouseEvent<HTMLElement>) => copy(event),
+                  onKeyDown: (event: KeyboardEvent<HTMLElement>) =>
+                      onKeyDown(event),
+                  onKeyUp: (event: KeyboardEvent<HTMLElement>) =>
+                      onKeyUp(event),
               }
             : {},
     }

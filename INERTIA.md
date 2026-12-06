@@ -654,6 +654,9 @@ Done incrementally, React consuming each piece before Vue did, React's tests gre
 - `core/actions.ts`: the action and action group node types, what a click does (`performActionClick()`), key bindings (`listenToKeyBindings()`, using `core/http.ts`'s matcher, which React's action component had duplicated), the title rule and Filament's dropdown placements.
 - `core/text.ts`: `isFilled()`, `plainText()` and the server style-string parser (camel-cased for React, kept for Vue).
 - `core/live.ts` (step 2): a live field's debounced or on-blur schema refresh with its `$old` value (`createLiveUpdater()`; React's `useLiveUpdates()` and Vue's wrap it).
+- `core/table-client.ts` (step 3): how a table changes its state (the page table's partial reload of `table`, an embedded table's page reload, a controller), selection (limits, toggling a record or the page), `aria-sort`, and the search field's debounce / on-blur / Enter timing.
+- `core/copyable.ts` (step 3): the `filamentCopyable` behaviour (immediate inside links and buttons, after the clipboard write on its own, Enter and Space).
+- `core/select.ts` (step 3): select options, their groups and the string state of a select.
 - `core/layout.ts` (step 2): the layout's navigation types, the theme (storage key, applying it, the stored or default theme), the desktop breakpoint, and whether a sidebar group starts collapsed.
 - JS tests: `tests/js/inertia-page-client.test.js`.
 
@@ -674,6 +677,9 @@ None to the JSON so far (steps 1 and 2). `FrontendFramework::getLabel()` was add
 | Schema: `Form`, `Grid` / `Group`, `Section`, `Text`, `Icon`, `EmbeddedSchema`, `RenderHook`; field wrapper (label, hint and other slots, helper text, error, required mark); input wrapper with affixes and affix actions; tooltips | yes | yes (step 2) |
 | Fields: `TextInput` (masks, revealable password, copyable, datalist), `Checkbox` | yes | yes (step 2) |
 | Global search, database notifications | yes | placeholder in the topbar (step 6) |
+| Tables: `TextColumn` (badges, lists, limits, descriptions, icons, links, tooltips, copyable), `IconColumn`, search, sorting, pagination (pages, simple, records per page), filters dropdown (page and embedded scopes), record URLs and cell actions, record actions, bulk selection (page checkbox, selection indicator) and bulk actions, header actions, empty state; relation manager tables | yes | yes (step 3; bulk and record actions with modals in step 5) |
+| Fields: native `Select` | yes | yes (step 3) |
+| Table extras: column groups, summaries, grouping, column manager, columns layout, reordering; image, colour and editable columns | yes | placeholder naming the feature or column (step 6) |
 
 Everything not listed renders the Vue placeholder.
 

@@ -2,6 +2,7 @@ import type { Component } from 'vue'
 import { actionComponents } from './components/actions/index.ts'
 import { fieldComponents } from './components/fields/index.ts'
 import { layoutComponents } from './components/layout/index.ts'
+import { tableComponents } from './components/table/index.ts'
 import FilamentPage from './pages/FilamentPage.vue'
 import SimpleFilamentPage from './pages/SimpleFilamentPage.vue'
 
@@ -14,6 +15,7 @@ export const builtInComponents: Record<string, Component> = {
     ...layoutComponents,
     ...fieldComponents,
     ...actionComponents,
+    ...tableComponents,
 }
 
 /**

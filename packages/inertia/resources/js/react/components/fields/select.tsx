@@ -18,6 +18,12 @@ import {
     type KeyboardEvent,
 } from 'react'
 import type { Text } from '../../../core/types.ts'
+import {
+    fromJsOptions,
+    groupOptions,
+    type SelectOption,
+    toStringValue,
+} from '../../../core/select.ts'
 import { useFieldState, useModalLevel, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import { classNames, isFilled, plainText, textProps } from '../../utilities.tsx'
@@ -29,56 +35,8 @@ import {
 import { useLiveUpdates } from './live.ts'
 import { SortableItem, SortableList, withoutRole } from '../../sortable.tsx'
 
-export type SelectOption = {
-    value: string
-    label: Text
-    group: string | null
-    isDisabled: boolean
-}
-
-type JsOption =
-    | { value: string; label: string; isDisabled?: boolean }
-    | { label: string; options: JsOption[] }
-
-/** Options as `transformOptionsForJs()` returns them (search results), as the field's own option shape. */
-export function fromJsOptions(
-    options: JsOption[],
-    isHtmlAllowed: boolean,
-    group: string | null = null,
-): SelectOption[] {
-    return options.flatMap((option) =>
-        'options' in option
-            ? fromJsOptions(option.options, isHtmlAllowed, option.label)
-            : [
-                  {
-                      value: String(option.value),
-                      label: isHtmlAllowed
-                          ? { html: String(option.label) }
-                          : String(option.label),
-                      group,
-                      isDisabled: Boolean(option.isDisabled),
-                  },
-              ],
-    )
-}
-
-function groupOptions(options: SelectOption[]) {
-    const groups = new Map<string | null, SelectOption[]>()
-
-    for (const option of options) {
-        groups.set(option.group, [...(groups.get(option.group) ?? []), option])
-    }
-
-    return groups
-}
-
-function toStringValue(value: unknown): string | null {
-    if (value === null || value === undefined || value === '') {
-        return null
-    }
-
-    return String(value)
-}
+export type { SelectOption } from '../../../core/select.ts'
+export { fromJsOptions } from '../../../core/select.ts'
 
 /**
  * The select field: the native `<select>` (`native()`, and not searchable, multiple or with HTML labels), or Filament's

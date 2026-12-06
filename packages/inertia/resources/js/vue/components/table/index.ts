@@ -1,0 +1,11 @@
+import EmbeddedComponent from './EmbeddedComponent.vue'
+import EmbeddedTable from './EmbeddedTable.vue'
+import IconColumn from './IconColumn.vue'
+import TextColumn from './TextColumn.vue'
+
+export const tableComponents = {
+    'Filament\\Schemas\\Components\\EmbeddedTable': EmbeddedTable,
+    'filament-schemas::components.livewire': EmbeddedComponent,
+    'Filament\\Tables\\Columns\\TextColumn': TextColumn,
+    'Filament\\Tables\\Columns\\IconColumn': IconColumn,
+}
