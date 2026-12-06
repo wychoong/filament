@@ -9,7 +9,7 @@ bin/setup-inertia-demo.sh                     # creates ../filament-inertia-demo
 cd ../filament-inertia-demo && php artisan serve
 ```
 
-`bin/setup-inertia-demo.sh --vue` serves the same demo with the Vue front end (`->vue()`, round 8; see "Vue adapter" for what is ported).
+`bin/setup-inertia-demo.sh --vue` serves the same demo with the Vue front end (`->vue()`, round 8; since round 11 it renders every built-in component React does, see "Vue adapter, round 11").
 
 The script creates a Laravel application next to the repository (or in the directory given as its argument), with comments and subtasks relation managers on the task edit page (shown as tabs; subtasks with a badge, an icon and a filter) and a dashboard with a stats overview widget (with a sparkline), a table widget and a bar chart widget with a filter, a kitchen-sink `Gadget` resource (round 4 step 7) and a "Gadget cards" page with a columns layout and reordering (round 5), global search over task titles (`mod+k` focuses it) and database notifications (one seeded welcome notification), requires this checkout's packages through a Composer path repository, uses SQLite, writes a `->react()` panel with a `Task` resource (search, sort, filter and pagination; create and edit with a `live()` field and a `When` condition; delete with confirmation; a record action with a modal form; a bulk action), seeds a user and publishes the prebuilt assets with `php artisan filament:assets`, so no npm build runs in the application. It prints the URL (`http://127.0.0.1:8000/admin`) and the login (`demo@example.com` / `password`). Re-running it updates the packages, the demo files and the assets and keeps the data; `--fresh` starts over; `--without-livewire` installs `filament/filament` and `filament/inertia` only, so `livewire/livewire` is not in `vendor`; `--without-inertia` installs `filament/livewire` instead and serves the panel with Livewire. `bin/check-install-states.sh` builds the three install states with this script and runs HTTP-level checks in each (see "Composer split"). Extra Composer flags go in `DEMO_COMPOSER_FLAGS` (`--prefer-source` where GitHub's archive downloads are blocked).
 
@@ -701,7 +701,7 @@ The Vue package mirrors the React one part for part (same entries, props and sta
 
 ### Gaps (Vue only; React has all of these)
 
-Not ported, each rendering the "not available in the Vue front end" placeholder (named after the view, column, feature or field variant) and, for view-named components, thrown by `ComponentRegistry` in tests: global search and database notifications (placeholders in the topbar), dashboard widgets (stats, table, chart) and widgets embedded in pages, `JsComponent` / `JsField`, editable columns, table column groups, summaries, record grouping, the column manager, columns layouts and record reordering, the date-time picker with `native(false)`, colour picker, tags input, key-value, slider, one-time code input, repeater and builder (no `@dnd-kit/vue` yet), file upload (both interfaces), the three editors, wizard, `TableSelect` / `ModalTableSelect`, and the remaining layout components of `more.tsx` (`Flex`, `FusedGroup`, `Callout`, `EmptyState`, `Image`, `UnorderedList`, `Html`). Within ported components: a multiple select's badges cannot be reordered, and table features listed above inside an otherwise ported table show a placeholder in the toolbar instead of acting. Relation manager tables and tabs render (they are tables and tabs), but only the page walks listed below were driven against Vue; relation managers had no Vue browser walk.
+(End of round 8. Rounds 9 and 11 ported every item below; see "Vue adapter, round 11".) Not ported, each rendering the "not available in the Vue front end" placeholder (named after the view, column, feature or field variant) and, for view-named components, thrown by `ComponentRegistry` in tests: global search and database notifications (placeholders in the topbar), dashboard widgets (stats, table, chart) and widgets embedded in pages, `JsComponent` / `JsField`, editable columns, table column groups, summaries, record grouping, the column manager, columns layouts and record reordering, the date-time picker with `native(false)`, colour picker, tags input, key-value, slider, one-time code input, repeater and builder (no `@dnd-kit/vue` yet), file upload (both interfaces), the three editors, wizard, `TableSelect` / `ModalTableSelect`, and the remaining layout components of `more.tsx` (`Flex`, `FusedGroup`, `Callout`, `EmptyState`, `Image`, `UnorderedList`, `Html`). Within ported components: a multiple select's badges cannot be reordered, and table features listed above inside an otherwise ported table show a placeholder in the toolbar instead of acting. Relation manager tables and tabs render (they are tables and tabs), but only the page walks listed below were driven against Vue; relation managers had no Vue browser walk.
 
 ### Verification (end of round 8)
 
@@ -778,7 +778,7 @@ Rows of the round 8 table that changed (everything else as it was):
 
 ### Gaps after round 9 (Vue only)
 
-Still the placeholder: table record grouping (group headers and the grouping settings), the column manager, columns layouts (`Split`, `Stack`, `Grid`, `Panel`), record reordering in tables, editable columns (`TextInputColumn`, `SelectColumn`, `ToggleColumn`, `CheckboxColumn`), file upload (both interfaces), `TableSelect` / `ModalTableSelect`, the rich, markdown and code editors, and `JsComponent` / `JsField`. Not browser-tested in Vue: the builder's block picker search, the table repeater's and simple repeater's dragging (the index repeater's is), tag dragging, the colour picker's panel (never opened in a walk), and the slider (rendered in the fields walk, not dragged).
+(Round 11 ported every component listed here; see "Vue adapter, round 11".) Still the placeholder: table record grouping (group headers and the grouping settings), the column manager, columns layouts (`Split`, `Stack`, `Grid`, `Panel`), record reordering in tables, editable columns (`TextInputColumn`, `SelectColumn`, `ToggleColumn`, `CheckboxColumn`), file upload (both interfaces), `TableSelect` / `ModalTableSelect`, the rich, markdown and code editors, and `JsComponent` / `JsField`. Not browser-tested in Vue: the builder's block picker search, the table repeater's and simple repeater's dragging (the index repeater's is), tag dragging, the colour picker's panel (never opened in a walk), and the slider (rendered in the fields walk, not dragged).
 
 ### Verification (end of round 9)
 
@@ -947,7 +947,7 @@ Not exported, on purpose: a props-based button, badge, modal or dropdown. Their 
 
 - `tests/src/Inertia/CustomComponentsTest.php`: the import map per front end (before the bundle, `?v=`), the module map per front end, publishing under the package and front end, serving from `public/` in place, `views()` and the refused built-in name with its warning, the server check (registered per front end; a view with no module throws), the serialised custom field, entry, column and widget, live refresh, validation, the custom page's `viewData` and header actions, the dev-server mapping, the scaffold for every type, and browser walks on both panels: the custom field renders, edits (live), validates, saves, with the entry, column and widget shown, the module requested once and the shared entries used; a page without custom components requests no module; the custom page with its header action; a module that cannot be loaded shows the placeholder.
 - `tests/js/inertia-component-modules.test.js`: lazy loading once per URL, a module registering several names, failures and their errors, reading the root view's map, and the declarations matching the public entries.
-- `JsComponent` / `JsField` were not ported to Vue this round (their Vue gap stays as listed in round 9).
+- `JsComponent` / `JsField` were not ported to Vue this round (ported in round 11).
 
 ### Bundles
 
@@ -966,7 +966,7 @@ Gzipped sizes are summed per file. `app.js` shrank because code it shares with t
 - No state-preserving HMR (above). Vite 8 only for the preset (`rolldownOptions`).
 - The application's Vue SFC compiler version must be compatible with the bundle's Vue runtime (3.5).
 - Code shared between a plugin's components lands in `chunks/`, which `filament:assets` does not publish for a module registered by path; a plugin builds each component on its own or serves the directory itself.
-- `JsComponent` / `JsField` are still React-only.
+- `JsComponent` / `JsField` were React-only at the end of this round (ported to Vue in round 11).
 
 ### Verification (end of round 10)
 
@@ -974,6 +974,91 @@ Gzipped sizes are summed per file. `app.js` shrank because code it shares with t
 - `bin/check-install-states.sh inertia livewire both`: all three passed, after a fix: the first run failed in `both`, whose extra Livewire panel serves the demo's task resource, which then asked for the `demo.star-rating-column` Blade view; the demo now picks its own components per panel (`App\Filament\OwnComponents::areUsed()`).
 - PHPStan on the changed PHP files: no errors in the package code (the two `trait.unused` notices for traits analysed only through their users); the fixtures report the same `$form` magic property and `widgets()` argument errors as the existing fixtures (`JsRendererPage`, the panel provider's widget list). `vendor/bin/pint --dirty`: passed.
 - **Demos.** `bin/setup-inertia-demo.sh --fresh` and `--vue --fresh` (`DEMO_COMPOSER_FLAGS=--prefer-source`) built their own components with npm and Vite and were driven in Chromium against `php artisan serve` (deviceScaleFactor 2): the dashboard's Task progress widget, the star column in the task list, the star field on the task edit page (choosing five stars turned "Urgent" on through the live refresh; saved), the rating entry on the gadget view page, the Roadmap page with its header action's notification. Network: each custom module was requested only on the page using it (none on Gadget cards), always with the bundle's shared entries (`shared/filament-react.js` and `shared/react-jsx-runtime.js`; `vue/shared/vue.js` and `vue/shared/filament-vue.js`), and no other React or Vue file. Console errors: none in React; in Vue only the known "[table columns layout]" and "[table reordering]" placeholders of Gadget cards. `vite dev` with the preset was then run in each demo: the components came from the dev server, an edited file reloaded the page with the change, no console error (Vue after adding the HMR stand-in). The demo walks ran before the `OwnComponents` fix, which only changes Livewire panels. Screenshots in the session scratchpad (not committed): `demo-r10-{react,vue}-{field-form,column-table,entry-view-page,page-custom,widget-dashboard}.png`. The demo applications were deleted.
+
+## Vue adapter, round 11
+
+Finished the Vue port: every component React registers is registered by the Vue bundle, so `dist/vue/components.json` is the same list as `dist/react/components.json` (checked with a diff of the two manifests after the last build). One commit per item, except items 1 to 4, which share the Vue table's record loop and landed together (`9d9b2a7`); each commit was pushed.
+
+### What landed
+
+| Item | Vue | Moved to `core/` (React consumes it) |
+| --- | --- | --- |
+| 1. Record grouping | Group header rows (collapsible, with the group checkbox), the grouping settings (dropdown and inline selects, `group` in the query string), groups-only tables, collapsed rows | `core/table-structure.ts`: group header and grouping types, `groupCheckboxState()`, `collapsedGroups` (initial, toggle; React's `useCollapsedGroups()` wraps it, Vue's `use-collapsed-groups.ts` too), `groupingValue()`, the header's content and button label |
+| 2. Column manager | The dropdown with column and group checkboxes (indeterminate groups), applying at once or with the apply action, reset in the header or footer, posting to the `column-manager` endpoint and reloading the table | `core/table-structure.ts`: `columnManagerCheckbox()`, `visibleColumnStateItems()` and the state types (React's `updateItem()` moved there) |
+| 3. Columns layouts | `Split`, `Stack`, `Panel`, `Grid` (`LayoutComponent`), the layout tree (`LayoutNodeView`), cards in the content grid with their link, action or `div`, collapsible content, record actions, grid group headers with the group checkbox, the content header with the page checkbox and sorting selects | `core/table-layout.ts`: the layout node types, `contentHeaderSort()`, `shouldToggleGridGroup()` |
+| 4. Record reordering | The reorder toggle, handle and position text (`ReorderControls`), rows and cards dragged by any part and moved with the keyboard from the handle through the Vue sortable wrapper (`isDraggableByItem`), the indicator, the saving spinner and the announcement; posted to `reorderUrl` or the page's `reorder` endpoint | `core/table-reordering.ts`: `createRecordReordering()` (the order shown while saving, the request, the announcement, the reload; React's `useRecordReordering()` reads it with `useSyncExternalStore`), `orderRecords()`, `reorderSortableList()`, `reorderPositionLabel()` |
+| 5. Editable columns | `TextInputColumn` (affixes, masks, save on blur or Enter), `SelectColumn` (native, or the select field's `SelectControl` when searchable, through `column-method`), `ToggleColumn`, `CheckboxColumn`; the error replaces the tooltip, the status is announced | `core/editable-cell.ts`: `createEditableCell()` (value, error, status, saving, the `column` request and the reload), `editableCellAccessibility()`, `callColumnMethod()`, `SELECT_COLUMN_METHODS`, `selectColumnOptionLabels()` |
+| 6. File upload | The default interface on UI SDK's Vue file input (parallel uploads, type / size / limit checks, previews, open, download, remove, reordering, the avatar layout), the FilePond interface (its own chunk), and the image editor in both engines (Cropper.js for FilePond, UI SDK's Vue image cropper for the default interface; the ratio check before adding) | `core/file-upload.ts` (`uploadFile()`, the task queue, the locale labels, `createDefaultFileUpload()` with adding, removing, reordering and editing), `core/file-upload-filepond.ts` (`createFilePond()` with the Blade plugins and options; lazy), `core/file-upload-locales.ts` (moved from `react/`), `core/image-editor.ts` (the file rules, `imageEditorSetup()`, `createCropperEngine()`, `createUiSdkEngine()`; lazy) |
+| 7. `TableSelect`, `ModalTableSelect` | The Vue `Table` with a controller: the table's state stays in the component and goes in the body of each `getTableForJs` request through the `component` endpoint (nothing in the URL, cookies or session); the selection is the field's state; the modal select's labels or badges and its select action | `core/table-select.ts`: `createTableSelect()` (the table state, the latest request winning, the controller), `tableSelectKeys()`, `modalTableSelectLabels()` |
+| 8. `JsComponent`, `JsField` | Both, on the shared `createJsRenderer()` of `packages/support/resources/js/js-renderer.js`, inside the `fi-async-component` markup. JS widgets: React does not mount them either, so there was nothing to port | `core/js-renderer.ts`: `mountJsRenderer()`, `resolveRenderer()`, `rendererUtilities()`, `jsFieldConfiguration()`, `jsFieldRendererProps()` |
+| 9. Editors | Code editor (CodeMirror 6), markdown editor (EasyMDE, sanitised HTML when disabled), rich editor (TipTap with Filament's extensions and the toolbar), each content component in its own lazy chunk | `core/editors/code-editor.ts`, `core/editors/markdown-editor.ts`, `core/editors/rich-editor.ts` (`createCodeEditor()`, `createMarkdownEditor()`, `createRichEditor()`, `applyRichEditorState()`, `isRichToolActive()`, `runRichTool()`); React's editor chunks are now thin wrappers |
+| 10. Manifests and registries | The two manifests are identical. The places either adapter falls back to the placeholder (custom summarizers, `View` layout components, custom columns, embedded non-table components, modal content views, page views, unregistered views) are the same in both. The public entries (`@filament/react`, `@filament/vue` and their declarations) are unchanged from round 10 | — |
+| 11. Tests | See "Tests" below | — |
+
+### Where Vue forced a different approach
+
+- **Slots for React's render props and element props.** The group header row and the grid group header take the group checkbox as a slot; `GridRecords` takes `groupCheckbox` and `reorder` scoped slots where React passes render functions; the dropzone's classes come from UI SDK's `#render` slot state (React's `className` function).
+- **No state hooks around the shared controllers.** The core controllers (`createRecordReordering()`, `createEditableCell()`, `createDefaultFileUpload()`, `createTableSelect()`) are subscribable objects; React reads them with `useSyncExternalStore`, Vue copies their snapshot into a `shallowRef` on each change.
+- **Lazy components.** The FilePond interface, the image editor and the three editors' contents are imported into a `shallowRef` by their wrapper, with the field's wrapper or the loading placeholder meanwhile, rather than with `defineAsyncComponent()`, whose loading component gets no props (round 9 found the same for the date-time picker).
+- **Table select icons.** React overrides the page context's icon map for the field's table; Vue merges the table's icons into the page's map with `addIcons()` (the page context's values are getters, so spreading it would lose reactivity).
+- **TipTap's editor** is kept out of Vue's reactivity (`markRaw` in a `shallowRef`), and a transaction counter re-renders the toolbar's active states, as React's `setUpdatedAt()` does.
+
+### Contract and PHP changes
+
+None. No JSON contract change, no PHP fork per framework, no package PHP change; the PHP changes are tests only. No new dependency: the Vue components use the same framework-free libraries as React (FilePond, Cropper.js, CodeMirror 5 and 6, EasyMDE, TipTap) through the shared `core/` modules, and UI SDK's Vue file input and image cropper.
+
+### Tests
+
+- Browser walks now run against both panels (`->with(['react', 'vue'])`): the table walk with images, colours, column groups, summaries, grouping (collapsing), and the column manager (`TablesTest`; was React only); the columns layout walk (`LayoutColumnsTest`); the reordering walk, by mouse and keyboard, with a reload (`ReorderingTest`); the editable columns walk (`EditableColumnsTest`) and the searchable select column with the group checkbox (`SearchableColumnsTest`); both upload walks, including the image editor in both engines (`UploadsTest`); the small fields walk with the avatar upload (`SmallFieldsTest`; was React only); the table select walk (`TableSelectTest`); the JS renderer walk (`JsRendererTest`); the editors walk (`EditorsTest`).
+- The view check is back on and `assertNoJavaScriptErrors()` back in for `SmallFieldsTest`'s two dual walks. The two `TablesTest` walks of the columns page assert no JavaScript errors but keep `checkViews(false)`: that page's `fixtures.custom-column` is a custom view with no component on purpose (it shows the placeholder in both front ends, as the React walk always did).
+- The only React-only browser walk left is the React placeholder walk of `JsRendererTest` (`VuePanelTest` has the Vue one).
+- JS tests for everything moved: `tests/js/inertia-table-client.test.js` (group checkbox, collapsed groups, column manager, reordering, editable cells, table select) and `tests/js/inertia-fields.test.js` (the file upload's state, action identity, queue and details; the image editor's names and setup).
+
+### Status after round 11
+
+| Feature | React | Vue |
+| --- | --- | --- |
+| Table record grouping (group headers, group checkboxes, grouping settings), column manager | yes | yes (round 11) |
+| Columns layouts (`Split`, `Stack`, `Panel`, `Grid`, collapsible content, content header) | yes | yes (round 11) |
+| Table record reordering (rows and cards, mouse and keyboard) | yes | yes (round 11) |
+| Editable columns (text input, select incl. searchable, toggle, checkbox) | yes | yes (round 11) |
+| File upload (default and FilePond interfaces, image editor, parallel uploads, reordering) | yes | yes (round 11) |
+| `TableSelect`, `ModalTableSelect` | yes | yes (round 11) |
+| `JsComponent`, `JsField` | yes | yes (round 11) |
+| Code, markdown and rich editors | yes | yes (round 11) |
+
+Every row of the round 8 and round 9 tables now reads "yes" for Vue.
+
+### Remaining gaps
+
+- **Vue only:** none in the built-in components. Not driven by a Vue browser walk: the column manager's apply-in-footer and reset buttons, a groups-only table, grid group headers with checkboxes, the FilePond interface's reordering, the markdown editor's typing (rendered and saved through the walk's other fields, not typed into; React's walk does not type into it either), and the modal table select's badges after confirming (the demo walk chose a record but did not confirm).
+- **Shared with React (unchanged):** rich editor attachments, tools that open actions, merge tags, mentions, custom blocks and floating toolbars; markdown editor image uploads; the column manager's modal layout and reorderable columns; actions and editable columns inside a table select's table; JS widgets (mounted by neither front end); the gaps listed in rounds 4 to 7.
+
+### Verification (end of round 11)
+
+All run after the last code commit (the editors, `adf15f3`); only this documentation changed afterwards.
+
+- Full suite (`vendor/bin/pest --parallel --exclude-group=serial`): 13493 passed, 74 skipped, 0 failed (round 10: 13482). `MixedInstallTest` and `UploadsTest` did not fail.
+- `vendor/bin/pest tests/src/Inertia --parallel` (browser tests included): 279 passed (round 10: 268).
+- `composer test:inertia-only`: 14 passed. `npm run test:js`: 111 JS tests passed (round 10: 103), and the renderer fixtures and custom component fixtures built.
+- `bin/check-install-states.sh inertia livewire both`: all three passed (the Inertia state still builds a React panel only).
+- PHPStan on the changed PHP files (the ten Pest test files; no package PHP changed): 130 errors, the same kinds as on the same files before this round (131 there): Pest's `$this` and the fixtures' magic properties, which PHPStan does not resolve in Pest files. `vendor/bin/pint --test` on the changed files: passed.
+- **Demo.** `bin/setup-inertia-demo.sh --vue --fresh` (`DEMO_COMPOSER_FLAGS=--prefer-source`) built and was driven in Chromium against `php artisan serve` (deviceScaleFactor 2): the gadget list grouped by category (four group headers) with its editable columns (an invalid stock value refused with the `422` and the cell marked invalid, then a valid one saved), the column manager open, a group collapsed; reordering mode with the third row mid-drag, dropped above the first (`200` from `/admin/gadgets/reorder`, order `1,2,3` → `3,1,2`); the Gadget cards page with a card's panel expanded; a gadget's Media step with a PNG uploaded in the default interface and another through FilePond, the image editor open on the uploaded photo with 1:1 chosen, saved as `gadget-v1.png`; the Details step with the three editors (typing into the rich editor); the Links step with the table select and the modal table select's slide-over with a record checked. **Console errors: one, the expected `422` of the invalid stock value; no "not available in the Vue front end" error.** Screenshots in the session scratchpad (not committed): `demo-vue-r11-gadgets-grouped.png`, `demo-vue-r11-gadgets-column-manager.png`, `demo-vue-r11-gadgets-reorder-mid-drag.png`, `demo-vue-r11-gadgets-reordered.png`, `demo-vue-r11-gadget-cards.png`, `demo-vue-r11-media-uploads.png`, `demo-vue-r11-media-image-editor.png`, `demo-vue-r11-editors.png`, `demo-vue-r11-table-select.png`, `demo-vue-r11-modal-table-select.png`. In the first scripted run the drag started on the row's editable stock input, which focuses the input instead of dragging (the same in React: editable cells stay interactive while reordering); grabbing the row by its name dragged it. The demo application was deleted afterwards.
+
+### Bundles (end of round 11)
+
+| | `app.js` (gzipped) | At load: `app.js` and its static imports | All of `dist/{framework}` (JavaScript) |
+| --- | --- | --- | --- |
+| React, round 10 | 152,657 (44,465) | 859,958 in 20 files (284,949) | — |
+| React, round 11 | 155,288 (45,386) | 863,710 in 20 files (286,255) | 3,967,565 in 46 files (1,287,960) |
+| Vue, round 10 | 175,005 (48,443) | 757,984 in 13 files (254,296) | — |
+| Vue, round 11 | 237,188 (65,575) | 843,868 in 23 files (283,822) | 3,950,830 in 45 files (1,286,673) |
+
+Gzipped sizes are summed per file. React's entry grew by 2.6 KB from the code that moved into `core/` (now shared code in its chunks). Vue's entry grew by 62 KB (17 KB gzipped) with the table features, editable columns, the default upload interface, the table selects and the JS renderers, which are in the entry as in React. Vue's new lazy chunks, the same libraries as React's chunks of the same names: `CodeEditorContent-*` 1,007,686 (345,359 gzipped; React's `code-editor-*` 1,007,906), `MarkdownEditorContent-*` 525,745 (168,355), `RichEditorContent-*` 523,448 (166,450), `FilePondUpload-*` 210,863 (67,550; with Cropper.js), and the image editor's UI SDK cropper and Cropper.js chunks shared with it (48,893 and 25,151).
+
+### Where round 11 stopped
+
+All eleven items are done. Next, outside this round's brief: theming tokens (not started, as asked), the shared gaps above, and a Vue panel in `bin/check-install-states.sh`.
 
 ## Open questions after the proof of concept
 
@@ -988,7 +1073,7 @@ Round 6 step 1 settled the proof of concept's arrangement (confirmed by the user
 
 ### Known gaps after round 8
 
-- **Vue front end:** see "Vue adapter, round 9" → "Gaps after round 9" for what still renders the placeholder in a `vue()` panel.
+- **Vue front end:** since round 11 the Vue manifest matches React's; see "Vue adapter, round 11" → "Remaining gaps".
 - **`bin/check-install-states.sh`** builds its Inertia state with a React panel only; a Vue panel is not exercised there (the demo script's `--vue` was run by hand).
 - **UI SDK `0.1.0-beta.24`** is younger than the repository's `.npmrc` seven-day minimum release age; it was installed with a per-command override and `npm ci` from the lockfile works with `.npmrc` unchanged.
 
