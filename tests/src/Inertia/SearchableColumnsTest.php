@@ -91,7 +91,7 @@ it('sends the selectable record keys of each group, across pages, with its check
     ])->assertInertia(fn ($page) => $page->where('filament.notifications.0.title.html', 'Counted 4')->etc());
 });
 
-it('searches a select column\'s options and selects a whole group in the browser', function (): void {
+it('searches a select column\'s options and selects a whole group in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $post = Post::factory()->create(['title' => 'Kept', 'author_id' => $this->ada->getKey(), 'title2' => 'news']);
@@ -99,7 +99,7 @@ it('searches a select column\'s options and selects a whole group in the browser
 
     $select = ".fi-ta-row:has(.fi-ta-record-checkbox[value=\"{$post->getKey()}\"]) .fi-ta-select";
 
-    $page = visit('/react/searchable-columns')
+    $page = visit("/{$panel}/searchable-columns")
         ->assertSeeIn("{$select} .fi-select-input-value-label", 'Ada Lovelace');
 
     $page->click("{$select} .fi-select-input-btn")
@@ -111,8 +111,8 @@ it('searches a select column\'s options and selects a whole group in the browser
 
     $page->click('.fi-ta-group-checkbox')
         ->assertSee('4 records selected')
-        ->screenshot(filename: 'inertia-searchable-columns')
+        ->screenshot(filename: $panel === 'react' ? 'inertia-searchable-columns' : 'inertia-vue-searchable-columns')
         ->click('.fi-ta-group-checkbox')
         ->assertDontSee('records selected')
         ->assertNoJavaScriptErrors();
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

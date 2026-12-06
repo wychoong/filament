@@ -140,12 +140,12 @@ it('refuses a guest', function (): void {
     expect($post->refresh()->title)->toBe('Hello');
 });
 
-it('edits cells in the browser: a text input with a validation error, a toggle and a select', function (): void {
+it('edits cells in the browser: a text input with a validation error, a toggle and a select', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $post = Post::factory()->create(['title' => 'Hello', 'string_backed_enum' => 'one', 'is_published' => false, 'rating' => 3]);
 
-    $page = visit('/react/editable-columns');
+    $page = visit("/{$panel}/editable-columns");
 
     $page
         ->assertValue('.fi-ta-cell-title input', 'Hello')
@@ -170,4 +170,4 @@ it('edits cells in the browser: a text input with a validation error, a toggle a
     expect($post->title)->toBe('Renamed')
         ->and($post->is_published)->toBeTrue()
         ->and($post->string_backed_enum->value)->toBe('two');
-});
+})->with(['react', 'vue']);

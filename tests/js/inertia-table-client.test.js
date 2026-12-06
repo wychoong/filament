@@ -216,3 +216,40 @@ test('reordering shows the new order at once, posts it to the reorder route, ann
     assert.equal(reorderSortableList(reordering, records, true).isEnabled, false)
     assert.equal(reorderPositionLabel(reordering, records[1], 2, 3), 'Second, position 2 of 3')
 })
+
+test('an editable cell saves a changed value, keeps an invalid one with its error, and skips an unchanged one', async () => {
+    const { createEditableCell, editableCellAccessibility, normalizeEditableValue } = await import('../../packages/inertia/resources/js/core/editable-cell.ts')
+    const props = { name: 'title', recordKey: '1', state: 'Hello', isDisabled: false, ariaLabel: 'Title', tooltip: null, messages: { saving: 'Saving', saved: 'Saved', failure: 'Failed' }, attributes: {} }
+    const answers = [{ error: 'Too long' }, { error: null }]
+    const bodies = []
+    let reloads = 0
+
+    globalThis.document ??= { cookie: '' }
+    globalThis.fetch = async (url, options) => {
+        bodies.push(JSON.parse(options.body))
+
+        return { ok: true, json: async () => answers.shift() }
+    }
+
+    const cell = createEditableCell(() => props, () => ({ host: { relationManager: 'posts' }, reload: (onFinish) => { reloads++; onFinish() } }))
+
+    await cell.save('Hello')
+    assert.equal(bodies.length, 0)
+
+    await cell.save('x'.repeat(30))
+    assert.equal(cell.getState().error, 'Too long')
+    assert.equal(cell.getState().state, 'x'.repeat(30))
+    assert.equal(editableCellAccessibility(props, cell.getState(), 'e1')['aria-describedby'], 'e1')
+
+    await cell.save('Renamed')
+    assert.deepEqual(bodies[1], { _column: 'title', _record: '1', _value: 'Renamed', _table: { relationManager: 'posts' } })
+    assert.equal(cell.getState().error, undefined)
+    assert.equal(cell.getState().status, 'Saved')
+    assert.equal(reloads, 1)
+
+    props.state = 'Renamed'
+    cell.serverStateChanged()
+    assert.equal(cell.getState().state, 'Renamed')
+    assert.equal(normalizeEditableValue(true), '1')
+    assert.equal(normalizeEditableValue(null), '')
+})

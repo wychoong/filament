@@ -2,13 +2,18 @@ import {
     useEffect,
     useId,
     useState,
+    useSyncExternalStore,
     type MouseEvent,
     type ReactNode,
 } from 'react'
 import {
-    requestPageData,
-    updateColumnStateRequest,
-} from '../../../core/http.ts'
+    callColumnMethod,
+    createEditableCell,
+    editableCellAccessibility,
+    SELECT_COLUMN_METHODS,
+    selectColumnOptionLabels,
+    type EditableCellProps,
+} from '../../../core/editable-cell.ts'
 import { applyMask } from '../../../core/mask.ts'
 import type { HtmlAttributes, Text } from '../../../core/types.ts'
 import { classNames } from '../../utilities.tsx'
@@ -18,96 +23,30 @@ import { attributeProps, type ColumnComponentProps } from './columns.tsx'
 import { fromJsOptions, SelectControl } from '../fields/select.tsx'
 import { useTable } from './table-context.tsx'
 
-/** What every editable column's cell receives (`CanUpdateState::getEditableFrontendCellProps()`). */
-type EditableCellProps = {
-    name: string
-    recordKey: string
-    state: unknown
-    isDisabled: boolean
-    ariaLabel: string
-    tooltip: Text
-    messages: { saving: string; saved: string; failure: string }
-    attributes: HtmlAttributes
-    inputAttributes?: HtmlAttributes
-}
-
-function normalize(value: unknown): string {
-    if (value === null || value === undefined) {
-        return ''
-    }
-
-    return typeof value === 'boolean' ? (value ? '1' : '0') : String(value)
-}
-
 /**
- * The state of an editable cell, as Filament's `editableTableColumn` Alpine component keeps it: the value shown,
- * the error of the last save (shown as the input's tooltip and announced), a status for assistive technology, and
- * whether a save is in flight (the input is disabled meanwhile). A new value is posted to the page's `column`
- * endpoint; after a successful save the table is reloaded, so the cell shows the state the server kept (mutators
- * and `updateStateUsing()` included). A failed save keeps the value that was entered.
+ * The state of an editable cell (`createEditableCell()` in the shared core): the value shown, the last save's error
+ * and status, and whether a save is in flight.
  */
 export function useEditableCell(props: EditableCellProps) {
     const table = useTable()
-    const [state, setState] = useState<unknown>(props.state)
-    const [error, setError] = useState<string | undefined>(undefined)
-    const [status, setStatus] = useState<string | undefined>(undefined)
-    const [isLoading, setIsLoading] = useState(false)
+    const propsRef = useRefValue(props)
+    const tableRef = useRefValue(table)
+    const [cell] = useState(() =>
+        createEditableCell(
+            () => propsRef.current,
+            () => tableRef.current,
+        ),
+    )
+    const current = useSyncExternalStore(cell.subscribe, cell.getState)
     const errorId = useId()
 
-    // A reload that brings a different server state (after a save, or any table visit) shows it.
-    useEffect(() => {
-        if (!isLoading) {
-            setState(props.state)
-        }
-    }, [props.state])
-
-    const save = async (value: unknown) => {
-        setState(value)
-
-        if (isLoading || props.isDisabled) {
-            return
-        }
-
-        if (normalize(value) === normalize(props.state)) {
-            setError(undefined)
-
-            return
-        }
-
-        setError(undefined)
-        setIsLoading(true)
-        setStatus(props.messages.saving)
-
-        try {
-            const response = await updateColumnStateRequest({
-                _column: props.name,
-                _record: props.recordKey,
-                _value: value,
-                _table: table.host,
-            })
-
-            if (response.error) {
-                setError(response.error)
-                setStatus(response.error)
-                setIsLoading(false)
-
-                return
-            }
-
-            setStatus(props.messages.saved)
-            table.reload(() => setIsLoading(false))
-        } catch {
-            setError(props.messages.failure)
-            setStatus(props.messages.failure)
-            setIsLoading(false)
-        }
-    }
+    useEffect(() => cell.serverStateChanged(), [props.state])
 
     const feedback = (
         <>
-            {error !== undefined && (
+            {current.error !== undefined && (
                 <p id={errorId} className="fi-sr-only">
-                    {error}
+                    {current.error}
                 </p>
             )}
             <p
@@ -116,34 +55,32 @@ export function useEditableCell(props: EditableCellProps) {
                 aria-atomic="true"
                 className="fi-sr-only"
             >
-                {status ?? ''}
+                {current.status ?? ''}
             </p>
         </>
     )
 
     return {
-        state,
-        setState,
-        save,
-        error,
-        isLoading,
-        isDisabled: props.isDisabled || isLoading,
-        clearError: () => {
-            if (!isLoading) {
-                setError(undefined)
-                setStatus(undefined)
-            }
-        },
+        state: current.state,
+        setState: cell.setState,
+        save: cell.save,
+        error: current.error,
+        isLoading: current.isLoading,
+        isDisabled: props.isDisabled || current.isLoading,
+        clearError: cell.clearError,
         // The tooltip is the column's own, replaced by the error while there is one.
-        tooltip: (error ?? props.tooltip) as Text,
-        accessibility: {
-            'aria-label': props.ariaLabel,
-            'aria-invalid': error ? ('true' as const) : undefined,
-            'aria-busy': isLoading ? ('true' as const) : undefined,
-            'aria-describedby': error !== undefined ? errorId : undefined,
-        },
+        tooltip: (current.error ?? props.tooltip) as Text,
+        accessibility: editableCellAccessibility(props, current, errorId),
         feedback,
     }
+}
+
+/** A ref always holding the latest value, read by the shared core's getters. */
+function useRefValue<T>(value: T): { current: T } {
+    const [ref] = useState(() => ({ current: value }))
+    ref.current = value
+
+    return ref
 }
 
 const stopClick = (event: MouseEvent) => {
@@ -356,18 +293,11 @@ function JsSelectColumn({ node }: ColumnComponentProps) {
                                         props.jsOptions ?? [],
                                         isHtmlAllowed,
                                     ),
-                                    optionLabels:
-                                        value !== null &&
-                                        props.optionLabel !== null &&
-                                        props.optionLabel !== undefined
-                                            ? {
-                                                  [value]: isHtmlAllowed
-                                                      ? {
-                                                            html: props.optionLabel,
-                                                        }
-                                                      : props.optionLabel,
-                                              }
-                                            : {},
+                                    optionLabels: selectColumnOptionLabels(
+                                        value,
+                                        props.optionLabel,
+                                        isHtmlAllowed,
+                                    ),
                                 }}
                                 state={value}
                                 accessibilityAttributes={cell.accessibility}
@@ -377,22 +307,15 @@ function JsSelectColumn({ node }: ColumnComponentProps) {
                                     args: Record<string, unknown>,
                                     signal: AbortSignal,
                                 ) =>
-                                    requestPageData<{ result?: T }>(
-                                        'column-method',
-                                        {
-                                            method: 'POST',
-                                            body: {
-                                                _column: props.name,
-                                                _record: props.recordKey,
-                                                _columnMethod: method,
-                                                _arguments: args,
-                                                _table: table.host,
-                                            },
-                                            signal,
-                                        },
+                                    callColumnMethod<T>(
+                                        props,
+                                        table.host,
+                                        method,
+                                        args,
+                                        signal,
                                     )
                                 }
-                                methods={COLUMN_METHODS}
+                                methods={SELECT_COLUMN_METHODS}
                             />
                         </div>
                     }
@@ -402,13 +325,6 @@ function JsSelectColumn({ node }: ColumnComponentProps) {
             {cell.feedback}
         </div>
     )
-}
-
-/** The methods of a select column that the browser calls through the page's `column-method` endpoint. */
-const COLUMN_METHODS = {
-    searchResults: 'getOptionsSearchResultsForJs',
-    optionLabel: 'getOptionLabel',
-    optionLabels: 'getOptionsForJs',
 }
 
 function NativeSelectColumn({ node }: ColumnComponentProps) {
