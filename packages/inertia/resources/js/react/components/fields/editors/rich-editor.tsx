@@ -1,34 +1,21 @@
-// TipTap for the rich editor field, with Filament's own extensions (`rich-editor/extensions.js`, imported as it is and
-// configured with the field's options). The toolbar is the field's tools as data; each button runs the JavaScript
-// its PHP tool defines (`jsHandler()`, such as `$getEditor()?.chain().focus().toggleBold().run()`) against this
-// editor, and is active when its key (or `activeJsExpression()`) is active, as Blade binds them.
-import { Editor } from '@tiptap/core'
+// The rich editor's content: TipTap with Filament's extensions, created by the shared core (`createRichEditor()`), in
+// this chunk, and the toolbar of the field's tools.
+import type { Editor } from '@tiptap/core'
 import { useEffect, useRef, useState } from 'react'
-import getExtensions from '../../../../../../../forms/resources/js/components/rich-editor/extensions.js'
+import {
+    applyRichEditorState,
+    createRichEditor,
+    isRichToolActive,
+    runRichTool,
+    type RichEditorTool as Tool,
+} from '../../../../core/editors/rich-editor.ts'
 import { useFieldState } from '../../../context.tsx'
 import type { FilamentComponentProps } from '../../../registry.tsx'
-import { classNames, plainText } from '../../../utilities.tsx'
+import { classNames } from '../../../utilities.tsx'
 import { Icon } from '../../icon.tsx'
 import { Tooltip } from '../../tooltip.tsx'
 import { useAccessibilityAttributes } from '../field-wrapper.tsx'
 import { useLiveUpdates } from '../live.ts'
-
-type Tool = {
-    name: string
-    label: string | null
-    isLabelHidden: boolean
-    icon: string | null
-    jsHandler: string | null
-    activeKey: string
-    activeOptions: Record<string, unknown>
-    activeJsExpression: string | null
-    isToggle: boolean
-    hasActiveStyling: boolean
-    isDisabledWhenNotActive: boolean
-    attributes: { class: string | null; style: string | null }
-}
-
-const emptyDocument = { type: 'doc', content: [] }
 
 export default function RichEditorContent({ node }: FilamentComponentProps) {
     const props = node.props
@@ -47,50 +34,26 @@ export default function RichEditorContent({ node }: FilamentComponentProps) {
     useEffect(() => {
         let isCancelled = false
 
-        getExtensions({
-            acceptedFileTypes: null,
-            canAttachFiles: false,
-            customExtensionUrls: [],
-            hasResizableImages: Boolean(props.hasResizableImages),
-            key: node.key,
-            linkProtocols: props.linkProtocols ?? [],
-            mentions: [],
-            mergeTags: {},
-            placeholder: props.placeholder,
+        void createRichEditor({
+            element: content.current!,
+            props,
+            componentKey: node.key,
             statePath: node.statePath,
-            textColors: props.textColors ?? {},
-        } as any).then((extensions: any[]) => {
-            if (isCancelled || !content.current) {
-                return
+            accessibility,
+            state,
+            onUpdate: (document) => {
+                const previous = latest.current.state
+                setState(document)
+                latest.current.live.onChange(previous)
+            },
+            onTransaction: () => setUpdatedAt(Date.now()),
+            onBlur: () => latest.current.live.onBlur(),
+            isCancelled: () => isCancelled || !content.current,
+        }).then((instance) => {
+            if (instance) {
+                editor.current = instance
+                setIsLoading(false)
             }
-
-            const instance = new Editor({
-                element: content.current,
-                extensions,
-                content:
-                    state && typeof state === 'object'
-                        ? state
-                        : (state ?? emptyDocument),
-                editable: !props.isDisabled,
-                editorProps: {
-                    attributes: Object.fromEntries(
-                        Object.entries({
-                            'aria-label': plainText(props.label) || null,
-                            ...accessibility,
-                        }).filter(([, value]) => value),
-                    ) as Record<string, string>,
-                },
-                onUpdate: ({ editor: updated }) => {
-                    const previous = latest.current.state
-                    setState(updated.getJSON())
-                    latest.current.live.onChange(previous)
-                },
-                onTransaction: () => setUpdatedAt(Date.now()),
-                onBlur: () => latest.current.live.onBlur(),
-            })
-
-            editor.current = instance
-            setIsLoading(false)
         })
 
         return () => {
@@ -102,62 +65,14 @@ export default function RichEditorContent({ node }: FilamentComponentProps) {
 
     // A state changed elsewhere (a server refresh, a reset) replaces the document.
     useEffect(() => {
-        const current = editor.current
-
-        if (!current || !state || typeof state !== 'object') {
-            return
-        }
-
-        if (JSON.stringify(current.getJSON()) !== JSON.stringify(state)) {
-            current.commands.setContent(state, { emitUpdate: false })
-        }
+        applyRichEditorState(editor.current, state)
     }, [state])
 
-    const $getEditor = () => editor.current
+    const isActive = (tool: Tool): boolean =>
+        isRichToolActive(editor.current, tool)
 
-    const isActive = (tool: Tool): boolean => {
-        if (!editor.current) {
-            return false
-        }
-
-        try {
-            return tool.activeJsExpression
-                ? Boolean(
-                      new Function(
-                          '$getEditor',
-                          'editorUpdatedAt',
-                          `return (${tool.activeJsExpression})`,
-                      )($getEditor, true),
-                  )
-                : editor.current.isActive(tool.activeKey, tool.activeOptions)
-        } catch {
-            return false
-        }
-    }
-
-    const run = (tool: Tool, element: HTMLElement) => {
-        if (!tool.jsHandler) {
-            return
-        }
-
-        const mountToolAction = () =>
-            console.warn(
-                `The rich editor tool [${tool.name}] opens an action, which the React front end does not support yet.`,
-            )
-
-        new Function(
-            '$getEditor',
-            'mountToolAction',
-            'editorSelection',
-            '$el',
-            tool.jsHandler,
-        )(
-            $getEditor,
-            mountToolAction,
-            editor.current?.state.selection.toJSON(),
-            element,
-        )
-    }
+    const run = (tool: Tool, element: HTMLElement) =>
+        runRichTool(editor.current, tool, element, 'React')
 
     const toolbar = (props.toolbar ?? []) as Tool[][]
 

@@ -75,10 +75,10 @@ it('saves the rich editor\'s TipTap document as HTML', function (): void {
     expect(cache('inertia.editors.saved'))->toBe(['body' => '<p><em>Saved</em></p>', 'notes' => '**Hi**', 'snippet' => '<?php echo 2;']);
 });
 
-it('edits the three editors in the browser and saves them', function (): void {
+it('edits the three editors in the browser and saves them', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    $page = visit('/react/editors');
+    $page = visit("/{$panel}/editors");
 
     $page->assertPresent('.fi-fo-rich-editor .ProseMirror')
         ->assertSeeIn('.fi-fo-rich-editor .ProseMirror', 'Hello')
@@ -95,7 +95,7 @@ it('edits the three editors in the browser and saves them', function (): void {
         ->click('.fi-fo-code-editor .cm-content')
         ->keys('.fi-fo-code-editor .cm-content', 'End')
         ->typeSlowly('.fi-fo-code-editor .cm-content', ' // changed', 10)
-        ->screenshot(filename: 'inertia-editors')
+        ->screenshot(filename: $panel === 'react' ? 'inertia-editors' : 'inertia-vue-editors')
         ->click('Save')
         ->assertSee('Saved editors')
         ->assertNoJavaScriptErrors();
@@ -104,4 +104,4 @@ it('edits the three editors in the browser and saves them', function (): void {
 
     expect($saved['body'])->toBe('<p>Hello <strong>world again</strong> plain</p>')
         ->and($saved['snippet'])->toContain('// changed');
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

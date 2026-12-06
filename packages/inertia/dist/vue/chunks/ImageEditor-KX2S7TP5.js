@@ -1,2 +1,0 @@
-/*! Includes @ui-sdk/core and @ui-sdk/vue (https://github.com/vercel-labs/ui), licensed under the Apache License 2.0: https://www.apache.org/licenses/LICENSE-2.0 */
-import{a}from"./chunk-45WBEH6Y.js";import"./chunk-C7EVQRVW.js";import"./chunk-PQLHZA57.js";import"./chunk-G7JOD22L.js";import"./chunk-HMOOTEQP.js";import"./chunk-V6JYAPGD.js";import"./chunk-LP7LHDA3.js";import"./chunk-RW7IM6MM.js";import"./chunk-O6KRPZF6.js";import"./chunk-OGJXYVF4.js";export{a as default};
