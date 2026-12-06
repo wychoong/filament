@@ -3,12 +3,14 @@
 # Creates a Laravel application outside the repository that serves a `->react()` Filament panel from this
 # checkout's packages, so the Inertia front end can be tried without building anything in the application.
 #
-#   bin/setup-inertia-demo.sh [--without-livewire | --without-inertia] [--vue] [--fresh] [directory]
+#   bin/setup-inertia-demo.sh [--without-livewire | --without-inertia] [--vue] [--themed] [--fresh] [directory]
 #
 #   directory           Where to create the application (default: ../filament-inertia-demo, next to the repository).
 #   --without-livewire  Install `filament/filament` and `filament/inertia` only, so `livewire/livewire` is not installed.
 #   --without-inertia   Install `filament/filament` and `filament/livewire` only, and serve the panel with Livewire.
 #   --vue               Serve the panel with the Inertia driver's Vue front end (`->vue()`) instead of React.
+#   --themed            Give the panel a different look from PHP only: theming tokens (radius, density, surfaces), the
+#                       palette and the font (`DEMO_THEMED=true` in `.env`; without the option it is set to `false`).
 #   --fresh             Delete the directory first.
 #
 # Extra Composer flags can be given in `DEMO_COMPOSER_FLAGS` (for example `--prefer-source` where GitHub's archive
@@ -22,6 +24,7 @@ DIRECTORY=""
 DRIVERS=both
 FRESH=0
 INERTIA_FRONTEND=react
+THEMED=0
 
 for argument in "$@"; do
     case "$argument" in
@@ -29,7 +32,8 @@ for argument in "$@"; do
         --without-inertia) DRIVERS=livewire ;;
         --fresh) FRESH=1 ;;
         --vue) INERTIA_FRONTEND=vue ;;
-        -h|--help) sed -n '3,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --themed) THEMED=1 ;;
+        -h|--help) sed -n '3,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "Unknown option: $argument" >&2; exit 1 ;;
         *) DIRECTORY="$argument" ;;
     esac
@@ -100,6 +104,7 @@ set_env DB_DATABASE "$DIRECTORY/database/database.sqlite"
 set_env SESSION_DRIVER file
 set_env CACHE_STORE file
 set_env QUEUE_CONNECTION sync
+set_env DEMO_THEMED "$([ "$THEMED" = 1 ] && echo true || echo false)"
 
 
 echo "Writing the demo panel, model and resource..."
@@ -141,7 +146,7 @@ class DemoPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
-        return $panel
+        $panel
             ->default()
             ->id('admin')
             ->path('admin')
@@ -193,6 +198,25 @@ class DemoPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
             ]);
+
+        // `--themed` (round 12): a different look from PHP only, with the theming tokens, the palette and the font;
+        // no CSS or JavaScript is built for it.
+        if (env('DEMO_THEMED', false)) {
+            $panel
+                ->colors([
+                    'primary' => Color::Emerald,
+                    'gray' => Color::Stone,
+                ])
+                ->font('Lora')
+                ->radius('xl')
+                ->density('compact')
+                ->tokens(
+                    ['background' => 'oklch(0.96 0.02 85)', 'card' => 'oklch(0.995 0.006 85)'],
+                    dark: ['background' => 'oklch(0.17 0.03 250)', 'card' => 'oklch(0.23 0.035 250)'],
+                );
+        }
+
+        return $panel;
     }
 }
 PHP
@@ -1520,7 +1544,14 @@ function choose(value: number) {
 
 <template>
     <FieldWrapper>
-        <div :id="id" role="radiogroup" :aria-invalid="error ? 'true' : undefined" class="demo-star-rating">
+        <!-- Styled with the theming tokens, so the rating follows the panel's radius, density and surfaces. -->
+        <div
+            :id="id"
+            role="radiogroup"
+            :aria-invalid="error ? 'true' : undefined"
+            class="demo-star-rating"
+            style="display: inline-flex; gap: calc(var(--spacing) * 1); padding: calc(var(--spacing) * 1) calc(var(--spacing) * 2); border-radius: var(--radius-lg); background: var(--background)"
+        >
             <button
                 v-for="value in stars"
                 :key="value"
@@ -1646,7 +1677,20 @@ export default function StarRating() {
 
     return (
         <FieldWrapper>
-            <div id={id} role="radiogroup" aria-invalid={error ? 'true' : undefined} className="demo-star-rating">
+            {/* Styled with the theming tokens, so the rating follows the panel's radius, density and surfaces. */}
+            <div
+                id={id}
+                role="radiogroup"
+                aria-invalid={error ? 'true' : undefined}
+                className="demo-star-rating"
+                style={{
+                    display: 'inline-flex',
+                    gap: 'calc(var(--spacing) * 1)',
+                    padding: 'calc(var(--spacing) * 1) calc(var(--spacing) * 2)',
+                    borderRadius: 'var(--radius-lg)',
+                    background: 'var(--background)',
+                }}
+            >
                 {stars.map((value) => (
                     <button
                         key={value}
