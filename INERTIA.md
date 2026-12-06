@@ -627,6 +627,21 @@ Round 6 step 1 settled the proof of concept's arrangement (confirmed by the user
 3. **Open question.** After the proof of concept, either move the three methods (`saveUploadedFile()`, `getUploadedFileNameForStorage()`, `removeUploadedFile()`) off the shared base onto per-driver classes with real types on both (a Livewire field typed `TemporaryUploadedFile`, an Inertia field typed `UploadedFile`), at the cost that the Inertia field would no longer be a `BaseFileUpload` / `FileUpload` (so `instanceof FileUpload` checks, `configureUsing()` on the shared class and the container binding described in round 3 change), or take the signature break (widening the base to `UploadedFile`) in a major version, with an upgrade note for overrides.
 4. **Third-party fields extending `BaseFileUpload` directly, in an Inertia panel**, need: no override of `saveUploadedFile()` / `getUploadedFileNameForStorage()` typed with Livewire's class, or an untyped one (otherwise the override is skipped for Inertia files and the neutral implementation runs); no `saveUploadedFileUsing()` / `getUploadedFileNameForStorageUsing()` closures typed with Livewire's class (they throw a `TypeError` with the Inertia file; the media library plugin's does); the neutral contract's `getTemporaryDiskName()` / `getTemporaryPath()` instead of Livewire's private properties; and a React component registered under their view name, unless they extend `FileUpload` and keep its rendering.
 
+### Known gaps after round 6
+
+Found or left open in round 6; none is fixed.
+
+- **Reorder route, untested:** the `ManageRelatedRecords` route (no fixture), the header path for a reorderable table widget (no fixture), and the route under tenancy and nested-resource prefixes.
+- **Reorder route, middleware:** middleware set on the resource's configuration is not applied to the reorder route.
+- **Reorder route, capture:** a resource that registers a `{record}` route before its index page would capture `reorder` as a record key.
+- **Relation manager pagination (suspected, not investigated):** Laravel's paginator reads the page from the request's query string. `TableSelect` points it at the host while serialising; relation manager tables in the Inertia driver may need the same and may not paginate correctly.
+- **Media library plugin:** `SpatieMediaLibraryFileUpload` throws a `TypeError` in a React panel, because its `saveUploadedFileUsing()` closure is typed with Livewire's upload class. See the upload signatures question above for what a third-party upload field needs.
+- **`TableSelect` / `ModalTableSelect`:** actions and editable columns inside the field's table are not supported.
+- **dnd-kit screen reader instructions:** the announcements use Filament's translated strings, but dnd-kit's usage instructions are its own English text; Filament has no translation for them.
+- **dnd-kit package:** the classic `@dnd-kit/core` packages are React-only. `@dnd-kit/react` (on the framework-agnostic `@dnd-kit/dom`) was below 1.0 (0.5.3). Revisit when it is stable, and for the Vue and Svelte adapters, which cannot use the classic packages. All dragging goes through `react/sortable.tsx`.
+- **`UploadsTest` flake:** failed once when run beside other test files, passed alone and in every later run.
+- **Unused data:** the server still sends the table's move up/down button labels, which React no longer uses.
+
 ## Later: Inertia features and Livewire equivalents (spec only, not in the proof of concept)
 
 Recorded with the user; not implemented.
