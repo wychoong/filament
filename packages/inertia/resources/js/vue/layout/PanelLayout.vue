@@ -3,7 +3,8 @@ import { router } from '@inertiajs/core'
 import { onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import { DESKTOP_QUERY, isDesktop } from '../../core/layout.ts'
 import Icon from '../components/Icon.vue'
-import MissingView from '../components/MissingView.vue'
+import DatabaseNotifications from '../components/panel/DatabaseNotifications.vue'
+import GlobalSearch from '../components/panel/GlobalSearch.vue'
 import Logo from './Logo.vue'
 import SidebarGroup from './SidebarGroup.vue'
 import type { LayoutNode } from './types.ts'
@@ -59,7 +60,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-    <a href="#fi-main-content" class="fi-skip-link fi-sr-only">{{ layout.skipToContentLabel }}</a>
+    <a href="#fi-main-content" class="fi-skip-link fi-sr-only">{{
+        layout.skipToContentLabel
+    }}</a>
 
     <div v-if="layout.hasTopbar" class="fi-topbar-ctn">
         <nav :aria-label="layout.topbarLabel" class="fi-topbar">
@@ -95,24 +98,47 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="fi-topbar-end">
-                <slot v-if="layout.globalSearch?.position === 'topbar'" name="globalSearch">
-                    <MissingView view="filament-panels::global-search" />
+                <slot
+                    v-if="layout.globalSearch?.position === 'topbar'"
+                    name="globalSearch"
+                >
+                    <GlobalSearch :search="layout.globalSearch" />
                 </slot>
 
-                <slot v-if="layout.databaseNotifications?.position === 'topbar'" name="databaseNotifications">
-                    <MissingView view="filament-panels::database-notifications" />
+                <slot
+                    v-if="layout.databaseNotifications?.position === 'topbar'"
+                    name="databaseNotifications"
+                >
+                    <DatabaseNotifications
+                        :notifications="layout.databaseNotifications"
+                    />
                 </slot>
 
-                <UserMenu v-if="layout.userMenu" :layout="layout" :menu="layout.userMenu" />
+                <UserMenu
+                    v-if="layout.userMenu"
+                    :layout="layout"
+                    :menu="layout.userMenu"
+                />
             </div>
         </nav>
     </div>
 
     <div class="fi-layout">
         <template v-if="layout.hasNavigation">
-            <div v-if="isSidebarOpen" class="fi-sidebar-close-overlay" @click="isSidebarOpen = false" />
+            <div
+                v-if="isSidebarOpen"
+                class="fi-sidebar-close-overlay"
+                @click="isSidebarOpen = false"
+            />
 
-            <div id="fi-main-sidebar" :class="['fi-sidebar', 'fi-main-sidebar', { 'fi-sidebar-open': isSidebarOpen }]">
+            <div
+                id="fi-main-sidebar"
+                :class="[
+                    'fi-sidebar',
+                    'fi-main-sidebar',
+                    { 'fi-sidebar-open': isSidebarOpen },
+                ]"
+            >
                 <div class="fi-sidebar-header-ctn">
                     <header class="fi-sidebar-header">
                         <div class="fi-sidebar-header-logo-ctn">
@@ -120,19 +146,29 @@ onBeforeUnmount(() => {
                         </div>
                     </header>
 
-                    <slot v-if="layout.globalSearch?.position === 'sidebar'" name="globalSearch">
-                        <MissingView view="filament-panels::global-search" />
+                    <slot
+                        v-if="layout.globalSearch?.position === 'sidebar'"
+                        name="globalSearch"
+                    >
+                        <GlobalSearch :search="layout.globalSearch" />
                     </slot>
 
                     <slot
-                        v-if="layout.databaseNotifications?.position === 'sidebar'"
+                        v-if="
+                            layout.databaseNotifications?.position === 'sidebar'
+                        "
                         name="databaseNotifications"
                     >
-                        <MissingView view="filament-panels::database-notifications" />
+                        <DatabaseNotifications
+                            :notifications="layout.databaseNotifications"
+                        />
                     </slot>
                 </div>
 
-                <nav :aria-label="layout.navigationLabel" class="fi-sidebar-nav">
+                <nav
+                    :aria-label="layout.navigationLabel"
+                    class="fi-sidebar-nav"
+                >
                     <ul class="fi-sidebar-nav-groups">
                         <SidebarGroup
                             v-for="group in layout.navigation"
@@ -146,10 +182,17 @@ onBeforeUnmount(() => {
         </template>
 
         <div
-            :class="['fi-main-ctn', { 'fi-main-ctn-sidebar-open': isSidebarOpen }]"
+            :class="[
+                'fi-main-ctn',
+                { 'fi-main-ctn-sidebar-open': isSidebarOpen },
+            ]"
             style="display: flex; opacity: 1"
         >
-            <main id="fi-main-content" tabindex="-1" :class="['fi-main', layout.maxContentWidthClass]">
+            <main
+                id="fi-main-content"
+                tabindex="-1"
+                :class="['fi-main', layout.maxContentWidthClass]"
+            >
                 <slot />
             </main>
         </div>

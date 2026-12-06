@@ -19,11 +19,19 @@ defineProps<{
 <template>
     <div class="fi-simple-layout">
         <div class="fi-simple-main-ctn">
-            <main id="fi-main-content" :class="['fi-simple-main', maxWidthClass]">
+            <main
+                id="fi-main-content"
+                :class="['fi-simple-main', maxWidthClass]"
+            >
                 <div class="fi-simple-page">
                     <div class="fi-simple-page-content">
                         <header class="fi-simple-header">
-                            <TextContent v-if="hasLogo" tag="div" class="fi-logo" :text="brandName" />
+                            <TextContent
+                                v-if="hasLogo"
+                                tag="div"
+                                class="fi-logo"
+                                :text="brandName"
+                            />
                             <TextContent
                                 v-if="isFilled(heading)"
                                 tag="h1"

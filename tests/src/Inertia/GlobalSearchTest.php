@@ -104,7 +104,7 @@ it('requires a signed-in user for the data endpoints', function (): void {
         ->assertUnauthorized();
 });
 
-it('searches with the keyboard and reads database notifications in the browser', function (): void {
+it('searches with the keyboard and reads database notifications in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     $user = User::factory()->create();
@@ -113,7 +113,7 @@ it('searches with the keyboard and reads database notifications in the browser',
     $post = Post::factory()->create(['title' => 'Browser needle']);
     Notification::make()->title('Browser notification')->sendToDatabase($user);
 
-    $page = visit('/react/posts');
+    $page = visit("/{$panel}/posts");
 
     $page
         ->assertSee('Browser needle')
@@ -128,15 +128,15 @@ it('searches with the keyboard and reads database notifications in the browser',
         ->type('.fi-global-search-field input', 'needle')
         ->assertVisible('.fi-global-search-results-ctn')
         ->assertSeeIn('.fi-global-search-result-heading', 'Browser needle')
-        ->screenshot(filename: 'inertia-global-search')
+        ->screenshot(filename: "inertia-global-search-{$panel}")
         ->keys('.fi-global-search-field input', 'ArrowDown')
         ->assertScript('document.activeElement?.classList.contains("fi-global-search-result-link")', true)
         ->click('.fi-global-search-result-link')
-        ->assertPathIs("/react/posts/{$post->getKey()}")
+        ->assertPathIs("/{$panel}/posts/{$post->getKey()}")
         ->click('.fi-topbar-database-notifications-btn')
         ->assertSee('Browser notification')
         ->click('Mark all as read')
         ->assertMissing('.fi-topbar-database-notifications-btn .fi-badge')
-        ->screenshot(filename: 'inertia-database-notifications')
+        ->screenshot(filename: "inertia-database-notifications-{$panel}")
         ->assertNoJavaScriptErrors();
-});
+})->with(['react', 'vue']);

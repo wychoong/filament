@@ -27,7 +27,10 @@ const choose = (nextTheme: Theme) => {
             :aria-label="option.label"
             :title="option.label"
             :aria-checked="theme === option.theme"
-            :class="['fi-theme-switcher-btn', { 'fi-active': theme === option.theme }]"
+            :class="[
+                'fi-theme-switcher-btn',
+                { 'fi-active': theme === option.theme },
+            ]"
             @click="choose(option.theme)"
         >
             <Icon :icon="option.icon" />

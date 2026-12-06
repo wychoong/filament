@@ -18,7 +18,11 @@ const close = () => {
     <div class="fi-dropdown fi-user-menu">
         <Popover v-model:open="isOpen">
             <div class="fi-dropdown-trigger">
-                <PopoverTrigger type="button" :aria-label="menu.label" class="fi-user-menu-trigger">
+                <PopoverTrigger
+                    type="button"
+                    :aria-label="menu.label"
+                    class="fi-user-menu-trigger"
+                >
                     <img
                         :src="layout.user.avatarUrl"
                         :alt="layout.user.avatarAlt"
@@ -28,8 +32,17 @@ const close = () => {
                 </PopoverTrigger>
             </div>
 
-            <PopoverContent side="bottom" align="end" :side-offset="8" role="menu" class="fi-dropdown-panel">
-                <div v-if="menu.itemsBeforeThemeSwitcher.length > 0" class="fi-dropdown-list">
+            <PopoverContent
+                side="bottom"
+                align="end"
+                :side-offset="8"
+                role="menu"
+                class="fi-dropdown-panel"
+            >
+                <div
+                    v-if="menu.itemsBeforeThemeSwitcher.length > 0"
+                    class="fi-dropdown-list"
+                >
                     <Action
                         v-for="item in menu.itemsBeforeThemeSwitcher"
                         :key="item.key"
@@ -39,10 +52,16 @@ const close = () => {
                 </div>
 
                 <div v-if="menu.themeSwitcher" class="fi-dropdown-list">
-                    <ThemeSwitcher :switcher="menu.themeSwitcher" @change="close" />
+                    <ThemeSwitcher
+                        :switcher="menu.themeSwitcher"
+                        @change="close"
+                    />
                 </div>
 
-                <div v-if="menu.itemsAfterThemeSwitcher.length > 0" class="fi-dropdown-list">
+                <div
+                    v-if="menu.itemsAfterThemeSwitcher.length > 0"
+                    class="fi-dropdown-list"
+                >
                     <Action
                         v-for="item in menu.itemsAfterThemeSwitcher"
                         :key="item.key"

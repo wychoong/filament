@@ -13,14 +13,10 @@ import {
     type Theme,
 } from '../../core/layout.ts'
 import { Action, type ActionNode } from '../components/actions/action.tsx'
-import {
-    DatabaseNotifications,
-    type DatabaseNotificationsNode,
-} from '../components/panel/database-notifications.tsx'
-import {
-    GlobalSearch,
-    type GlobalSearchNode,
-} from '../components/panel/global-search.tsx'
+import type { DatabaseNotificationsNode } from '../../core/database-notifications.ts'
+import type { GlobalSearchNode } from '../../core/global-search.ts'
+import { DatabaseNotifications } from '../components/panel/database-notifications.tsx'
+import { GlobalSearch } from '../components/panel/global-search.tsx'
 import { Icon } from '../components/icon.tsx'
 import { classNames, isFilled, plainText, textProps } from '../utilities.tsx'
 

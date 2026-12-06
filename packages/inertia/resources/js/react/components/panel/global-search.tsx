@@ -1,39 +1,15 @@
 import { router } from '@inertiajs/react'
 import { useEffect, useId, useRef, useState } from 'react'
-import { matchesKeyBinding, requestPageData } from '../../../core/http.ts'
-import type { Text } from '../../../core/types.ts'
+import {
+    createGlobalSearch,
+    globalSearchArrowTarget,
+    type GlobalSearchNode,
+    type GlobalSearchResults,
+    listenToGlobalSearchKeyBindings,
+    visitsResultInPage,
+} from '../../../core/global-search.ts'
 import { isFilled, textProps } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
-
-export type GlobalSearchNode = {
-    label: string
-    placeholder: string
-    instructions: string
-    resultsLabel: string
-    loadingMessage: string
-    failureMessage: string
-    debounce: number
-    keyBindings: string[]
-    suffix: string | null
-    icon: string | null
-}
-
-export type GlobalSearchResults = {
-    query: string
-    message: string
-    categories: Array<{
-        label: string
-        results: Array<{
-            title: Text
-            url: string
-            details: Array<{ label: string | null; value: string }>
-        }>
-    }>
-}
-
-const IS_APPLE =
-    typeof navigator !== 'undefined' &&
-    /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent)
 
 /**
  * The panel's global search field (`filament-panels::livewire.global-search`): the search term is sent to the
@@ -48,56 +24,26 @@ export function GlobalSearch({ search }: { search: GlobalSearchNode }) {
     const [status, setStatus] = useState('')
     const input = useRef<HTMLInputElement>(null)
     const container = useRef<HTMLDivElement>(null)
-    const request = useRef<AbortController | null>(null)
+    const [client] = useState(() =>
+        createGlobalSearch({
+            search,
+            onResults: (nextResults) => {
+                setResults(nextResults)
+                setIsOpen(nextResults !== null)
+            },
+            onStatus: setStatus,
+        }),
+    )
 
-    useEffect(() => {
-        const focusField = (event: KeyboardEvent) => {
-            if (search.keyBindings.some((binding) => matchesKeyBinding(event, binding, IS_APPLE))) {
-                event.preventDefault()
-                input.current?.focus()
-            }
-        }
+    useEffect(() => () => client.destroy(), [client])
 
-        document.addEventListener('keydown', focusField)
-
-        return () => document.removeEventListener('keydown', focusField)
-    }, [search.keyBindings])
-
-    useEffect(() => {
-        const term = query.trim()
-
-        request.current?.abort()
-
-        if (!term) {
-            setResults(null)
-            setIsOpen(false)
-
-            return
-        }
-
-        const timeout = setTimeout(() => {
-            const controller = new AbortController()
-            request.current = controller
-            setStatus(search.loadingMessage)
-
-            requestPageData<GlobalSearchResults>('global-search', {
-                query: { _globalSearch: term },
-                signal: controller.signal,
-            })
-                .then((response) => {
-                    setResults(response)
-                    setIsOpen(true)
-                    setStatus(response.message)
-                })
-                .catch((error: unknown) => {
-                    if ((error as Error).name !== 'AbortError') {
-                        setStatus(search.failureMessage)
-                    }
-                })
-        }, search.debounce)
-
-        return () => clearTimeout(timeout)
-    }, [query])
+    useEffect(
+        () =>
+            listenToGlobalSearchKeyBindings(search.keyBindings, () =>
+                input.current?.focus(),
+            ),
+        [search.keyBindings],
+    )
 
     useEffect(() => {
         const dismiss = (event: MouseEvent) => {
@@ -129,45 +75,25 @@ export function GlobalSearch({ search }: { search: GlobalSearchNode }) {
             return
         }
 
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-            return
-        }
+        const target = globalSearchArrowTarget(
+            event.key,
+            links(),
+            document.activeElement,
+        )
 
-        const items = links()
-
-        if (!items.length) {
+        if (target === null) {
             return
         }
 
         event.preventDefault()
         setIsOpen(true)
-
-        const index = items.indexOf(document.activeElement as HTMLElement)
-
-        if (event.key === 'ArrowDown') {
-            items[index < 0 ? 0 : Math.min(index + 1, items.length - 1)]?.focus()
-
-            return
-        }
-
-        if (index <= 0) {
-            input.current?.focus()
-
-            return
-        }
-
-        items[index - 1]?.focus()
+        ;(target === 'input' ? input.current : target)?.focus()
     }
 
     const visit = (event: React.MouseEvent<HTMLAnchorElement>, url: string) => {
         setIsOpen(false)
 
-        if (
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            new URL(url, window.location.href).origin !== window.location.origin
-        ) {
+        if (!visitsResultInPage(event, url, window.location.href)) {
             return
         }
 
@@ -194,7 +120,10 @@ export function GlobalSearch({ search }: { search: GlobalSearchNode }) {
 
                     <div className="fi-input-wrp">
                         <div className="fi-input-wrp-prefix fi-input-wrp-prefix-has-content fi-inline">
-                            <Icon icon={search.icon} className="fi-color-gray" />
+                            <Icon
+                                icon={search.icon}
+                                className="fi-color-gray"
+                            />
                         </div>
 
                         <div className="fi-input-wrp-content-ctn">
@@ -209,7 +138,10 @@ export function GlobalSearch({ search }: { search: GlobalSearchNode }) {
                                 aria-describedby={`${id}-instructions`}
                                 className="fi-input fi-input-has-inline-prefix"
                                 value={query}
-                                onChange={(event) => setQuery(event.target.value)}
+                                onChange={(event) => {
+                                    setQuery(event.target.value)
+                                    client.setQuery(event.target.value)
+                                }}
                             />
                         </div>
 
@@ -250,64 +182,98 @@ export function GlobalSearch({ search }: { search: GlobalSearchNode }) {
                             </p>
                         ) : (
                             <ul className="fi-global-search-results">
-                                {results.categories.map((category, groupIndex) => {
-                                    const groupHeadingId = `${id}-group-${groupIndex}`
+                                {results.categories.map(
+                                    (category, groupIndex) => {
+                                        const groupHeadingId = `${id}-group-${groupIndex}`
 
-                                    return (
-                                        <li
-                                            key={category.label}
-                                            className="fi-global-search-result-group"
-                                        >
-                                            <h3
-                                                id={groupHeadingId}
-                                                className="fi-global-search-result-group-header"
+                                        return (
+                                            <li
+                                                key={category.label}
+                                                className="fi-global-search-result-group"
                                             >
-                                                {category.label}
-                                            </h3>
+                                                <h3
+                                                    id={groupHeadingId}
+                                                    className="fi-global-search-result-group-header"
+                                                >
+                                                    {category.label}
+                                                </h3>
 
-                                            <ul className="fi-global-search-result-group-results">
-                                                {category.results.map((result, resultIndex) => (
-                                                    <li
-                                                        key={`${result.url}-${resultIndex}`}
-                                                        className="fi-global-search-result"
-                                                    >
-                                                        <a
-                                                            href={result.url}
-                                                            className="fi-global-search-result-link"
-                                                            onClick={(event) => visit(event, result.url)}
-                                                        >
-                                                            <h4
-                                                                id={`${groupHeadingId}-result-${resultIndex}`}
-                                                                className="fi-global-search-result-heading"
-                                                                {...textProps(result.title)}
-                                                            />
+                                                <ul className="fi-global-search-result-group-results">
+                                                    {category.results.map(
+                                                        (
+                                                            result,
+                                                            resultIndex,
+                                                        ) => (
+                                                            <li
+                                                                key={`${result.url}-${resultIndex}`}
+                                                                className="fi-global-search-result"
+                                                            >
+                                                                <a
+                                                                    href={
+                                                                        result.url
+                                                                    }
+                                                                    className="fi-global-search-result-link"
+                                                                    onClick={(
+                                                                        event,
+                                                                    ) =>
+                                                                        visit(
+                                                                            event,
+                                                                            result.url,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    <h4
+                                                                        id={`${groupHeadingId}-result-${resultIndex}`}
+                                                                        className="fi-global-search-result-heading"
+                                                                        {...textProps(
+                                                                            result.title,
+                                                                        )}
+                                                                    />
 
-                                                            {result.details.length > 0 && (
-                                                                <dl className="fi-global-search-result-details">
-                                                                    {result.details.map((detail, detailIndex) => (
-                                                                        <div
-                                                                            key={detailIndex}
-                                                                            className="fi-global-search-result-detail"
-                                                                        >
-                                                                            {detail.label !== null && (
-                                                                                <dt className="fi-global-search-result-detail-label">
-                                                                                    {detail.label}:
-                                                                                </dt>
+                                                                    {result
+                                                                        .details
+                                                                        .length >
+                                                                        0 && (
+                                                                        <dl className="fi-global-search-result-details">
+                                                                            {result.details.map(
+                                                                                (
+                                                                                    detail,
+                                                                                    detailIndex,
+                                                                                ) => (
+                                                                                    <div
+                                                                                        key={
+                                                                                            detailIndex
+                                                                                        }
+                                                                                        className="fi-global-search-result-detail"
+                                                                                    >
+                                                                                        {detail.label !==
+                                                                                            null && (
+                                                                                            <dt className="fi-global-search-result-detail-label">
+                                                                                                {
+                                                                                                    detail.label
+                                                                                                }
+                                                                                                :
+                                                                                            </dt>
+                                                                                        )}
+                                                                                        <dd className="fi-global-search-result-detail-value">
+                                                                                            {
+                                                                                                detail.value
+                                                                                            }
+                                                                                        </dd>
+                                                                                    </div>
+                                                                                ),
                                                                             )}
-                                                                            <dd className="fi-global-search-result-detail-value">
-                                                                                {detail.value}
-                                                                            </dd>
-                                                                        </div>
-                                                                    ))}
-                                                                </dl>
-                                                            )}
-                                                        </a>
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </li>
-                                    )
-                                })}
+                                                                        </dl>
+                                                                    )}
+                                                                </a>
+                                                            </li>
+                                                        ),
+                                                    )}
+                                                </ul>
+                                            </li>
+                                        )
+                                    },
+                                )}
                             </ul>
                         ))}
                 </div>
@@ -315,4 +281,3 @@ export function GlobalSearch({ search }: { search: GlobalSearchNode }) {
         </div>
     )
 }
-

@@ -1,4 +1,6 @@
 import type { ActionNode } from '../../core/actions.ts'
+import type { DatabaseNotificationsNode } from '../../core/database-notifications.ts'
+import type { GlobalSearchNode } from '../../core/global-search.ts'
 import type { NavigationGroup, Theme } from '../../core/layout.ts'
 import type { Text } from '../../core/types.ts'
 
@@ -30,7 +32,10 @@ export type LayoutNode = {
         itemsAfterThemeSwitcher: UserMenuItem[]
         themeSwitcher: ThemeSwitcherNode | null
     } | null
-    icons: Record<'sidebarOpen' | 'sidebarClose' | 'groupCollapse', string | null>
-    globalSearch: (Record<string, any> & { position: 'topbar' | 'sidebar' }) | null
-    databaseNotifications: (Record<string, any> & { position: 'topbar' | 'sidebar' }) | null
+    icons: Record<
+        'sidebarOpen' | 'sidebarClose' | 'groupCollapse',
+        string | null
+    >
+    globalSearch: (GlobalSearchNode & { position: 'topbar' | 'sidebar' }) | null
+    databaseNotifications: DatabaseNotificationsNode | null
 }

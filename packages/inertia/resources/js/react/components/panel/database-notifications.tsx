@@ -1,43 +1,16 @@
 import { Dialog, DialogContent } from '@ui-sdk/react/dialog'
-import { useCallback, useEffect, useState } from 'react'
-import { requestPageData } from '../../../core/http.ts'
+import { useEffect, useRef, useState } from 'react'
+import {
+    createDatabaseNotifications,
+    type DatabaseNotificationsList,
+    type DatabaseNotificationsNode,
+    type DatabaseNotificationsSummary,
+    hasDatabaseNotifications,
+} from '../../../core/database-notifications.ts'
 import type { NotificationNode } from '../../../core/types.ts'
 import { PageContext, usePage } from '../../context.tsx'
 import { classNames, isFilled, textProps } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
-
-export type DatabaseNotificationsNode = {
-    position: 'topbar' | 'sidebar'
-    pollingInterval: number | null
-    unreadCount: number
-    triggerLabel: string
-    unreadBadgeClass: string
-    heading: string
-    unreadLabel: string
-    closeLabel: string
-    loadingLabel: string
-    markAllAsReadLabel: string
-    clearLabel: string
-    emptyHeading: string
-    emptyDescription: string
-    icons: { trigger: string | null; empty: string | null; close: string | null }
-}
-
-type DatabaseNotificationsList = {
-    unreadCount: number
-    triggerLabel: string
-    notifications: Array<NotificationNode & { isUnread: boolean }>
-    icons: Record<string, unknown>
-}
-
-type DatabaseNotificationsSummary = Pick<
-    DatabaseNotificationsList,
-    'unreadCount' | 'triggerLabel'
->
-
-export type DatabaseNotificationsOperation =
-    | { operation: 'markAsRead' | 'markAsUnread' | 'remove'; id: string }
-    | { operation: 'markAllAsRead' | 'clear' }
 
 /**
  * The panel's database notifications (`filament-notifications::database-notifications`): a trigger with the unread
@@ -58,39 +31,28 @@ export function DatabaseNotifications({
     const [list, setList] = useState<DatabaseNotificationsList | null>(null)
     const [isOpen, setIsOpen] = useState(false)
 
-    const load = useCallback(
-        async (body?: DatabaseNotificationsOperation) => {
-            const response = await requestPageData<DatabaseNotificationsList>(
-                'database-notifications',
-                body ? { method: 'POST', body } : {},
-            )
+    const isOpenRef = useRef(isOpen)
+    isOpenRef.current = isOpen
 
-            setList(response)
-            setSummary(response)
-        },
-        [],
-    )
+    const [client, setClient] = useState<ReturnType<
+        typeof createDatabaseNotifications
+    > | null>(null)
 
     useEffect(() => {
-        if (!config.pollingInterval) {
-            return
-        }
+        const nextClient = createDatabaseNotifications({
+            pollingInterval: config.pollingInterval,
+            isOpen: () => isOpenRef.current,
+            onList: setList,
+            onSummary: setSummary,
+        })
 
-        const interval = setInterval(() => {
-            if (isOpen) {
-                void load()
+        setClient(nextClient)
 
-                return
-            }
+        return () => nextClient.destroy()
+    }, [config.pollingInterval])
 
-            void requestPageData<DatabaseNotificationsSummary>(
-                'database-notifications',
-                { query: { _summary: '1' } },
-            ).then(setSummary)
-        }, config.pollingInterval)
-
-        return () => clearInterval(interval)
-    }, [config.pollingInterval, isOpen])
+    const load: NonNullable<typeof client>['load'] = (operation) =>
+        client?.load(operation) ?? Promise.resolve()
 
     useEffect(() => {
         setSummary({
@@ -104,7 +66,7 @@ export function DatabaseNotifications({
         void load()
     }
 
-    const hasNotifications = (list?.notifications.length ?? 1) > 0
+    const hasNotifications = hasDatabaseNotifications(list)
 
     return (
         <div className="fi-no-database">
@@ -150,11 +112,17 @@ export function DatabaseNotifications({
                             initialFocus="content"
                             className={classNames(
                                 'fi-modal fi-modal-open fi-modal-slide-over fi-modal-slide-over-from-end fi-no-database',
-                                { 'fi-modal-has-sticky-header': hasNotifications },
+                                {
+                                    'fi-modal-has-sticky-header':
+                                        hasNotifications,
+                                },
                             )}
                             data-fi-modal-id="database-notifications"
                         >
-                            <div aria-hidden="true" className="fi-modal-close-overlay" />
+                            <div
+                                aria-hidden="true"
+                                className="fi-modal-close-overlay"
+                            />
 
                             <div
                                 className="fi-modal-window-ctn fi-clickable"
@@ -170,8 +138,10 @@ export function DatabaseNotifications({
                                     className={classNames(
                                         'fi-modal-window fi-width-md fi-modal-window-has-close-btn fi-modal-window-has-content',
                                         {
-                                            'fi-align-center': !hasNotifications,
-                                            'fi-modal-window-has-icon': !hasNotifications,
+                                            'fi-align-center':
+                                                !hasNotifications,
+                                            'fi-modal-window-has-icon':
+                                                !hasNotifications,
                                         },
                                     )}
                                 >
@@ -183,7 +153,10 @@ export function DatabaseNotifications({
                                             title={config.closeLabel}
                                             onClick={() => setIsOpen(false)}
                                         >
-                                            <Icon icon={config.icons.close} size="lg" />
+                                            <Icon
+                                                icon={config.icons.close}
+                                                size="lg"
+                                            />
                                         </button>
 
                                         {hasNotifications ? (
@@ -193,27 +166,47 @@ export function DatabaseNotifications({
                                                     className="fi-modal-heading"
                                                 >
                                                     {config.heading}{' '}
-                                                    {summary.unreadCount > 0 && (
-                                                        <span className={config.unreadBadgeClass}>
-                                                            {summary.unreadCount}
+                                                    {summary.unreadCount >
+                                                        0 && (
+                                                        <span
+                                                            className={
+                                                                config.unreadBadgeClass
+                                                            }
+                                                        >
+                                                            {
+                                                                summary.unreadCount
+                                                            }
                                                         </span>
                                                     )}
                                                 </h2>
 
                                                 <div className="fi-ac">
-                                                    {summary.unreadCount > 0 && (
+                                                    {summary.unreadCount >
+                                                        0 && (
                                                         <button
                                                             type="button"
                                                             className="fi-link fi-size-sm fi-color-primary fi-ac-link-action"
-                                                            onClick={() => void load({ operation: 'markAllAsRead' })}
+                                                            onClick={() =>
+                                                                void load({
+                                                                    operation:
+                                                                        'markAllAsRead',
+                                                                })
+                                                            }
                                                         >
-                                                            {config.markAllAsReadLabel}
+                                                            {
+                                                                config.markAllAsReadLabel
+                                                            }
                                                         </button>
                                                     )}
                                                     <button
                                                         type="button"
                                                         className="fi-link fi-size-sm fi-color-danger fi-ac-link-action"
-                                                        onClick={() => void load({ operation: 'clear' })}
+                                                        onClick={() =>
+                                                            void load({
+                                                                operation:
+                                                                    'clear',
+                                                            })
+                                                        }
                                                     >
                                                         {config.clearLabel}
                                                     </button>
@@ -223,7 +216,9 @@ export function DatabaseNotifications({
                                             <>
                                                 <div className="fi-modal-icon-ctn">
                                                     <Icon
-                                                        icon={config.icons.empty}
+                                                        icon={
+                                                            config.icons.empty
+                                                        }
                                                         size="lg"
                                                         className="fi-modal-icon fi-color-gray"
                                                     />
@@ -236,7 +231,9 @@ export function DatabaseNotifications({
                                                         {config.emptyHeading}
                                                     </h2>
                                                     <p className="fi-modal-description">
-                                                        {config.emptyDescription}
+                                                        {
+                                                            config.emptyDescription
+                                                        }
                                                     </p>
                                                 </div>
                                             </>
@@ -251,33 +248,44 @@ export function DatabaseNotifications({
                                                     role="list"
                                                     className="fi-no-notifications"
                                                 >
-                                                    {list.notifications.map((notification) => (
-                                                        <div
-                                                            key={notification.id}
-                                                            role="listitem"
-                                                            className={
-                                                                notification.isUnread
-                                                                    ? 'fi-no-notification-unread-ctn'
-                                                                    : 'fi-no-notification-read-ctn'
-                                                            }
-                                                        >
-                                                            {notification.isUnread && (
-                                                                <span className="fi-sr-only">
-                                                                    {config.unreadLabel}
-                                                                </span>
-                                                            )}
-
-                                                            <InlineNotification
-                                                                notification={notification}
-                                                                onClose={() =>
-                                                                    void load({
-                                                                        operation: 'remove',
-                                                                        id: notification.id,
-                                                                    })
+                                                    {list.notifications.map(
+                                                        (notification) => (
+                                                            <div
+                                                                key={
+                                                                    notification.id
                                                                 }
-                                                            />
-                                                        </div>
-                                                    ))}
+                                                                role="listitem"
+                                                                className={
+                                                                    notification.isUnread
+                                                                        ? 'fi-no-notification-unread-ctn'
+                                                                        : 'fi-no-notification-read-ctn'
+                                                                }
+                                                            >
+                                                                {notification.isUnread && (
+                                                                    <span className="fi-sr-only">
+                                                                        {
+                                                                            config.unreadLabel
+                                                                        }
+                                                                    </span>
+                                                                )}
+
+                                                                <InlineNotification
+                                                                    notification={
+                                                                        notification
+                                                                    }
+                                                                    onClose={() =>
+                                                                        void load(
+                                                                            {
+                                                                                operation:
+                                                                                    'remove',
+                                                                                id: notification.id,
+                                                                            },
+                                                                        )
+                                                                    }
+                                                                />
+                                                            </div>
+                                                        ),
+                                                    )}
                                                 </div>
                                             ) : (
                                                 <div
