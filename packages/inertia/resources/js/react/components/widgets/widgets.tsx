@@ -1,7 +1,18 @@
 import { usePage as useInertiaPage, usePoll } from '@inertiajs/react'
 import { useEffect, useRef, useState } from 'react'
-import { tableUrl } from '../../../core/table.ts'
 import type { SchemaNode } from '../../../core/types.ts'
+import {
+    type ChartNode,
+    chartCanvasStyle,
+    chartColorElements,
+    chartElementsIn,
+    chartFilterUrl,
+    loadCharts,
+    type MountedChart,
+    resolveChartOptions,
+    type StatChartNode,
+    statChartElementsIn,
+} from '../../../core/widgets.ts'
 import { PageContext, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import {
@@ -21,28 +32,6 @@ type WidgetContent = {
     content?: SchemaNode | null
     chart?: ChartNode
     icons?: Record<string, unknown>
-}
-
-type ChartNode = {
-    type: string
-    cachedData: Record<string, unknown>
-    options: Record<string, unknown> | { code: string } | null
-    heading: string | { html: string } | null
-    description: string | { html: string } | null
-    accessibleLabel: string
-    isCollapsible: boolean
-    filters: Array<{ value: string; label: string }>
-    filter: string | null
-    filterLabel: string
-    filterParameter: string
-    frameClass: string
-    maxHeight: string | null
-    isEmpty: boolean
-    emptyStateHeading: string | { html: string } | null
-    emptyStateDescription: string | { html: string } | null
-    emptyStateIcon: string | null
-    assistiveContent: string | null
-    loadingLabel: string
 }
 
 /**
@@ -151,28 +140,6 @@ function LoadingPlaceholder({ label }: { label: string }) {
     )
 }
 
-type MountedChart = { update: (data: any) => void; destroy: () => void }
-
-/** Chart.js and the chart logic, in a chunk loaded when the first chart is shown. */
-const loadCharts = () => import('./charts.ts')
-
-const refIn = (root: HTMLElement, name: string) =>
-    root.querySelector<HTMLElement>(`[data-ref="${name}"]`)
-
-/**
- * The options of a chart: an object, or developer-authored JavaScript (`RawJs`), evaluated as the Blade view
- * inlines it.
- */
-function resolveOptions(
-    options: ChartNode['options'],
-): Record<string, unknown> {
-    if (options && typeof options === 'object' && 'code' in options) {
-        return new Function(`return (${String(options.code)})`)()
-    }
-
-    return structuredClone(options ?? {}) as Record<string, unknown>
-}
-
 /**
  * A chart widget, with the markup of the `chart-widget` Blade view (a `fi-section` with the heading, the filter
  * select and the `fi-wi-chart-frame` with its canvas and colour elements), drawn with Chart.js by `charts.ts` (the
@@ -202,24 +169,11 @@ function ChartWidget({ chart }: { chart: ChartNode }) {
                 return
             }
 
-            mounted.current = mountChart(
-                {
-                    root: element,
-                    canvas: refIn(element, 'canvas') as HTMLCanvasElement,
-                    backgroundColorElement: refIn(element, 'backgroundColorElement')!,
-                    borderColorElement: refIn(element, 'borderColorElement')!,
-                    textColorElement: refIn(element, 'textColorElement')!,
-                    gridColorElement: refIn(element, 'gridColorElement')!,
-                    tooltipBackgroundColorElement: refIn(element, 'tooltipBackgroundColorElement'),
-                    tooltipTextColorElement: refIn(element, 'tooltipTextColorElement'),
-                    tooltipBorderColorElement: refIn(element, 'tooltipBorderColorElement'),
-                },
-                {
-                    cachedData: structuredClone(chart.cachedData),
-                    options: resolveOptions(chart.options),
-                    type: chart.type,
-                },
-            )
+            mounted.current = mountChart(chartElementsIn(element), {
+                cachedData: structuredClone(chart.cachedData),
+                options: resolveChartOptions(chart.options),
+                type: chart.type,
+            })
             setIsLoading(false)
         })
 
@@ -294,14 +248,10 @@ function ChartWidget({ chart }: { chart: ChartNode }) {
                                             value={chart.filter ?? ''}
                                             onChange={(event) =>
                                                 reloadPage(
-                                                    tableUrl(
+                                                    chartFilterUrl(
                                                         window.location.href,
-                                                        {
-                                                            [chart.filterParameter]:
-                                                                event.target
-                                                                    .value ||
-                                                                null,
-                                                        },
+                                                        chart,
+                                                        event.target.value,
                                                     ),
                                                 )
                                             }
@@ -373,54 +323,16 @@ function ChartWidget({ chart }: { chart: ChartNode }) {
                                 <canvas
                                     data-ref="canvas"
                                     aria-hidden="true"
-                                    style={
-                                        chart.maxHeight
-                                            ? {
-                                                  width: '100%',
-                                                  maxHeight: chart.maxHeight,
-                                              }
-                                            : {
-                                                  width: '100%',
-                                                  height: '100%',
-                                                  maxHeight: '100%',
-                                              }
-                                    }
+                                    style={chartCanvasStyle(chart)}
                                 />
-                                <span
-                                    aria-hidden="true"
-                                    data-ref="backgroundColorElement"
-                                    className="fi-wi-chart-bg-color"
-                                />
-                                <span
-                                    aria-hidden="true"
-                                    data-ref="borderColorElement"
-                                    className="fi-wi-chart-border-color"
-                                />
-                                <span
-                                    aria-hidden="true"
-                                    data-ref="gridColorElement"
-                                    className="fi-wi-chart-grid-color"
-                                />
-                                <span
-                                    aria-hidden="true"
-                                    data-ref="textColorElement"
-                                    className="fi-wi-chart-text-color"
-                                />
-                                <span
-                                    aria-hidden="true"
-                                    data-ref="tooltipBackgroundColorElement"
-                                    className="fi-wi-chart-tooltip-bg-color"
-                                />
-                                <span
-                                    aria-hidden="true"
-                                    data-ref="tooltipTextColorElement"
-                                    className="fi-wi-chart-tooltip-text-color"
-                                />
-                                <span
-                                    aria-hidden="true"
-                                    data-ref="tooltipBorderColorElement"
-                                    className="fi-wi-chart-tooltip-border-color"
-                                />
+                                {chartColorElements.map((element) => (
+                                    <span
+                                        key={element.ref}
+                                        aria-hidden="true"
+                                        data-ref={element.ref}
+                                        className={element.class}
+                                    />
+                                ))}
                             </div>
                         </div>
 
@@ -484,16 +396,7 @@ function ChartWidget({ chart }: { chart: ChartNode }) {
  * A stat's sparkline, drawn with Chart.js by `charts.ts` (the logic of the `stats-overview/stat/chart` Alpine
  * component), with the markup of the stat Blade view. New values from a poll update it in place.
  */
-export function StatChart({
-    chart,
-}: {
-    chart: {
-        key: string | null
-        labels: Array<string | number>
-        values: Array<number | null>
-        class: string
-    }
-}) {
+export function StatChart({ chart }: { chart: StatChartNode }) {
     const element = useRef<HTMLDivElement>(null)
     const mounted = useRef<MountedChart | null>(null)
     const valuesKey = JSON.stringify(chart.values)
@@ -512,15 +415,10 @@ export function StatChart({
                 return
             }
 
-            mounted.current = mountStatChart(
-                {
-                    root: host,
-                    canvas: refIn(host, 'canvas') as HTMLCanvasElement,
-                    backgroundColorElement: refIn(host, 'backgroundColorElement')!,
-                    borderColorElement: refIn(host, 'borderColorElement')!,
-                },
-                { labels: [...chart.labels], values: [...chart.values] },
-            )
+            mounted.current = mountStatChart(statChartElementsIn(host), {
+                labels: [...chart.labels],
+                values: [...chart.values],
+            })
         })
 
         return () => {

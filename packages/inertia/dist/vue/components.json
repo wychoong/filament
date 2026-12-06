@@ -35,6 +35,7 @@
         "filament-schemas::components.tabs",
         "filament-schemas::components.tabs.tab",
         "filament-schemas::components.text",
+        "filament-widgets::stats-overview-widget.stat",
         "filament::components.badge",
         "filament::components.button.group",
         "filament::components.button.index",

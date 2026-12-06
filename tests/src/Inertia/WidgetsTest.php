@@ -183,12 +183,12 @@ it('sends a chart widget\'s data, options and filter, and reads the filter from 
     expect($stat['chart'])->toMatchArray(['labels' => [0, 1, 2, 3], 'values' => [1, 3, 2, 3]]);
 });
 
-it('shows the dashboard\'s widgets in the browser, loading lazy ones, drawing charts and polling', function (): void {
+it('shows the dashboard\'s widgets in the browser, loading lazy ones, drawing charts and polling', function (string $panel): void {
     Artisan::call('filament:assets');
 
     Post::factory()->create(['title' => 'Shown in a widget', 'rating' => 2]);
 
-    $page = visit('/react');
+    $page = visit("/{$panel}");
 
     $page
         ->assertSee('Shown in a widget')
@@ -203,10 +203,10 @@ it('shows the dashboard\'s widgets in the browser, loading lazy ones, drawing ch
 
     // The chart widget polls every two seconds, and its new data reaches the chart.
     $page
-        ->assertScript('new Promise((resolve) => setTimeout(() => resolve(performance.getEntriesByType("resource").filter((entry) => (entry.initiatorType === "xmlhttprequest") && (new URL(entry.name).pathname === "/react")).length >= 2), 2600))', true)
+        ->assertScript('new Promise((resolve) => setTimeout(() => resolve(performance.getEntriesByType("resource").filter((entry) => (entry.initiatorType === "xmlhttprequest") && (new URL(entry.name).pathname === "/'.$panel.'")).length >= 2), 2600))', true)
         ->select('.fi-wi-chart-filter select', 'published')
         ->assertScript('new URL(window.location.href).searchParams.get("posts_chart_filter")', 'published')
         ->assertNoJavaScriptErrors();
 
-    $page->screenshot(filename: 'inertia-dashboard-widgets');
-});
+    $page->screenshot(filename: "inertia-dashboard-widgets-{$panel}");
+})->with(['react', 'vue']);

@@ -1,11 +1,12 @@
 // Chart.js for chart widgets and stat sparklines, loaded on demand in its own chunk. This is the logic of
 // Filament's `chart` and `stats-overview/stat/chart` Alpine components (`packages/widgets/resources/js`), without
 // Alpine: the same defaults, theme colours read from the view's colour elements, `--chart-*` custom properties,
-// dataset normalisation and update modes. React gives it the elements and calls `update()` with new data.
+// dataset normalisation and update modes. The React and Vue adapters give it the elements and call `update()` with
+// new data.
 import Chart from 'chart.js/auto'
 import { color } from 'chart.js/helpers'
 import 'chartjs-adapter-luxon'
-import readCustomProperties from '../../../../../../widgets/resources/js/utilities/custom-properties.js'
+import readCustomProperties from '../../../../widgets/resources/js/utilities/custom-properties.js'
 
 type Options = Record<string, any>
 
