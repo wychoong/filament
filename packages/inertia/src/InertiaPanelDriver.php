@@ -5,6 +5,7 @@ namespace Filament\Inertia;
 use Filament\Drivers\Contracts\PanelDriver;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Inertia\Http\Middleware\HandleInertiaRequests;
+use Filament\Inertia\Http\ReorderRoutes;
 use Filament\Panel;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\Route as RouteFacade;
@@ -24,6 +25,9 @@ class InertiaPanelDriver implements PanelDriver
         if (! $this->isComponent($page)) {
             throw new LogicException("The [{$panel->getId()}] panel is served by the Inertia driver (`->react()`), but its page [{$page}] is not an Inertia page. Extend the `Filament\\Inertia\\…` class of the page (such as `Filament\\Inertia\\Pages\\Page` or `Filament\\Inertia\\Resources\\Pages\\EditRecord`) instead of the Livewire one.");
         }
+
+        // A resource page's reorder route is registered first, so a record route (`{record}`) never takes its path.
+        app(ReorderRoutes::class)->register($panel, $path, $page);
 
         return RouteFacade::match(['GET', 'HEAD', 'POST'], $path, PageController::class)
             ->defaults(PageController::PAGE_ROUTE_PARAMETER, $page)

@@ -2,6 +2,7 @@
 
 namespace Filament\Inertia\Serializers;
 
+use Closure;
 use Filament\Inertia\ComponentRegistry;
 use Filament\Inertia\Hosts\QueryStringState;
 use Filament\Inertia\Http\ActionIdentity;
@@ -120,7 +121,7 @@ class PageSerializer
      *
      * @return array<string, mixed> | null
      */
-    public function serializeTable(object $page, string $queryStringPrefix = ''): ?array
+    public function serializeTable(object $page, string $queryStringPrefix = '', ?Closure $reorderUrl = null): ?array
     {
         if ((! method_exists($page, 'getTable')) || (! method_exists($page, 'getTableRecords'))) {
             return null;
@@ -143,6 +144,9 @@ class PageSerializer
 
         return [
             ...$data,
+            // Where a reorderable table posts its new order: a resource's reorder route, or `null` for the page's
+            // `reorder` endpoint header (`ReorderRoutes`).
+            'reorderUrl' => (filled($data['reordering'] ?? null) && $reorderUrl) ? $reorderUrl() : null,
             'icons' => app(IconRegistry::class)->all(),
         ];
     }

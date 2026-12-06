@@ -12,6 +12,7 @@ use Filament\Tests\Fixtures\Inertia\Resources\Users\Pages\ListUsers;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\RelationManagers\PostsRelationManager;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\RelationManagers\PublishedPostsRelationManager;
 use Filament\Tests\Fixtures\Models\User;
+use Illuminate\Database\Eloquent\Model;
 
 class UserResource extends Resource
 {
@@ -40,6 +41,16 @@ class UserResource extends Resource
      * @var array<mixed> | null
      */
     public static ?array $relationsUsing = null;
+
+    /**
+     * A user whose record a test forbids editing, so its page (and the routes below it) refuse it.
+     */
+    public static ?string $forbiddenName = null;
+
+    public static function canEdit(Model $record): bool
+    {
+        return $record->getAttribute('name') !== static::$forbiddenName;
+    }
 
     public static function getRelations(): array
     {

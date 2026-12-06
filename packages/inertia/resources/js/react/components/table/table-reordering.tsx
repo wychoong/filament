@@ -33,7 +33,8 @@ function replacePlaceholders(
 /**
  * Reordering a table's records while its reorder toggle is on, with dnd-kit (see `SortableList`): every record is
  * dragged by the whole row or card, as in Blade, and picked up with the keyboard from its handle. A new order is
- * shown at once, posted to the page's `reorder` endpoint (`{_order, _dragged, _table}`), announced in the status
+ * shown at once, posted to the table's `reorderUrl` (a resource's reorder route) or else the page's `reorder`
+ * endpoint (`{_order, _dragged, _table}`), announced in the status
  * region, and the table is then reloaded with the order the server saved; if the request fails, the reload shows
  * the server's order again.
  */
@@ -41,12 +42,15 @@ export function useRecordReordering<T extends ReorderableRecord>({
     reordering,
     records,
     host,
+    reorderUrl,
     strategy,
     reload,
 }: {
     reordering: ReorderingNode | null
     records: T[]
     host: Record<string, string>
+    /** A resource's reorder route, which names its table in the URL; without one, the page's `reorder` endpoint. */
+    reorderUrl?: string | null
     strategy: 'vertical' | 'grid'
     reload: (onFinish: () => void) => void
 }) {
@@ -78,9 +82,14 @@ export function useRecordReordering<T extends ReorderableRecord>({
         setIsSaving(true)
 
         try {
+            // The endpoint header also goes to a reorder route: Laravel's global middleware (string trimming) runs
+            // before routing, and skips requests that name a Filament endpoint.
             await requestPageData('reorder', {
                 method: 'POST',
-                body: { _order: order, _dragged: draggedKey, _table: host },
+                url: reorderUrl,
+                body: reorderUrl
+                    ? { _order: order, _dragged: draggedKey }
+                    : { _order: order, _dragged: draggedKey, _table: host },
             })
 
             const dragged = recordsRef.current.find(

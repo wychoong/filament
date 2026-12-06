@@ -132,6 +132,7 @@ export type TableNode = {
     columnManager?: ColumnManagerNode | null
     columnsLayout?: ColumnsLayoutNode | null
     reordering?: ReorderingNode | null
+    reorderUrl?: string | null
     hasRecordActions: boolean
     recordActionsAlignment: string | null
     recordActionsColumnLabel: Text
@@ -473,6 +474,7 @@ export function Table({
         reordering,
         records: table.records,
         host: table.host ?? {},
+        reorderUrl: table.reorderUrl,
         strategy: table.columnsLayout ? 'grid' : 'vertical',
         reload: tableContext.reload,
     })

@@ -11,6 +11,7 @@ use Filament\Inertia\Embedded\RelationManagers;
 use Filament\Inertia\Embedded\Widgets;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Inertia\Http\ActionIdentity;
+use Filament\Inertia\Http\ReorderRoutes;
 use Filament\Inertia\Serializers\DatabaseNotificationsSerializer;
 use Filament\Inertia\Serializers\GlobalSearchSerializer;
 use Filament\Inertia\Serializers\PageSerializer;
@@ -51,6 +52,12 @@ class PageController
 {
     public const PAGE_ROUTE_PARAMETER = 'filamentPage';
 
+    /**
+     * The route default naming the endpoint a route serves, for endpoints that are routes of their own (a resource's
+     * reorder routes, see `ReorderRoutes`) rather than a header on the page URL.
+     */
+    public const ENDPOINT_ROUTE_PARAMETER = 'filamentEndpoint';
+
     public const ENDPOINT_HEADER = 'X-Filament-Endpoint';
 
     public function __invoke(Request $request): Response | InertiaResponse
@@ -60,12 +67,19 @@ class PageController
         /** @var class-string $pageClass */
         $pageClass = $route->defaults[static::PAGE_ROUTE_PARAMETER];
 
-        $parameters = Arr::except($route->parameters(), [static::PAGE_ROUTE_PARAMETER]);
+        $parameters = Arr::except($route->parameters(), [static::PAGE_ROUTE_PARAMETER, static::ENDPOINT_ROUTE_PARAMETER, ReorderRoutes::RELATION_MANAGER_ROUTE_PARAMETER]);
 
         $page = app(HostLifecycle::class)->mount($pageClass, $parameters);
 
         if ($response = $this->getResponseFromHost($page)) {
             return $response;
+        }
+
+        // A route of its own: the page is mounted (and its record resolved and authorised) as for a visit.
+        if (($route->defaults[static::ENDPOINT_ROUTE_PARAMETER] ?? null) === 'reorder') {
+            $relationManager = $route->parameter(ReorderRoutes::RELATION_MANAGER_ROUTE_PARAMETER);
+
+            return $this->reorderRecords($page, $request, filled($relationManager) ? ['relationManager' => (string) $relationManager] : []);
         }
 
         $endpoint = $request->header(static::ENDPOINT_HEADER);
@@ -98,7 +112,7 @@ class PageController
             'column' => $this->updateColumnState($page, $request),
             'column-method' => $this->callColumnMethod($page, $request),
             'column-manager' => $this->applyColumnManager($page, $request),
-            'reorder' => $this->reorderRecords($page, $request),
+            'reorder' => $this->reorderRecordsThroughHeader($page, $request),
             'database-notifications' => $this->databaseNotifications($request),
             default => abort(400, 'Unknown Filament endpoint.'),
         };
@@ -297,8 +311,10 @@ class PageController
     }
 
     /**
-     * Saves a new order of a reorderable table's records: JSON `{_order: [key, …], _dragged?: key, _table?}`, where
-     * `_table` may name the relation manager or table widget whose table it is, as for the `column` endpoint.
+     * Saves a new order of a reorderable table's records: JSON `{_order: [key, …], _dragged?: key}`, posted to a
+     * resource's reorder route (`ReorderRoutes`, which names the relation manager in the URL), or for a table without
+     * one (a table widget, a custom page's table) to the page URL with the `reorder` endpoint header and `_table?`
+     * naming the widget, as for the `column` endpoint.
      *
      * The host is rebuilt for the request and its table must be reorderable for the current user (`isReorderable()`:
      * a reorder column, not read-only, `reorderable()`'s condition and `authorizeReorder()`), as a Livewire table
@@ -307,7 +323,20 @@ class PageController
      * moved. The order is then saved by the same `reorderTable()` a Livewire table calls (the before and after hooks,
      * relationships and pivot columns included), and the browser reloads the table.
      */
-    protected function reorderRecords(object $page, Request $request): JsonResponse
+    protected function reorderRecordsThroughHeader(object $page, Request $request): JsonResponse
+    {
+        $table = $this->getArrayInput($request, '_table');
+
+        // A resource's tables are reordered through the resource's reorder routes only, so each table has one way in.
+        abort_if(filled(app(ReorderRoutes::class)->getRouteName($page, $table)), 404, 'The table is reordered through its resource\'s reorder route.');
+
+        return $this->reorderRecords($page, $request, $table);
+    }
+
+    /**
+     * @param  array<string, mixed>  $table
+     */
+    protected function reorderRecords(object $page, Request $request, array $table): JsonResponse
     {
         $order = $request->input('_order');
         $draggedRecordKey = $request->input('_dragged');
@@ -324,7 +353,7 @@ class PageController
 
         abort_unless(count($order) === count(array_unique($order)), 400, 'The records cannot be reordered.');
 
-        $host = $this->resolveTableHost($page, $this->getArrayInput($request, '_table'));
+        $host = $this->resolveTableHost($page, $table);
 
         abort_unless(method_exists($host, 'reorderTable') && property_exists($host, 'isTableReordering'), 404, 'The table cannot be reordered.');
         abort_unless($host->getTable()->isReorderable(), 403, 'The table cannot be reordered.');
@@ -514,7 +543,7 @@ class PageController
                 ...app(PageSerializer::class)->serializeMountedActions($actionHost ?? $page),
                 'shouldRun' => $shouldRunAction,
             ],
-            'table' => fn (): ?array => app(PageSerializer::class)->serializeTable($page),
+            'table' => fn (): ?array => app(PageSerializer::class)->serializeTable($page, reorderUrl: fn (): ?string => app(ReorderRoutes::class)->getUrl($page)),
             // Each widget's content, deferred for a lazy widget, so one widget can be loaded or polled alone.
             'widgets' => app(Widgets::class)->getProps($page),
         ]);

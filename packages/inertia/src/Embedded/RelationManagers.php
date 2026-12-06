@@ -3,6 +3,7 @@
 namespace Filament\Inertia\Embedded;
 
 use Filament\Inertia\Hosts\HostLifecycle;
+use Filament\Inertia\Http\ReorderRoutes;
 use Filament\Inertia\Resources\RelationManagers\RelationManager;
 use Filament\Inertia\Serializers\PageSerializer;
 use Filament\Resources\RelationManagers\RelationGroup;
@@ -125,7 +126,7 @@ class RelationManagers
             'relationManager' => $key,
             'table' => [
                 ...static::addContext(
-                    app(PageSerializer::class)->serializeTable($host, static::getQueryStringPrefix($key)) ?? [],
+                    app(PageSerializer::class)->serializeTable($host, static::getQueryStringPrefix($key), reorderUrl: fn (): ?string => app(ReorderRoutes::class)->getUrl($page, ['relationManager' => $key])) ?? [],
                     $key,
                 ),
                 // Named in requests about the table that are not actions, such as saving an editable column.

@@ -10,14 +10,17 @@ export async function requestPageData<T>(
         query = {},
         body,
         signal,
+        url: endpointUrl,
     }: {
         method?: 'GET' | 'POST'
         query?: Record<string, string>
         body?: Record<string, unknown>
         signal?: AbortSignal
+        /** A route of the endpoint's own (such as a resource's reorder route), instead of the page's URL. */
+        url?: string | null
     } = {},
 ): Promise<T> {
-    const url = new URL(window.location.href)
+    const url = new URL(endpointUrl ?? window.location.href, window.location.href)
 
     for (const [key, value] of Object.entries(query)) {
         url.searchParams.set(key, value)

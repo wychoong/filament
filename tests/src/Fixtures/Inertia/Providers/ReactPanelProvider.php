@@ -31,6 +31,8 @@ use Filament\Tests\Fixtures\Inertia\Pages\TableSelectPage;
 use Filament\Tests\Fixtures\Inertia\Pages\TabsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\UploadsPage;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
+use Filament\Tests\Fixtures\Inertia\Resources\ReorderablePosts\ReorderablePostResource;
+use Filament\Tests\Fixtures\Inertia\Resources\Reports\ReportResource;
 use Filament\Tests\Fixtures\Inertia\Resources\Users\UserResource;
 use Filament\Tests\Fixtures\Inertia\Widgets\LatestPosts;
 use Filament\Tests\Fixtures\Inertia\Widgets\PostsChart;
@@ -68,6 +70,8 @@ class ReactPanelProvider extends PanelProvider
             ->resources([
                 PostResource::class,
                 UserResource::class,
+                ReorderablePostResource::class,
+                ReportResource::class,
             ])
             ->widgets([
                 PostsStats::class,
