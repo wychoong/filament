@@ -5,6 +5,8 @@ namespace Filament\Inertia\Forms\Components;
 use Closure;
 use Filament\Forms\Components\FileUpload as BaseFileUpload;
 use Filament\Inertia\Component as InertiaComponent;
+use Illuminate\Http\UploadedFile;
+use Livewire\Features\SupportFileUploads\TemporaryUploadedFile as LivewireTemporaryUploadedFile;
 use LogicException;
 
 /**
@@ -13,6 +15,12 @@ use LogicException;
  *
  * Only the Inertia driver can serve it: in a schema hosted by a Livewire component it throws, as a page of the wrong
  * driver is refused. The shared `Filament\Forms\Components\FileUpload` has no `filepond()` method.
+ *
+ * The shared field's public methods that take an uploaded file keep Livewire's signatures (`TemporaryUploadedFile
+ * $file`), so Livewire applications that override them change nothing. This class widens their parameter to
+ * `Illuminate\Http\UploadedFile`, the parent of the Inertia driver's temporary upload; the union keeps Livewire's
+ * class by name, which lets PHP check the override against the parent without loading that class, so it works
+ * whether Livewire is installed or not. A subclass of this class can override them with the same union.
  */
 class FileUpload extends BaseFileUpload
 {
@@ -41,6 +49,16 @@ class FileUpload extends BaseFileUpload
     public function isFilePond(): bool
     {
         return (bool) $this->evaluate($this->isFilePond);
+    }
+
+    public function saveUploadedFile(UploadedFile | LivewireTemporaryUploadedFile $file): ?string
+    {
+        return $this->storeUploadedFile($file);
+    }
+
+    public function getUploadedFileNameForStorage(UploadedFile | LivewireTemporaryUploadedFile $file): string
+    {
+        return $this->generateUploadedFileNameForStorage($file);
     }
 
     public function toEmbeddedHtml(): string

@@ -4,7 +4,8 @@
 # packages, each in a fresh Laravel application built by `bin/setup-inertia-demo.sh`:
 #
 #   inertia   `filament/filament` + `filament/inertia`: no `livewire/livewire` in `vendor`, and a `->react()`
-#             panel serves login, list, create, edit and delete without loading a `Livewire\` class.
+#             panel serves login, list, create, edit, delete and file uploads (shared and Inertia upload
+#             fields) without loading a `Livewire\` class.
 #   livewire  `filament/filament` + `filament/livewire`: no `inertiajs/inertia-laravel` in `vendor`, and the
 #             panel's pages are served by Livewire.
 #   both      all three: a Livewire panel and a `->react()` panel side by side.
@@ -205,10 +206,13 @@ write_test() {
 
 namespace Tests\Feature;
 
+use App\Models\Gadget;
 use App\Models\Task;
 use App\Models\User;
 use Database\Seeders\DemoSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -321,6 +325,8 @@ class FilamentInstallStateTest extends TestCase
             ->assertRedirect('/admin/tasks');
         $this->assertNull($task->fresh());
 
+        $this->assertUploadsWork();
+
         $livewireClasses = array_values(array_filter(get_declared_classes(), fn (string $class): bool => str_starts_with($class, 'Livewire\\')));
 
         if ($withoutLivewire) {
@@ -329,6 +335,76 @@ class FilamentInstallStateTest extends TestCase
         }
 
         echo "\n    admin: React panel signed in, listed, searched, created, edited and deleted; Livewire classes loaded: " . count($livewireClasses);
+    }
+
+    /**
+     * Uploads a file to the gadget form's `photo` (the shared `FileUpload`, whose upload methods keep Livewire's
+     * signatures) and `manual` (the Inertia driver's field with `filepond()`, which widens them), then creates the
+     * gadget and checks both files were stored.
+     */
+    protected function assertUploadsWork(): void
+    {
+        Storage::fake('public');
+
+        $create = $this->get('/admin/gadgets/create', self::INERTIA)->assertOk();
+        $content = $create->json('props.page.content');
+
+        $upload = function (string $statePath, UploadedFile $file) use ($content): string {
+            $key = $this->findComponentKey($content, $statePath);
+            $this->assertNotNull($key, "No component with the state path [{$statePath}].");
+
+            return $this->post('/admin/gadgets/create', [
+                '_component' => $key,
+                '_state' => json_encode(['data' => []]),
+                'file' => $file,
+            ], ['X-Filament-Endpoint' => 'upload', 'Accept' => 'application/json'])
+                ->assertOk()
+                ->json('reference');
+        };
+
+        $photo = $upload('data.photo', UploadedFile::fake()->image('photo.png', 20, 20));
+        $manual = $upload('data.manual', UploadedFile::fake()->createWithContent('manual.txt', 'Read me'));
+
+        $this->post('/admin/gadgets/create', [
+            '_method_name' => 'create',
+            '_state' => ['data' => [
+                'name' => 'Uploaded gadget',
+                'category' => 'tools',
+                'price' => 10,
+                'stock' => 1,
+                'is_active' => true,
+                'specs' => [],
+                'photo' => ['a' => $photo],
+                'manual' => ['b' => $manual],
+            ]],
+        ], [...self::INERTIA, 'X-Filament-Endpoint' => 'submit'])
+            ->assertRedirect();
+
+        $gadget = Gadget::query()->firstWhere('name', 'Uploaded gadget');
+        $this->assertNotNull($gadget);
+        $this->assertStringStartsWith('gadgets/', $gadget->photo);
+        $this->assertStringStartsWith('manuals/', $gadget->manual);
+        Storage::disk('public')->assertExists([$gadget->photo, $gadget->manual]);
+
+        echo "\n    admin: uploaded and saved a file in the shared upload field and in the Inertia field (FilePond)";
+    }
+
+    /**
+     * @param  array<mixed>  $node
+     */
+    protected function findComponentKey(array $node, string $statePath): ?string
+    {
+        if ((($node['statePath'] ?? null) === $statePath) && filled($node['key'] ?? null)) {
+            return $node['key'];
+        }
+
+        foreach ($node as $child) {
+            if (is_array($child) && filled($key = $this->findComponentKey($child, $statePath))) {
+                return $key;
+            }
+        }
+
+        return null;
     }
 }
 PHP

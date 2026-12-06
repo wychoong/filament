@@ -2,6 +2,7 @@
 
 use Filament\Enums\FrontendFramework;
 use Filament\Inertia\Component;
+use Filament\Inertia\Forms\Components\FileUpload as InertiaFileUpload;
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Panel;
 use Filament\Tables\Columns\IconColumn;
@@ -15,6 +16,8 @@ use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\ActionRequests;
 use Filament\Tests\InertiaOnly\InertiaOnlyTestCase;
 use Illuminate\Contracts\View\View as ViewContract;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\View;
 use Inertia\Testing\AssertableInertia;
 
@@ -129,6 +132,47 @@ it('creates and edits a record of a resource without loading a `Livewire\` class
     $this->assertSoftDeleted($post);
 
     expect($this->getLoadedLivewireClasses())->toBe([])
+        ->and($this->getBlockedLivewireClasses())->toBe([]);
+});
+
+it('uploads and saves files in the shared and the Inertia upload fields without loading a `Livewire\` class', function (): void {
+    Storage::fake('public');
+    Storage::fake('local');
+
+    $upload = fn (string $component, UploadedFile $file): ?string => $this->post('/react/uploads', [
+        '_component' => $component,
+        '_state' => json_encode(['data' => []]),
+        'file' => $file,
+    ], [PageController::ENDPOINT_HEADER => 'upload', 'Accept' => 'application/json'])
+        ->assertOk()
+        ->json('reference');
+
+    // `avatar` is the shared `FileUpload`, whose upload methods keep Livewire's signatures; `documents` is the Inertia
+    // driver's field, whose overrides widen them to `UploadedFile | Livewire's TemporaryUploadedFile`.
+    $avatar = $upload('form.avatar', UploadedFile::fake()->image('me.png', 20, 20));
+    $document = $upload('form.documents', UploadedFile::fake()->createWithContent('report.txt', 'Quarterly report'));
+
+    $response = $this->post('/react/uploads', [
+        '_method_name' => 'save',
+        '_state' => ['data' => ['avatar' => ['a' => $avatar], 'documents' => ['b' => $document]]],
+    ], [PageController::ENDPOINT_HEADER => 'submit'])
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->where('errors', [])
+            ->where('filament.notifications.0.title.html', 'Saved uploads')
+            ->etc());
+
+    $body = $response->viewData('page')['props']['filament']['notifications'][0]['body'];
+    $saved = json_decode(html_entity_decode(is_array($body) ? $body['html'] : $body), associative: true);
+
+    expect($saved['avatar'])->toStartWith('avatars/')
+        ->and($saved['documents'][0])->toStartWith('docs/');
+
+    Storage::disk('public')->assertExists([$saved['avatar'], $saved['documents'][0]]);
+
+    expect((new ReflectionMethod(InertiaFileUpload::class, 'saveUploadedFile'))->getParameters()[0]->getType()->__toString())
+        ->toBe('Illuminate\\Http\\UploadedFile|Livewire\\Features\\SupportFileUploads\\TemporaryUploadedFile')
+        ->and($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });
 

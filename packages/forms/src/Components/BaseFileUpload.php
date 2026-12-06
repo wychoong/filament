@@ -21,6 +21,10 @@ use League\Flysystem\UnableToCheckFileExistence;
 use League\Flysystem\UnableToRetrieveMetadata;
 use Livewire\Attributes\Renderless;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
+use ReflectionMethod;
+use ReflectionNamedType;
+use ReflectionType;
+use ReflectionUnionType;
 use Throwable;
 
 class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValidationRules
@@ -140,12 +144,20 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
             return $component->getUploadedFile($file, $storedFileNames);
         });
 
+        // The defaults are typed `UploadedFile`, the parent of Livewire's `TemporaryUploadedFile` and of other
+        // drivers' temporary uploads, so they serve every driver.
         $this->getUploadedFileNameForStorageUsing(static function (BaseFileUpload $component, UploadedFile $file) {
             return $component->shouldPreserveFilenames() ? $file->getClientOriginalName() : $file->hashName();
         });
 
+        // The file goes to `saveUploadedFile()` when its parameter accepts it (always under Livewire, so overrides
+        // of it keep running), and to the neutral implementation otherwise.
         $this->saveUploadedFileUsing(static function (BaseFileUpload $component, UploadedFile $file): ?string {
-            return $component->saveUploadedFile($file);
+            return $component->callUploadedFileMethod(
+                'saveUploadedFile',
+                $file,
+                fn (): ?string => $component->storeUploadedFile($file),
+            );
         });
     }
 
@@ -218,7 +230,16 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         ];
     }
 
-    public function saveUploadedFile(UploadedFile $file): ?string
+    public function saveUploadedFile(TemporaryUploadedFile $file): ?string
+    {
+        return $this->storeUploadedFile($file);
+    }
+
+    /**
+     * Stores an uploaded file on the field's disk and returns its path: what `saveUploadedFile()` does, for any
+     * driver's temporary upload (Livewire's `TemporaryUploadedFile`, or a `Filament\Support\Uploads\TemporaryUploadedFile`).
+     */
+    protected function storeUploadedFile(UploadedFile $file): ?string
     {
         try {
             $exists = (($file instanceof TemporaryUploadedFileContract) || ($file instanceof TemporaryUploadedFile))
@@ -234,7 +255,11 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
 
         $newPath = app(FilesystemPathResolver::class)->resolveWithinDirectory(
             $this->getDirectory() ?? '',
-            $this->getUploadedFileNameForStorage($file),
+            $this->callUploadedFileMethod(
+                'getUploadedFileNameForStorage',
+                $file,
+                fn (): string => $this->generateUploadedFileNameForStorage($file),
+            ),
         );
 
         [$temporaryDiskName, $temporaryPath] = match (true) {
@@ -845,7 +870,7 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
 
     #[Exposed]
     #[Renderless]
-    public function removeUploadedFile(string $fileKey): string | UploadedFile | null
+    public function removeUploadedFile(string $fileKey): string | TemporaryUploadedFile | TemporaryUploadedFileContract | null
     {
         if ($this->isDisabled()) {
             return null;
@@ -1181,7 +1206,16 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
         return $this;
     }
 
-    public function getUploadedFileNameForStorage(UploadedFile $file): string
+    public function getUploadedFileNameForStorage(TemporaryUploadedFile $file): string
+    {
+        return $this->generateUploadedFileNameForStorage($file);
+    }
+
+    /**
+     * The name an uploaded file is stored under: what `getUploadedFileNameForStorage()` does, for any driver's
+     * temporary upload.
+     */
+    protected function generateUploadedFileNameForStorage(UploadedFile $file): string
     {
         return $this->evaluate($this->getUploadedFileNameForStorageUsing, [
             'file' => $file,
@@ -1336,6 +1370,73 @@ class BaseFileUpload extends Field implements Contracts\HasNestedRecursiveValida
             ...parent::getDefaultStateCasts(),
             app(FileUploadStateCast::class, ['isMultiple' => $this->isMultiple()]),
         ];
+    }
+
+    /**
+     * Calls a public method of the field that takes an uploaded file (`saveUploadedFile()`,
+     * `getUploadedFileNameForStorage()`) when its parameter accepts the file, and the neutral implementation given
+     * otherwise. The public methods keep Livewire's signatures (`TemporaryUploadedFile $file`), so a Livewire
+     * file always reaches them, and so do overrides of them; a driver's field (or an application's subclass)
+     * whose override widens the parameter receives that driver's files too. The parameter's type is read by name,
+     * so this loads no class.
+     *
+     * @internal
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $neutral
+     * @return TResult
+     */
+    public function callUploadedFileMethod(string $method, UploadedFile $file, Closure $neutral): mixed
+    {
+        if (static::methodAcceptsUploadedFile($method, $file)) {
+            return $this->{$method}($file);
+        }
+
+        return $neutral();
+    }
+
+    /**
+     * @var array<string, array<string> | null>
+     */
+    protected static array $uploadedFileMethodParameterTypes = [];
+
+    protected static function methodAcceptsUploadedFile(string $method, UploadedFile $file): bool
+    {
+        $cacheKey = static::class . '::' . $method;
+
+        if (! array_key_exists($cacheKey, static::$uploadedFileMethodParameterTypes)) {
+            $type = ((new ReflectionMethod(static::class, $method))->getParameters()[0] ?? null)?->getType();
+
+            static::$uploadedFileMethodParameterTypes[$cacheKey] = match (true) {
+                $type === null => null,
+                $type instanceof ReflectionNamedType => [$type->getName()],
+                $type instanceof ReflectionUnionType => array_map(
+                    fn (ReflectionType $type): string => ($type instanceof ReflectionNamedType) ? $type->getName() : 'mixed',
+                    $type->getTypes(),
+                ),
+                default => ['mixed'],
+            };
+        }
+
+        $typeNames = static::$uploadedFileMethodParameterTypes[$cacheKey];
+
+        if ($typeNames === null) {
+            return true;
+        }
+
+        foreach ($typeNames as $typeName) {
+            if (in_array($typeName, ['mixed', 'object'], strict: true)) {
+                return true;
+            }
+
+            // `instanceof` with a class name in a string never autoloads it.
+            if ($file instanceof $typeName) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
