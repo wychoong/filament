@@ -2,6 +2,7 @@ import Checkbox from './Checkbox.vue'
 import ColorPicker from './ColorPicker.vue'
 import CheckboxList from './CheckboxList.vue'
 import DateTimePicker from './DateTimePicker.vue'
+import FileUpload from './upload/FileUpload.vue'
 import Hidden from './Hidden.vue'
 import Items from './Items.vue'
 import KeyValue from './KeyValue.vue'
@@ -21,6 +22,7 @@ export const fieldComponents = {
     'filament-forms::components.checkbox-list': CheckboxList,
     'filament-forms::components.color-picker': ColorPicker,
     'filament-forms::components.date-time-picker': DateTimePicker,
+    'filament-forms::components.file-upload': FileUpload,
     'filament-forms::components.hidden': Hidden,
     'filament-forms::components.key-value': KeyValue,
     'filament-forms::components.one-time-code-input': OneTimeCodeInput,

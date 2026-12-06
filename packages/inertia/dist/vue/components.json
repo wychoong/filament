@@ -29,6 +29,7 @@
         "filament-forms::components.checkbox-list",
         "filament-forms::components.color-picker",
         "filament-forms::components.date-time-picker",
+        "filament-forms::components.file-upload",
         "filament-forms::components.hidden",
         "filament-forms::components.key-value",
         "filament-forms::components.one-time-code-input",

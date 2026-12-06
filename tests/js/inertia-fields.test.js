@@ -190,3 +190,59 @@ test('one-time code: digits only, and the form submitted once per complete code'
     await tick()
     assert.equal(submits, 2)
 })
+
+test('the file upload reads its state, names the open actions, queues uploads and describes entries', async () => {
+    const { createTaskQueue, filesFromState, uploadActionIdentity, uploadEntryDetails } = await import('../../packages/inertia/resources/js/core/file-upload.ts')
+
+    globalThis.window ??= {}
+    assert.deepEqual(filesFromState({ a: 'one.png', b: null }), { a: 'one.png' })
+    assert.deepEqual(Object.values(filesFromState('single.png')), ['single.png'])
+    assert.deepEqual(filesFromState(null), {})
+
+    const stack = [{ name: 'edit', context: { recordKey: '1' } }, { name: 'attach', arguments: { a: 1 }, data: { x: 2 } }]
+    assert.equal(uploadActionIdentity(stack, null), null)
+    assert.deepEqual(uploadActionIdentity(stack, 1), {
+        name: 'attach', context: {}, arguments: { a: 1 }, data: { x: 2 },
+        parents: [{ name: 'edit', context: { recordKey: '1' }, arguments: {}, data: {} }],
+    })
+
+    let running = 0
+    let maxRunning = 0
+    const resolvers = []
+    const enqueue = createTaskQueue(() => 2)
+    const tasks = [1, 2, 3].map(() => enqueue(() => new Promise((resolve) => {
+        running++
+        maxRunning = Math.max(maxRunning, running)
+        resolvers.push(() => { running--; resolve() })
+    })))
+    assert.equal(resolvers.length, 2)
+    resolvers[0]()
+    await tasks[0]
+    await new Promise((resolve) => setTimeout(resolve))
+    assert.equal(resolvers.length, 3)
+    resolvers[1](); resolvers[2]()
+    await Promise.all(tasks)
+    assert.equal(maxRunning, 2)
+
+    const entry = { key: 'a', name: 'a.png', size: 2048, type: 'image/png', url: null, progress: null, error: null }
+    assert.equal(uploadEntryDetails(entry, 'Uploading', (size) => `${size / 1024} KB`), '2 KB')
+    assert.equal(uploadEntryDetails({ ...entry, progress: 0.5 }, 'Uploading', String), 'Uploading 50%')
+    assert.equal(uploadEntryDetails({ ...entry, error: 'Too big' }, 'Uploading', String), 'Too big')
+})
+
+test('the image editor versions edited file names and sets up its ratios and output', async () => {
+    const { aspectRatioValue, editedFileName, imageEditorSetup } = await import('../../packages/inertia/resources/js/core/image-editor.ts')
+
+    assert.equal(editedFileName('photo.jpg', false), 'photo-v1.jpg')
+    assert.equal(editedFileName('photo-v1.jpg', false), 'photo-v2.jpg')
+    assert.equal(editedFileName('logo.svg', false), 'logo-v1.png')
+    assert.equal(editedFileName('photo.jpg', true), 'photo-v1.png')
+    assert.ok(Number.isNaN(aspectRatioValue('NaN')))
+
+    const setup = imageEditorSetup({ file: { name: 'a.jpg', type: 'image/jpeg' }, config: { automaticallyOpenForAspectRatio: null }, aspectRatios: { '1:1': 1 }, hasCircleCropper: true, isAvatar: false, viewportWidth: 200, viewportHeight: 100, mode: 1, emptyFillColor: null })
+    assert.equal(setup.initialRatio, 2)
+    assert.equal(setup.outputType, 'image/png')
+    assert.equal(setup.outputName, 'a-v1.png')
+    assert.equal(setup.isFrame, true)
+    assert.deepEqual(setup.ratios, [['1:1', 1]])
+})

@@ -191,7 +191,7 @@ it('refuses the Inertia driver’s field in a Livewire component', function (): 
     Livewire::test(LivewireUploadForm::class);
 })->throws(Exception::class, 'only the Inertia driver');
 
-it('uploads a file in each interface in the browser and saves them', function (): void {
+it('uploads a file in each interface in the browser and saves them', function (string $panel): void {
     Artisan::call('filament:assets');
 
     app(Kernel::class)->prependMiddleware(ParseMultipartBody::class);
@@ -210,7 +210,7 @@ it('uploads a file in each interface in the browser and saves them', function ()
 
     $png = base64_encode(UploadedFile::fake()->image('avatar.png', 40, 40)->getContent());
 
-    $page = visit('/react/uploads')->assertSee('Uploads');
+    $page = visit("/{$panel}/uploads")->assertSee('Uploads');
 
     $page->script($giveFile('[id="form.avatar"] input[type="file"]', 'avatar.png', 'image/png', $png));
 
@@ -221,13 +221,13 @@ it('uploads a file in each interface in the browser and saves them', function ()
 
     $page->assertSee('notes.txt')
         ->wait(1)
-        ->screenshot(filename: 'inertia-uploads', fullPage: true)
+        ->screenshot(filename: $panel === 'react' ? 'inertia-uploads' : 'inertia-vue-uploads', fullPage: true)
         ->click('Save')
         ->assertSee('Saved uploads');
 
     expect(Storage::disk('public')->allFiles('avatars'))->toHaveCount(1)
         ->and(Storage::disk('public')->allFiles('docs'))->toHaveCount(2);
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');
 
 it('sends the image editor\'s configuration, parallel upload limit and locale', function (): void {
     $photo = findUploadsPageField('data.photo');
@@ -243,7 +243,7 @@ it('sends the image editor\'s configuration, parallel upload limit and locale', 
         ->and(findUploadsPageField('data.cover')['props']['hasCircleCropper'])->toBeTrue();
 });
 
-it('edits an image in both interfaces in the browser and saves the edited files', function (): void {
+it('edits an image in both interfaces in the browser and saves the edited files', function (string $panel): void {
     Artisan::call('filament:assets');
 
     app(Kernel::class)->prependMiddleware(ParseMultipartBody::class);
@@ -261,7 +261,7 @@ it('edits an image in both interfaces in the browser and saves the edited files'
 
     $png = base64_encode(UploadedFile::fake()->image('photo.png', 120, 80)->getContent());
 
-    $page = visit('/react/uploads')->assertSee('Uploads');
+    $page = visit("/{$panel}/uploads")->assertSee('Uploads');
 
     $page->script($giveFile('[id="form.avatar"] input[type="file"]', 'avatar.png', 'image/png', base64_encode(UploadedFile::fake()->image('avatar.png', 40, 40)->getContent())));
     $page->script($giveFile('[id="form.photo"] input[type="file"]', 'photo.png', 'image/png', $png));
@@ -270,7 +270,7 @@ it('edits an image in both interfaces in the browser and saves the edited files'
         ->click('[id="form.photo"] .fi-fo-file-upload-item-actions button[aria-label^="Image editor"]')
         ->assertPresent('.fi-fo-file-upload-editor .fi-fo-file-upload-editor-cropper-selection')
         ->click('.fi-fo-file-upload-editor button:has-text("1:1")')
-        ->screenshot(filename: 'inertia-uploads-editor')
+        ->screenshot(filename: $panel === 'react' ? 'inertia-uploads-editor' : 'inertia-vue-uploads-editor')
         ->click('.fi-fo-file-upload-editor-control-panel-footer button:has-text("Save")')
         ->assertNotPresent('.fi-fo-file-upload-editor')
         ->assertSee('photo-v1.png');
@@ -281,7 +281,7 @@ it('edits an image in both interfaces in the browser and saves the edited files'
         ->wait(1)
         ->click('[id="form.cover"] .filepond--action-edit-item')
         ->assertPresent('.fi-fo-file-upload-editor.fi-fo-file-upload-editor-circle-cropper .cropper-container')
-        ->screenshot(filename: 'inertia-uploads-editor-filepond')
+        ->screenshot(filename: $panel === 'react' ? 'inertia-uploads-editor-filepond' : 'inertia-vue-uploads-editor-filepond')
         ->click('.fi-fo-file-upload-editor-control-panel-footer button:has-text("Save")')
         ->assertNotPresent('.fi-fo-file-upload-editor')
         ->assertSee('cover-v1.png')
@@ -296,4 +296,4 @@ it('edits an image in both interfaces in the browser and saves the edited files'
     [$width, $height] = getimagesizefromstring(Storage::disk('public')->get(Storage::disk('public')->allFiles('photos')[0]));
 
     expect($width)->toBe($height);
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

@@ -1,7 +1,6 @@
 // The image editor of the file upload field, loaded on demand: Filament's editor markup (`fi-fo-file-upload-editor`)
 // around either Filament's Cropper.js editor (the FilePond interface, as Blade has it) or UI SDK's image cropper (the
 // default interface).
-import { cropImage } from '@ui-sdk/react/image'
 import {
     createImageCropperController,
     ImageCropper,
@@ -12,154 +11,34 @@ import {
     ImageCropperViewport,
     type ImageCrop,
 } from '@ui-sdk/react/image-cropper'
-import Cropper from 'cropperjs'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+    aspectRatioValue,
+    chunk,
+    createCropperEngine,
+    createUiSdkEngine,
+    cropFields,
+    imageEditorSetup,
+    type ImageEditorConfig,
+    type ImageEditorEngine as Engine,
+    type ImageEditorOptions,
+} from '../../../core/image-editor.ts'
 import { classNames } from '../../utilities.tsx'
 import { Icon } from '../icon.tsx'
 import { Tooltip } from '../tooltip.tsx'
 
-export type ImageEditorConfig = {
-    isExplicitlyEnabled: boolean
-    automaticallyOpenForAspectRatio: number | null
-    resizeWidth: string | null
-    resizeHeight: string | null
-    shouldConfirmSvgEditing: boolean
-    confirmSvgEditingMessage: string
-    disabledSvgEditingMessage: string
-    fields: Array<{
-        key: 'x' | 'y' | 'width' | 'height' | 'rotate'
-        label: string
-        unit: string
-    }>
-    actions: Array<
-        Array<{ label: string; icon: string | null; handler: string }>
-    >
-    aspectRatiosLabel: string
-    setAspectRatioLabel: string
-    resetClass: string
-    saveClass: string
-    editLabel: string
-}
+export {
+    canOpenImageEditor,
+    editedFileName,
+    hasAspectRatio,
+} from '../../../core/image-editor.ts'
+export type { ImageEditorConfig }
 
-export type ImageEditorProps = {
-    file: File
+export type ImageEditorProps = ImageEditorOptions & {
     engine: 'cropper' | 'ui-sdk'
-    config: ImageEditorConfig
-    aspectRatios: Record<string, number | 'NaN'>
-    hasCircleCropper: boolean
-    isAvatar: boolean
-    viewportWidth: number | null
-    viewportHeight: number | null
-    mode: number
-    emptyFillColor: string | null
     labels: { save: string; cancel: string; reset: string }
     onSave: (file: File) => void
     onCancel: () => void
-}
-
-/** The name of an edited file, as Filament versions it: `photo.png` becomes `photo-v1.png`, then `photo-v2.png`. */
-export function editedFileName(name: string, isPng: boolean): string {
-    const dot = name.lastIndexOf('.')
-    let base = dot > 0 ? name.slice(0, dot) : name
-    let extension = dot > 0 ? name.slice(dot + 1) : 'png'
-
-    if (extension === 'svg' || isPng) {
-        extension = isPng ? 'png' : extension === 'svg' ? 'png' : extension
-    }
-
-    base = /-v(\d+)/.test(base)
-        ? base.replace(/-v(\d+)/, (_, number) => `-v${Number(number) + 1}`)
-        : `${base}-v1`
-
-    return `${base}.${extension}`
-}
-
-/**
- * Whether a file may be opened in the editor, with the SVG rules of `loadEditor()`: an SVG needs `editableSvgs()`,
- * and confirmation when asked for.
- */
-export function canOpenImageEditor(
-    file: File,
-    config: ImageEditorConfig,
-    canEditSvgs: boolean,
-): boolean {
-    if (file.type !== 'image/svg+xml') {
-        return true
-    }
-
-    if (!canEditSvgs) {
-        window.alert(config.disabledSvgEditingMessage)
-
-        return false
-    }
-
-    return (
-        !config.shouldConfirmSvgEditing ||
-        window.confirm(config.confirmSvgEditingMessage)
-    )
-}
-
-/** Whether an image has the aspect ratio the field opens the editor for (`automaticallyOpenImageEditorForAspectRatio()`). */
-export function hasAspectRatio(
-    file: File,
-    ratio: number | null,
-): Promise<boolean> {
-    if (!ratio || !file.type.startsWith('image/')) {
-        return Promise.resolve(true)
-    }
-
-    return new Promise((resolve) => {
-        const image = new Image()
-        const url = URL.createObjectURL(file)
-
-        image.onload = () => {
-            URL.revokeObjectURL(url)
-            resolve(Math.abs(image.width / image.height - ratio) <= 0.01)
-        }
-        image.onerror = () => {
-            URL.revokeObjectURL(url)
-            resolve(true)
-        }
-        image.src = url
-    })
-}
-
-function roundedCanvas(source: HTMLCanvasElement): HTMLCanvasElement {
-    const canvas = document.createElement('canvas')
-    canvas.width = source.width
-    canvas.height = source.height
-
-    const context = canvas.getContext('2d')!
-    context.imageSmoothingEnabled = true
-    context.drawImage(source, 0, 0, source.width, source.height)
-    context.globalCompositeOperation = 'destination-in'
-    context.beginPath()
-    context.ellipse(
-        source.width / 2,
-        source.height / 2,
-        source.width / 2,
-        source.height / 2,
-        0,
-        0,
-        2 * Math.PI,
-    )
-    context.fill()
-
-    return canvas
-}
-
-const toNumber = (value: string | null): number | undefined =>
-    value ? Number.parseFloat(value) || undefined : undefined
-
-type Engine = {
-    run: (handler: string) => void
-    setAspectRatio: (ratio: number) => void
-    setField: (
-        key: 'x' | 'y' | 'width' | 'height' | 'rotate',
-        value: number,
-    ) => void
-    reset: () => void
-    save: () => Promise<File | null>
 }
 
 /**
@@ -181,14 +60,7 @@ export default function ImageEditor(props: ImageEditorProps) {
         return () => URL.revokeObjectURL(url)
     }, [file])
 
-    const initialRatio =
-        config.automaticallyOpenForAspectRatio ??
-        (props.viewportWidth && props.viewportHeight
-            ? props.viewportWidth / props.viewportHeight
-            : undefined)
-    const isPng = props.hasCircleCropper || file.type === 'image/svg+xml'
-    const outputType = isPng ? 'image/png' : file.type
-    const outputName = editedFileName(file.name, isPng)
+    const { initialRatio, ratios } = imageEditorSetup(props)
 
     const save = async () => {
         if (!engine.current || isSaving) {
@@ -207,8 +79,6 @@ export default function ImageEditor(props: ImageEditorProps) {
             setIsSaving(false)
         }
     }
-
-    const ratios = Object.entries(props.aspectRatios ?? {})
 
     return (
         <div
@@ -241,8 +111,6 @@ export default function ImageEditor(props: ImageEditorProps) {
                                 source={source}
                                 editorProps={props}
                                 initialRatio={initialRatio}
-                                outputType={outputType}
-                                outputName={outputName}
                                 engine={engine}
                                 onData={setFields}
                             />
@@ -251,8 +119,6 @@ export default function ImageEditor(props: ImageEditorProps) {
                                 source={source}
                                 editorProps={props}
                                 initialRatio={initialRatio}
-                                outputType={outputType}
-                                outputName={outputName}
                                 engine={engine}
                                 onData={setFields}
                             />
@@ -365,12 +231,9 @@ export default function ImageEditor(props: ImageEditorProps) {
                                                                             label,
                                                                         )
                                                                         engine.current?.setAspectRatio(
-                                                                            ratio ===
-                                                                                'NaN'
-                                                                                ? Number.NaN
-                                                                                : Number(
-                                                                                      ratio,
-                                                                                  ),
+                                                                            aspectRatioValue(
+                                                                                ratio,
+                                                                            ),
                                                                         )
                                                                     }}
                                                                 >
@@ -442,16 +305,6 @@ export default function ImageEditor(props: ImageEditorProps) {
     )
 }
 
-function chunk<T>(items: T[], size: number): T[][] {
-    const chunks: T[][] = []
-
-    for (let index = 0; index < items.length; index += size) {
-        chunks.push(items.slice(index, index + size))
-    }
-
-    return chunks
-}
-
 /** A control panel field, applied on Enter or blur, as Blade's inputs are. */
 function FieldInput({
     value,
@@ -498,8 +351,6 @@ type EngineProps = {
     source: string
     editorProps: ImageEditorProps
     initialRatio: number | undefined
-    outputType: string
-    outputName: string
     engine: React.MutableRefObject<Engine | null>
     onData: (data: Record<string, number>) => void
 }
@@ -508,15 +359,7 @@ type EngineProps = {
  * Filament's Cropper.js editor (`initEditor()` and `saveEditor()` of the FilePond component), with Blade's
  * options. The control panel's actions run their Cropper.js call on it, as their Alpine click handlers do.
  */
-function CropperEngine({
-    source,
-    editorProps,
-    initialRatio,
-    outputType,
-    outputName,
-    engine,
-    onData,
-}: EngineProps) {
+function CropperEngine({ source, editorProps, engine, onData }: EngineProps) {
     const image = useRef<HTMLImageElement>(null)
 
     useEffect(() => {
@@ -524,66 +367,8 @@ function CropperEngine({
             return
         }
 
-        const cropper = new Cropper(image.current, {
-            aspectRatio: initialRatio ?? Number.NaN,
-            autoCropArea: 1,
-            center: true,
-            cropBoxResizable: true,
-            guides: true,
-            highlight: true,
-            responsive: true,
-            toggleDragModeOnDblclick: true,
-            viewMode: editorProps.mode as Cropper.ViewMode,
-            wheelZoomRatio: 0.02,
-            crop: (event) =>
-                onData({
-                    x: event.detail.x,
-                    y: event.detail.y,
-                    width: event.detail.width,
-                    height: event.detail.height,
-                    rotate: event.detail.rotate,
-                }),
-        })
-
-        engine.current = {
-            run: (handler) => new Function('editor', handler)(cropper),
-            setAspectRatio: (ratio) => cropper.setAspectRatio(ratio),
-            setField: (key, value) =>
-                key === 'rotate'
-                    ? cropper.rotateTo(value)
-                    : cropper.setData({
-                          ...cropper.getData(true),
-                          [key]: value,
-                      }),
-            reset: () => cropper.reset(),
-            save: () =>
-                new Promise((resolve) => {
-                    let canvas = cropper.getCroppedCanvas({
-                        fillColor: editorProps.emptyFillColor ?? 'transparent',
-                        height: toNumber(editorProps.config.resizeHeight),
-                        width: toNumber(editorProps.config.resizeWidth),
-                        imageSmoothingEnabled: true,
-                        imageSmoothingQuality: 'high',
-                    })
-
-                    if (editorProps.hasCircleCropper) {
-                        canvas = roundedCanvas(canvas)
-                    }
-
-                    canvas.toBlob(
-                        (blob) =>
-                            resolve(
-                                blob
-                                    ? new File([blob], outputName, {
-                                          type: outputType,
-                                          lastModified: Date.now(),
-                                      })
-                                    : null,
-                            ),
-                        outputType,
-                    )
-                }),
-        }
+        const cropper = createCropperEngine(image.current, editorProps, onData)
+        engine.current = cropper
 
         return () => {
             cropper.destroy()
@@ -614,8 +399,6 @@ function UiSdkEngine({
     source,
     editorProps,
     initialRatio,
-    outputType,
-    outputName,
     engine,
     onData,
 }: EngineProps) {
@@ -624,92 +407,16 @@ function UiSdkEngine({
         initialRatio,
     )
     const [key, setKey] = useState(0)
-    const isFrame =
-        editorProps.isAvatar ||
-        editorProps.hasCircleCropper ||
-        editorProps.mode >= 2
+    const { isFrame, isRound } = imageEditorSetup(editorProps)
     const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
 
-    const shift = (dx: number, dy: number) => {
-        const crop = controller.getCrop()
-
-        if (crop) {
-            controller.setCrop({ ...crop, x: crop.x - dx, y: crop.y - dy })
-        }
-    }
-
-    engine.current = {
-        run: (handler) => {
-            const call = handler.replace(/\s/g, '')
-            const zoom = call.match(/^editor\.zoom\((-?[\d.]+)\)$/)
-            const move = call.match(/^editor\.move\((-?\d+),(-?\d+)\)$/)
-            const rotate = call.match(/^editor\.rotate\((-?\d+)\)$/)
-
-            if (zoom) {
-                controller.setZoom(controller.getZoom() + Number(zoom[1]))
-            } else if (call === 'editor.zoomTo(1)') {
-                controller.setZoom(1)
-            } else if (move) {
-                shift(Number(move[1]), Number(move[2]))
-            } else if (rotate) {
-                controller.rotate(Number(rotate[1]) < 0 ? -1 : 1)
-            } else if (call.startsWith('editor.scaleX(')) {
-                controller.flip('horizontal')
-            } else if (call.startsWith('editor.scaleY(')) {
-                controller.flip('vertical')
-            }
-        },
-        setAspectRatio: (ratio) =>
-            setAspectRatio(Number.isNaN(ratio) ? undefined : ratio),
-        setField: (field, value) => {
-            const crop = controller.getCrop()
-
-            if (!crop) {
-                return
-            }
-
-            if (field === 'rotate') {
-                const turns =
-                    (((Math.round(value / 90) -
-                        Math.round((crop.rotation ?? 0) / 90)) %
-                        4) +
-                        4) %
-                    4
-
-                for (let turn = 0; turn < turns; turn++) {
-                    controller.rotate(1)
-                }
-
-                return
-            }
-
-            controller.setCrop({ ...crop, [field]: value })
-        },
+    engine.current = createUiSdkEngine(controller, source, editorProps, {
+        setAspectRatio,
         reset: () => {
             setAspectRatio(initialRatio)
             setKey((current) => current + 1)
         },
-        save: async () => {
-            const crop = controller.getCrop()
-
-            if (!crop) {
-                return null
-            }
-
-            const file = await cropImage(source, crop, {
-                type: outputType as 'image/png',
-                width: toNumber(editorProps.config.resizeWidth),
-                height: toNumber(editorProps.config.resizeHeight),
-                shape: editorProps.hasCircleCropper ? 'circle' : undefined,
-                name: outputName,
-            })
-
-            return new File([file], outputName, {
-                type: file.type || outputType,
-                lastModified: Date.now(),
-            })
-        },
-    }
+    })
 
     const content: ReactNode = (
         <ImageCropperViewport className="fi-fo-file-upload-editor-cropper-viewport">
@@ -738,26 +445,12 @@ function UiSdkEngine({
             src={source}
             controller={controller}
             mode={isFrame ? 'frame' : 'box'}
-            shape={
-                editorProps.hasCircleCropper || editorProps.isAvatar
-                    ? 'circle'
-                    : 'rectangle'
-            }
-            aspectRatio={
-                editorProps.hasCircleCropper || editorProps.isAvatar
-                    ? (aspectRatio ?? 1)
-                    : aspectRatio
-            }
+            shape={isRound ? 'circle' : 'rectangle'}
+            aspectRatio={isRound ? (aspectRatio ?? 1) : aspectRatio}
             maxZoom={8}
             className="fi-fo-file-upload-editor-cropper"
             onCropChange={(crop: Required<ImageCrop>) =>
-                onData({
-                    x: crop.x,
-                    y: crop.y,
-                    width: crop.width,
-                    height: crop.height,
-                    rotate: crop.rotation,
-                })
+                onData(cropFields(crop))
             }
         >
             {content}
