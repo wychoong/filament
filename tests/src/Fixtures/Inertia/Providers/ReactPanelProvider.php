@@ -27,6 +27,7 @@ use Filament\Tests\Fixtures\Inertia\Pages\ReorderingPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SearchableColumnsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SmallFieldsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\SpikePage;
+use Filament\Tests\Fixtures\Inertia\Pages\TableSelectPage;
 use Filament\Tests\Fixtures\Inertia\Pages\TabsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\UploadsPage;
 use Filament\Tests\Fixtures\Inertia\Resources\Posts\PostResource;
@@ -92,6 +93,7 @@ class ReactPanelProvider extends PanelProvider
                 SpikePage::class,
                 TabsPage::class,
                 UploadsPage::class,
+                TableSelectPage::class,
             ])
             ->middleware([
                 EncryptCookies::class,

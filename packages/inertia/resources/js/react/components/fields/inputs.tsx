@@ -1,3 +1,4 @@
+import { tableSelectComponents } from './table-select.tsx'
 import { Switch } from '@ui-sdk/react/switch'
 import { useEffect, useRef, useState } from 'react'
 import { applyMask } from '../../../core/mask.ts'
@@ -286,6 +287,7 @@ export function Toggle({ node }: FilamentComponentProps) {
 
 export const fieldComponents = {
     ...fileUploadComponents,
+    ...tableSelectComponents,
     ...itemsFieldComponents,
     'filament-forms::components.checkbox-list': CheckboxList,
     'filament-forms::components.color-picker': ColorPicker,

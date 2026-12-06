@@ -3,6 +3,7 @@
 namespace Filament\Inertia\Hosts;
 
 use Filament\Support\Hosts\HostContext;
+use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use LogicException;
 
@@ -35,8 +36,10 @@ class HostLifecycle
      * @param  class-string  $class
      * @param  array<string, mixed>  $parameters
      * @param  array<string, mixed>  $properties
+     * @param  ?Request  $queryString  where the host's query string state is read from, when not the request's own URL
+     *                                 (a table select's table, whose state the browser sends in the request body)
      */
-    public function mount(string $class, array $parameters = [], bool $isEmbedded = false, string $queryStringPrefix = '', array $properties = []): object
+    public function mount(string $class, array $parameters = [], bool $isEmbedded = false, string $queryStringPrefix = '', array $properties = [], ?Request $queryString = null): object
     {
         $host = app($class);
 
@@ -61,7 +64,7 @@ class HostLifecycle
         $this->callTraitHook($host, 'initialize');
 
         // As Livewire initialises `#[Url]` properties, before the `mount` hooks read them.
-        app(QueryStringState::class)->apply($host, request(), $queryStringPrefix);
+        app(QueryStringState::class)->apply($host, $queryString ?? request(), $queryStringPrefix);
 
         $this->callHook($host, 'mount', $parameters);
         $this->callTraitHook($host, 'mount', $parameters);

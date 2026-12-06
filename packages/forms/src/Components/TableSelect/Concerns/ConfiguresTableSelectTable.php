@@ -1,0 +1,110 @@
+<?php
+
+namespace Filament\Forms\Components\TableSelect\Concerns;
+
+use Filament\Support\Components\Attributes\Unexposed;
+use Filament\Support\Services\RelationshipJoiner;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\MorphToMany;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Builder;
+use LogicException;
+
+/**
+ * The table of a `TableSelect` field, configured from the field's table configuration class and limited to the
+ * field's relationship: the behaviour of the host each driver builds for the field (Livewire's nested
+ * `TableSelectLivewireComponent`, the Inertia driver's `TableSelectHost`). The using class declares the
+ * properties the field passes: `$isDisabled`, `$shouldIgnoreRelatedRecords`, `$maxSelectableRecords`, `$model`,
+ * `$record`, `$relationshipName`, `$tableConfiguration` (base64), `$tableArguments` and `$state`, and its `table()`
+ * calls `configureTableSelectTable()` (a trait method cannot replace `InteractsWithTable::table()` without an
+ * `insteadof` in every using class).
+ */
+trait ConfiguresTableSelectTable
+{
+    #[Unexposed]
+    public function configureTableSelectTable(Table $table): Table
+    {
+        $tableConfiguration = base64_decode($this->tableConfiguration);
+
+        if (! class_exists($tableConfiguration)) {
+            throw new LogicException("Table configuration class [{$tableConfiguration}] does not exist.");
+        }
+
+        if (! method_exists($tableConfiguration, 'configure')) {
+            throw new LogicException("Table configuration class [{$tableConfiguration}] does not have a [configure(Table \$table): Table] method.");
+        }
+
+        $tableConfiguration::configure($table);
+
+        $table
+            ->readOnly()
+            ->selectable()
+            ->trackDeselectedRecords(false)
+            ->currentSelectionLivewireProperty('state')
+            ->maxSelectableRecords(is_array($this->state) ? $this->maxSelectableRecords : 1)
+            ->deselectAllRecordsWhenFiltered(false)
+            ->disabledSelection($this->isDisabled)
+            ->persistInSession(false)
+            ->arguments($this->getTableArguments());
+
+        if (filled($this->relationshipName)) {
+            $table->query(function (): EloquentBuilder {
+                $relationship = Relation::noConstraints(fn (): Relation => ($this->record ??= app($this->model))->{$this->relationshipName}());
+
+                $relationshipQuery = app(RelationshipJoiner::class)->prepareQueryForNoConstraints($relationship);
+
+                if (! ($relationship instanceof BelongsToMany)) {
+                    return $relationshipQuery;
+                }
+
+                if ($this->shouldIgnoreRelatedRecords) {
+                    $relationshipQuery->whereNotExists(function (Builder $query) use ($relationship): void {
+                        $query
+                            ->select($relationship->getConnection()->raw(1))
+                            ->from($relationship->getTable())
+                            ->whereColumn(
+                                $relationship->getQualifiedRelatedPivotKeyName(),
+                                $relationship->getQualifiedRelatedKeyName(),
+                            )
+                            ->where(
+                                $relationship->getQualifiedForeignPivotKeyName(),
+                                $this->record->getAttribute($relationship->getParentKeyName()),
+                            );
+
+                        if ($relationship instanceof MorphToMany) {
+                            $query->where(
+                                $relationship->qualifyPivotColumn($relationship->getMorphType()),
+                                $relationship->getMorphClass(),
+                            );
+                        }
+                    });
+
+                    return $relationshipQuery;
+                }
+
+                $relationshipBaseQuery = $relationshipQuery->getQuery();
+
+                if (blank($relationshipBaseQuery->joins ?? [])) {
+                    return $relationshipQuery;
+                }
+
+                array_shift($relationshipBaseQuery->joins);
+
+                return $relationshipQuery;
+            });
+        }
+
+        return $table;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    #[Unexposed]
+    public function getTableArguments(): array
+    {
+        return $this->tableArguments;
+    }
+}

@@ -4,9 +4,11 @@ namespace Filament\Forms\Components;
 
 use Closure;
 use Filament\Forms\Components\TableSelect\Livewire\TableSelectLivewireComponent;
+use Filament\Forms\Components\TableSelect\TableSelectTables;
 use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\StateCasts\OptionsArrayStateCast;
 use Filament\Schemas\Components\StateCasts\OptionStateCast;
+use Filament\Support\Components\Attributes\Exposed;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Hosts\Hosts;
 use Filament\Support\Services\RelationshipJoiner;
@@ -50,6 +52,61 @@ class TableSelect extends Field implements HasEmbeddedView
         parent::setUp();
 
         $this->prohibited(static fn (TableSelect $component): bool => filled($component->getRawState()) && blank($component->getState()));
+
+        // Front-end drivers other than Livewire refuse a selection naming a record the table's own query does not return.
+        $this->rule(static fn (TableSelect $component): Closure => TableSelectTables::makeSelectionRule(
+            $component,
+            fn (): array => $component->getTableHostProperties(),
+        ));
+    }
+
+    /**
+     * The properties of the host a driver builds for the field's table: Livewire's nested component, or the Inertia
+     * driver's `TableSelectHost`. They come from the field's configuration only.
+     *
+     * @return array<string, mixed>
+     */
+    public function getTableHostProperties(): array
+    {
+        return [
+            'isDisabled' => $this->isDisabled(),
+            'maxSelectableRecords' => $this->getMaxItems(),
+            'model' => $this->getModel(),
+            'record' => $this->getRecord(),
+            'relationshipName' => $this->getRelationshipName(),
+            'shouldIgnoreRelatedRecords' => $this->shouldIgnoreRelatedRecords(),
+            'tableConfiguration' => base64_encode($this->getTableConfiguration()),
+            'tableArguments' => $this->getTableArguments(),
+            // Only whether the selection is a list matters to the table (`maxSelectableRecords()`).
+            'state' => $this->isMultiple() ? [] : null,
+        ];
+    }
+
+    /**
+     * The field's table for a front end that renders it itself (the Inertia driver), with the table's search, sort,
+     * filters, page and records per page given by the browser; `null` under Livewire, which renders a nested component.
+     *
+     * @param  array<string, mixed>  $tableState
+     * @return ?array<string, mixed>
+     */
+    #[Exposed]
+    public function getTableForJs(array $tableState = []): ?array
+    {
+        return TableSelectTables::serialize($this, $this->getTableHostProperties(), $tableState);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        return [
+            ...parent::getFrontendProps(),
+            'isMultiple' => $this->isMultiple(),
+            'maxItems' => $this->getMaxItems(),
+            'extraAttributes' => $this->getExtraAttributes(),
+            'table' => $this->getTableForJs(),
+        ];
     }
 
     public function tableConfiguration(string | Closure $tableConfiguration): static

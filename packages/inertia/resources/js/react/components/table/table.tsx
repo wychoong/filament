@@ -295,12 +295,29 @@ export function RenderHook({ node }: FilamentComponentProps) {
 }
 
 /**
+ * What a table whose state is kept by its owner (a table select field) does instead of visiting URLs: its search,
+ * sort, filters, page and records per page change through `visit()` (keyed by the table's query string names), it
+ * reloads through `reload()`, and its selection is `selected` (a field's state) rather than the page's bulk selection.
+ */
+export type TableController = {
+    visit: (changes: Record<string, QueryValue | undefined>) => void
+    reload: (onFinish: () => void) => void
+    selected: string[]
+    setSelected: (keys: string[]) => void
+    /** Selection is shown even without bulk actions; at most this many records (`1` makes it a single choice). */
+    maxSelectable?: number | null
+    isSelectionDisabled?: boolean
+}
+
+/**
  * A table with the same markup as `Table::toHtml()`. Search, sort, filters and pagination live in the
- * query string; changing them reloads only the `table` prop.
+ * query string; changing them reloads only the `table` prop. A table given a `controller` takes its state and
+ * selection from it instead, and never touches the URL.
  */
 export function Table({
     table,
     isEmbedded = false,
+    controller,
 }: {
     table: TableNode
     /**
@@ -309,15 +326,47 @@ export function Table({
      * its own, as its state path (`tableDeferredFilters`) is the same as the page table's.
      */
     isEmbedded?: boolean
+    controller?: TableController
 }) {
-    const { selectedTableRecords, setSelectedTableRecords, reloadPage } =
-        usePage()
-    const selected = selectedTableRecords as string[]
+    const page = usePage()
+    const { reloadPage } = page
+    const maxSelectable = controller?.maxSelectable ?? null
+    const selected = (controller?.selected ??
+        page.selectedTableRecords) as string[]
+    const setSelectedTableRecords = (keys: string[]) => {
+        if (!controller) {
+            page.setSelectedTableRecords(keys)
+
+            return
+        }
+
+        if (controller.isSelectionDisabled) {
+            return
+        }
+
+        // A single choice keeps the record chosen last; a limited one refuses records past the limit.
+        controller.setSelected(
+            maxSelectable === 1
+                ? keys.filter((key) => !selected.includes(key)).slice(-1)
+                : maxSelectable !== null
+                  ? keys.slice(0, Math.max(maxSelectable, selected.length))
+                  : keys,
+        )
+    }
 
     const visit = (
         changes: Record<string, QueryValue | undefined>,
         shouldResetPage = true,
     ) => {
+        if (controller) {
+            controller.visit({
+                ...changes,
+                ...(shouldResetPage ? { [table.queryString.page]: null } : {}),
+            })
+
+            return
+        }
+
         const url = tableUrl(window.location.href, {
             ...changes,
             ...(shouldResetPage ? { [table.queryString.page]: null } : {}),
@@ -365,19 +414,21 @@ export function Table({
     const reordering = table.reordering ?? null
     const isReordering = Boolean(reordering?.isReordering)
     // While reordering, records are neither selected nor acted on, as in Blade.
-    const isSelectionEnabled = table.selection.isEnabled && !isReordering
+    const isSelectionEnabled =
+        (Boolean(controller) || table.selection.isEnabled) && !isReordering
     const hasRecordActions = table.hasRecordActions && !isReordering
 
-    const pageCheckbox = (
-        <input
-            type="checkbox"
-            autoComplete="off"
-            aria-label={table.selection.pageCheckboxLabel}
-            className="fi-ta-page-checkbox fi-checkbox-input"
-            checked={isPageSelected}
-            onChange={togglePage}
-        />
-    )
+    const pageCheckbox =
+        controller && maxSelectable !== null ? null : (
+            <input
+                type="checkbox"
+                autoComplete="off"
+                aria-label={table.selection.pageCheckboxLabel}
+                className="fi-ta-page-checkbox fi-checkbox-input"
+                checked={isPageSelected}
+                onChange={togglePage}
+            />
+        )
     const grouping = table.grouping ?? null
     const columnManager = table.columnManager ?? null
     const hasHeaderToolbar =
@@ -402,6 +453,12 @@ export function Table({
     const tableContext: TableContextValue = {
         host: table.host ?? {},
         reload: (onFinish) => {
+            if (controller) {
+                controller.reload(onFinish)
+
+                return
+            }
+
             if (isEmbedded) {
                 reloadPage(window.location.href, onFinish)
 
@@ -563,7 +620,10 @@ export function Table({
                                         {table.filters && (
                                             <FiltersScope
                                                 filters={table.filters}
-                                                isScoped={isEmbedded}
+                                                isScoped={
+                                                    isEmbedded ||
+                                                    Boolean(controller)
+                                                }
                                             >
                                                 <FiltersDropdown
                                                     filters={table.filters}
@@ -890,6 +950,9 @@ export function Table({
                                                                                         record.key
                                                                                     }
                                                                                     className="fi-ta-record-checkbox fi-checkbox-input"
+                                                                                    disabled={Boolean(
+                                                                                        controller?.isSelectionDisabled,
+                                                                                    )}
                                                                                     checked={selected.includes(
                                                                                         record.key,
                                                                                     )}

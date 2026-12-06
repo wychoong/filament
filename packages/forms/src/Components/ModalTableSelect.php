@@ -5,6 +5,7 @@ namespace Filament\Forms\Components;
 use BackedEnum;
 use Closure;
 use Filament\Actions\Action;
+use Filament\Forms\Components\TableSelect\TableSelectTables;
 use Filament\Forms\View\FormsIconAlias;
 use Filament\Schemas\Components\StateCasts\Contracts\StateCast;
 use Filament\Schemas\Components\StateCasts\OptionsArrayStateCast;
@@ -12,6 +13,7 @@ use Filament\Schemas\Components\StateCasts\OptionStateCast;
 use Filament\Support\Components\Contracts\HasEmbeddedView;
 use Filament\Support\Enums\IconPosition;
 use Filament\Support\Facades\FilamentIcon;
+use Filament\Support\Frontend\Frontend;
 use Filament\Support\Icons\Heroicon;
 use Filament\Support\Services\RelationshipJoiner;
 use Filament\Support\View\ComponentAttributeBag as FilamentComponentAttributeBag;
@@ -88,6 +90,13 @@ class ModalTableSelect extends Field implements HasEmbeddedView
         $this->registerActions([
             fn (ModalTableSelect $component): Action => $component->getSelectAction(),
         ]);
+
+        // Front-end drivers other than Livewire refuse a selection naming a record the table's own query does not
+        // return, the table being the modal's `TableSelect` as `tableSelect()` configures it.
+        $this->rule(static fn (ModalTableSelect $component): Closure => TableSelectTables::makeSelectionRule(
+            $component,
+            fn (): array => $component->getTableSelect()->container($component->getContainer())->getTableHostProperties(),
+        ));
     }
 
     public function tableSelect(?Closure $callback): static
@@ -1021,6 +1030,33 @@ class ModalTableSelect extends Field implements HasEmbeddedView
         </div>
 
         <?php return $this->wrapEmbeddedHtml(ob_get_clean(), labelTag: 'div');
+    }
+
+    /**
+     * The selected records' labels, the placeholder and the select action, as `toEmbeddedHtml()` renders them. The
+     * action opens the modal with the `TableSelect` through the page's action requests.
+     *
+     * @return array<string, mixed>
+     */
+    protected function getFrontendProps(): array
+    {
+        $isMultiple = $this->isMultiple();
+        $isDisabled = $this->isDisabled();
+
+        return [
+            ...parent::getFrontendProps(),
+            'isMultiple' => $isMultiple,
+            'hasBadges' => $this->hasBadges(),
+            'badgeClass' => (new FilamentComponentAttributeBag)
+                ->class(['fi-badge', 'fi-size-md'])
+                ->color(BadgeComponent::class, $this->getBadgeColor() ?? 'primary')
+                ->get('class'),
+            'optionLabel' => $isMultiple ? null : Frontend::text($this->getOptionLabel()),
+            'optionLabels' => $isMultiple ? array_values(array_map(fn (string | Htmlable $label): mixed => Frontend::text($label), $this->getOptionLabels())) : [],
+            'placeholder' => Frontend::text($this->getPlaceholder()),
+            'extraAttributes' => $this->getExtraAttributes(),
+            'selectAction' => $isDisabled ? null : $this->getAction('select')?->toFrontendArray(),
+        ];
     }
 
     /**
