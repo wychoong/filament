@@ -1,11 +1,5 @@
 import { Link } from '@inertiajs/react'
-import {
-    Fragment,
-    useState,
-    type ComponentType,
-    type ReactNode,
-    type RefObject,
-} from 'react'
+import { Fragment, useState, type ComponentType, type ReactNode } from 'react'
 import type { ComponentNode } from '../../../core/types.ts'
 import { usePage } from '../../context.tsx'
 import {
@@ -13,6 +7,12 @@ import {
     type FilamentComponentProps,
 } from '../../registry.tsx'
 import { classNames, isFilled, parseStyle } from '../../utilities.tsx'
+import {
+    SortableItem,
+    SortableList,
+    type SortableItemState,
+    type SortableListProps,
+} from '../../sortable.tsx'
 import { Action } from '../actions/action.tsx'
 import { Icon } from '../icon.tsx'
 import { MissingView } from '../missing.tsx'
@@ -344,6 +344,7 @@ export function GridRecord({
     isGroupCollapsed,
     isReordering,
     reorderControls,
+    sortable,
     onToggleSelected,
 }: {
     record: LayoutRecordNode
@@ -353,6 +354,7 @@ export function GridRecord({
     isGroupCollapsed: boolean
     isReordering: boolean
     reorderControls?: ReactNode
+    sortable?: SortableItemState
     onToggleSelected: () => void
 }) {
     const { mountAction } = usePage()
@@ -400,9 +402,13 @@ export function GridRecord({
 
     return (
         <div
+            ref={sortable?.itemRef}
+            style={sortable?.itemStyle}
+            {...sortable?.pointerListeners}
             role="listitem"
             data-sortable-item={isReordering ? record.key : undefined}
             className={classNames(record.class, {
+                'fi-sortable-ghost': Boolean(sortable?.isDragging),
                 'fi-ta-record-with-content-prefix':
                     isReordering || record.isSelectable,
                 'fi-ta-record-with-content-suffix': Boolean(collapsible),
@@ -480,7 +486,7 @@ export function GridRecords({
     renderReorderControls,
     renderGroupCheckbox,
     onToggleRecord,
-    listRef,
+    sortableList,
 }: {
     layout: ColumnsLayoutNode
     records: LayoutRecordNode[]
@@ -497,10 +503,11 @@ export function GridRecords({
     renderReorderControls?: (
         record: LayoutRecordNode,
         index: number,
+        sortable: SortableItemState,
     ) => ReactNode
     renderGroupCheckbox?: (record: LayoutRecordNode) => ReactNode
     onToggleRecord: (key: string) => void
-    listRef?: RefObject<HTMLDivElement | null>
+    sortableList?: Omit<SortableListProps, 'children'>
 }) {
     const columnsByName = Object.fromEntries(
         columns.map((column) => [column.name, column]),
@@ -508,51 +515,67 @@ export function GridRecords({
 
     return (
         <div
-            ref={listRef}
             role="list"
             aria-label={layout.label}
             className={layout.content.class ?? undefined}
             style={parseStyle(layout.content.style)}
         >
-            {records.map((record, index) => (
-                <Fragment key={record.key}>
-                    {record.groupHeader && (
-                        <GridGroupHeader
-                            header={record.groupHeader}
-                            collapseIcon={collapseIcon}
-                            isCollapsed={collapsedGroups.isCollapsed(
-                                record.groupTitle ?? null,
-                            )}
-                            onToggle={() =>
-                                collapsedGroups.toggle(
+            <SortableList
+                ids={records.map((record) => record.key)}
+                isEnabled={false}
+                onReorder={() => {}}
+                {...sortableList}
+            >
+                {records.map((record, index) => (
+                    <Fragment key={record.key}>
+                        {record.groupHeader && (
+                            <GridGroupHeader
+                                header={record.groupHeader}
+                                collapseIcon={collapseIcon}
+                                isCollapsed={collapsedGroups.isCollapsed(
                                     record.groupTitle ?? null,
-                                )
-                            }
-                            checkbox={renderGroupCheckbox?.(record)}
-                        />
-                    )}
-                    {!isGroupsOnly && (
-                        <GridRecord
-                            record={record}
-                            layout={layout}
-                            columns={columnsByName}
-                            isSelected={selected.includes(record.key)}
-                            isGroupCollapsed={
-                                isGroupCollapsible &&
-                                collapsedGroups.isCollapsed(
-                                    record.groupTitle ?? null,
-                                )
-                            }
-                            isReordering={isReordering}
-                            reorderControls={renderReorderControls?.(
-                                record,
-                                index,
-                            )}
-                            onToggleSelected={() => onToggleRecord(record.key)}
-                        />
-                    )}
-                </Fragment>
-            ))}
+                                )}
+                                onToggle={() =>
+                                    collapsedGroups.toggle(
+                                        record.groupTitle ?? null,
+                                    )
+                                }
+                                checkbox={renderGroupCheckbox?.(record)}
+                            />
+                        )}
+                        {!isGroupsOnly && (
+                            <SortableItem id={record.key}>
+                                {(sortable) => (
+                                    <GridRecord
+                                        sortable={sortable}
+                                        record={record}
+                                        layout={layout}
+                                        columns={columnsByName}
+                                        isSelected={selected.includes(
+                                            record.key,
+                                        )}
+                                        isGroupCollapsed={
+                                            isGroupCollapsible &&
+                                            collapsedGroups.isCollapsed(
+                                                record.groupTitle ?? null,
+                                            )
+                                        }
+                                        isReordering={isReordering}
+                                        reorderControls={renderReorderControls?.(
+                                            record,
+                                            index,
+                                            sortable,
+                                        )}
+                                        onToggleSelected={() =>
+                                            onToggleRecord(record.key)
+                                        }
+                                    />
+                                )}
+                            </SortableItem>
+                        )}
+                    </Fragment>
+                ))}
+            </SortableList>
         </div>
     )
 }

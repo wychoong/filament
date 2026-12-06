@@ -26,6 +26,11 @@ import {
     textProps,
 } from '../../utilities.tsx'
 import { Action } from '../actions/action.tsx'
+import {
+    SortableItem,
+    SortableList,
+    type SortableItemState,
+} from '../../sortable.tsx'
 import { Icon } from '../icon.tsx'
 import { MissingView } from '../missing.tsx'
 import { Schema } from '../schema.tsx'
@@ -407,13 +412,11 @@ export function Table({
         },
     }
 
-    const recordsRef = useRef<HTMLTableSectionElement>(null)
-    const gridRecordsRef = useRef<HTMLDivElement>(null)
     const reorder = useRecordReordering({
         reordering,
         records: table.records,
         host: table.host ?? {},
-        containerRef: table.columnsLayout ? gridRecordsRef : recordsRef,
+        strategy: table.columnsLayout ? 'grid' : 'vertical',
         reload: tableContext.reload,
     })
     const records = reorder.orderedRecords
@@ -431,6 +434,7 @@ export function Table({
     const renderReorderControls = (
         record: { key: string; reorderLabel?: string | null },
         index: number,
+        sortable: SortableItemState,
     ) =>
         reordering && (
             <ReorderControls
@@ -438,8 +442,7 @@ export function Table({
                 record={record}
                 position={index + 1}
                 count={records.length}
-                isSaving={reorder.isSaving}
-                onMove={(direction) => reorder.move(record.key, direction)}
+                sortable={sortable}
             />
         )
 
@@ -707,7 +710,7 @@ export function Table({
                                                 record.groupHeader,
                                             )
                                         }
-                                        listRef={gridRecordsRef}
+                                        sortableList={reorder.sortableList}
                                         onToggleRecord={toggleRecord}
                                     />
                                 </>
@@ -778,175 +781,193 @@ export function Table({
                                         </tr>
                                     </thead>
 
-                                    <tbody
-                                        ref={recordsRef}
-                                        className="fi-ta-records"
-                                    >
-                                        {records.map((record, index) => (
-                                            <Fragment key={record.key}>
-                                                {record.groupSummaryBefore && (
-                                                    <SummaryRow
-                                                        row={
-                                                            record.groupSummaryBefore
-                                                        }
-                                                        hasSelection={
-                                                            isSelectionEnabled ||
-                                                            isReordering
-                                                        }
-                                                        hasRecordActions={
-                                                            hasRecordActions
-                                                        }
-                                                    />
-                                                )}
-                                                {record.groupHeader && (
-                                                    <GroupHeaderRow
-                                                        header={
-                                                            record.groupHeader
-                                                        }
-                                                        colSpan={
-                                                            rowColumnsCount
-                                                        }
-                                                        hasSelection={
-                                                            isSelectionEnabled ||
-                                                            isReordering
-                                                        }
-                                                        collapseIcon={
-                                                            grouping?.collapseIcon ??
-                                                            null
-                                                        }
-                                                        isCollapsed={collapsedGroups.isCollapsed(
-                                                            record.groupTitle ??
-                                                                null,
-                                                        )}
-                                                        onToggle={() =>
-                                                            collapsedGroups.toggle(
+                                    <tbody className="fi-ta-records">
+                                        <SortableList {...reorder.sortableList}>
+                                            {records.map((record, index) => (
+                                                <Fragment key={record.key}>
+                                                    {record.groupSummaryBefore && (
+                                                        <SummaryRow
+                                                            row={
+                                                                record.groupSummaryBefore
+                                                            }
+                                                            hasSelection={
+                                                                isSelectionEnabled ||
+                                                                isReordering
+                                                            }
+                                                            hasRecordActions={
+                                                                hasRecordActions
+                                                            }
+                                                        />
+                                                    )}
+                                                    {record.groupHeader && (
+                                                        <GroupHeaderRow
+                                                            header={
+                                                                record.groupHeader
+                                                            }
+                                                            colSpan={
+                                                                rowColumnsCount
+                                                            }
+                                                            hasSelection={
+                                                                isSelectionEnabled ||
+                                                                isReordering
+                                                            }
+                                                            collapseIcon={
+                                                                grouping?.collapseIcon ??
+                                                                null
+                                                            }
+                                                            isCollapsed={collapsedGroups.isCollapsed(
                                                                 record.groupTitle ??
                                                                     null,
-                                                            )
-                                                        }
-                                                        checkbox={renderGroupCheckbox(
-                                                            record.groupHeader,
-                                                        )}
-                                                    />
-                                                )}
-                                                {!grouping?.isGroupsOnly && (
-                                                    <tr
-                                                        className={classNames(
-                                                            record.class,
-                                                            {
-                                                                'fi-selected':
-                                                                    selected.includes(
-                                                                        record.key,
-                                                                    ),
-                                                                'fi-collapsed':
-                                                                    Boolean(
-                                                                        grouping?.isCollapsible,
-                                                                    ) &&
-                                                                    collapsedGroups.isCollapsed(
-                                                                        record.groupTitle ??
-                                                                            null,
-                                                                    ),
-                                                            },
-                                                        )}
-                                                        data-sortable-item={
-                                                            isReordering
-                                                                ? record.key
-                                                                : undefined
-                                                        }
-                                                    >
-                                                        {isReordering && (
-                                                            <td className="fi-ta-cell">
-                                                                {renderReorderControls(
-                                                                    record,
-                                                                    index,
-                                                                )}
-                                                            </td>
-                                                        )}
-                                                        {isSelectionEnabled && (
-                                                            <td className="fi-ta-cell fi-ta-selection-cell">
-                                                                {record.isSelectable && (
-                                                                    <input
-                                                                        type="checkbox"
-                                                                        autoComplete="off"
-                                                                        aria-label={
-                                                                            record.checkboxLabel
-                                                                        }
-                                                                        value={
-                                                                            record.key
-                                                                        }
-                                                                        className="fi-ta-record-checkbox fi-checkbox-input"
-                                                                        checked={selected.includes(
-                                                                            record.key,
-                                                                        )}
-                                                                        onChange={() =>
-                                                                            toggleRecord(
-                                                                                record.key,
-                                                                            )
-                                                                        }
-                                                                    />
-                                                                )}
-                                                            </td>
-                                                        )}
-
-                                                        {record.cells.map(
-                                                            (cell, index) => (
-                                                                <td
-                                                                    key={
-                                                                        cell.name
+                                                            )}
+                                                            onToggle={() =>
+                                                                collapsedGroups.toggle(
+                                                                    record.groupTitle ??
+                                                                        null,
+                                                                )
+                                                            }
+                                                            checkbox={renderGroupCheckbox(
+                                                                record.groupHeader,
+                                                            )}
+                                                        />
+                                                    )}
+                                                    {!grouping?.isGroupsOnly && (
+                                                        <SortableItem
+                                                            id={record.key}
+                                                        >
+                                                            {(sortable) => (
+                                                                <tr
+                                                                    ref={
+                                                                        sortable.itemRef
                                                                     }
-                                                                    className={
-                                                                        cell.class ??
-                                                                        undefined
+                                                                    style={
+                                                                        sortable.itemStyle
                                                                     }
-                                                                    style={parseStyle(
-                                                                        cell.style,
-                                                                    )}
-                                                                >
-                                                                    <Cell
-                                                                        cell={
-                                                                            cell
-                                                                        }
-                                                                        column={
-                                                                            table
-                                                                                .columns[
-                                                                                index
-                                                                            ]
-                                                                        }
-                                                                    />
-                                                                </td>
-                                                            ),
-                                                        )}
-
-                                                        {hasRecordActions && (
-                                                            <td className="fi-ta-cell">
-                                                                <div
+                                                                    {...sortable.pointerListeners}
                                                                     className={classNames(
-                                                                        'fi-ta-actions',
-                                                                        table.recordActionsAlignment,
+                                                                        record.class,
+                                                                        {
+                                                                            'fi-sortable-ghost':
+                                                                                sortable.isDragging,
+                                                                            'fi-selected':
+                                                                                selected.includes(
+                                                                                    record.key,
+                                                                                ),
+                                                                            'fi-collapsed':
+                                                                                Boolean(
+                                                                                    grouping?.isCollapsible,
+                                                                                ) &&
+                                                                                collapsedGroups.isCollapsed(
+                                                                                    record.groupTitle ??
+                                                                                        null,
+                                                                                ),
+                                                                        },
                                                                     )}
+                                                                    data-sortable-item={
+                                                                        isReordering
+                                                                            ? record.key
+                                                                            : undefined
+                                                                    }
                                                                 >
-                                                                    {record.actions.map(
+                                                                    {isReordering && (
+                                                                        <td className="fi-ta-cell">
+                                                                            {renderReorderControls(
+                                                                                record,
+                                                                                index,
+                                                                                sortable,
+                                                                            )}
+                                                                        </td>
+                                                                    )}
+                                                                    {isSelectionEnabled && (
+                                                                        <td className="fi-ta-cell fi-ta-selection-cell">
+                                                                            {record.isSelectable && (
+                                                                                <input
+                                                                                    type="checkbox"
+                                                                                    autoComplete="off"
+                                                                                    aria-label={
+                                                                                        record.checkboxLabel
+                                                                                    }
+                                                                                    value={
+                                                                                        record.key
+                                                                                    }
+                                                                                    className="fi-ta-record-checkbox fi-checkbox-input"
+                                                                                    checked={selected.includes(
+                                                                                        record.key,
+                                                                                    )}
+                                                                                    onChange={() =>
+                                                                                        toggleRecord(
+                                                                                            record.key,
+                                                                                        )
+                                                                                    }
+                                                                                />
+                                                                            )}
+                                                                        </td>
+                                                                    )}
+
+                                                                    {record.cells.map(
                                                                         (
-                                                                            action,
+                                                                            cell,
+                                                                            index,
                                                                         ) => (
-                                                                            <Action
+                                                                            <td
                                                                                 key={
-                                                                                    action.key ??
-                                                                                    action.type
+                                                                                    cell.name
                                                                                 }
-                                                                                node={
-                                                                                    action
+                                                                                className={
+                                                                                    cell.class ??
+                                                                                    undefined
                                                                                 }
-                                                                            />
+                                                                                style={parseStyle(
+                                                                                    cell.style,
+                                                                                )}
+                                                                            >
+                                                                                <Cell
+                                                                                    cell={
+                                                                                        cell
+                                                                                    }
+                                                                                    column={
+                                                                                        table
+                                                                                            .columns[
+                                                                                            index
+                                                                                        ]
+                                                                                    }
+                                                                                />
+                                                                            </td>
                                                                         ),
                                                                     )}
-                                                                </div>
-                                                            </td>
-                                                        )}
-                                                    </tr>
-                                                )}
-                                            </Fragment>
-                                        ))}
+
+                                                                    {hasRecordActions && (
+                                                                        <td className="fi-ta-cell">
+                                                                            <div
+                                                                                className={classNames(
+                                                                                    'fi-ta-actions',
+                                                                                    table.recordActionsAlignment,
+                                                                                )}
+                                                                            >
+                                                                                {record.actions.map(
+                                                                                    (
+                                                                                        action,
+                                                                                    ) => (
+                                                                                        <Action
+                                                                                            key={
+                                                                                                action.key ??
+                                                                                                action.type
+                                                                                            }
+                                                                                            node={
+                                                                                                action
+                                                                                            }
+                                                                                        />
+                                                                                    ),
+                                                                                )}
+                                                                            </div>
+                                                                        </td>
+                                                                    )}
+                                                                </tr>
+                                                            )}
+                                                        </SortableItem>
+                                                    )}
+                                                </Fragment>
+                                            ))}
+                                        </SortableList>
                                         {(table.summaryRows ?? []).map(
                                             (row, index) => (
                                                 <SummaryRow

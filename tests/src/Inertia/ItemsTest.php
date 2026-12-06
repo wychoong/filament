@@ -3,6 +3,7 @@
 use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tests\Fixtures\Models\User;
 use Filament\Tests\Inertia\ActionRequests;
+use Filament\Tests\Inertia\BrowserPointer;
 use Filament\Tests\Inertia\InertiaTestCase;
 use Illuminate\Support\Facades\Artisan;
 use Inertia\Testing\AssertableInertia;
@@ -166,5 +167,31 @@ it('adds, edits, clones, collapses and deletes items in the browser', function (
         ->assertCount('.fi-fo-builder-item', 2)
         ->assertSee('Paragraph 2')
         ->screenshot(filename: 'inertia-items', fullPage: true)
+        ->assertNoJavaScriptErrors();
+})->group('browser');
+
+it('reorders repeater items by dragging the handle and with the keyboard in the browser', function (): void {
+    Artisan::call('filament:assets');
+
+    $items = '[id="form.members"] > .fi-fo-repeater-items > .fi-fo-repeater-item';
+    $labels = "Array.from(document.querySelectorAll('{$items} .fi-fo-repeater-item-header-label')).map((label) => label.textContent.trim()).join(',')";
+
+    $page = visit('/react/items')
+        ->assertSee('Zep')
+        ->assertPresent("{$items} [aria-roledescription=\"sortable\"]")
+        ->assertScript($labels, 'Dan,Zep');
+
+    BrowserPointer::drag($page, "{$items}:nth-child(2) [aria-roledescription=\"sortable\"]", "{$items}:nth-child(1) .fi-fo-repeater-item-header", offsetY: -10);
+
+    $page->assertScript($labels, 'Zep,Dan');
+
+    // The handle's button picks the item up with Space, the arrow keys move it, and Space drops it.
+    $page->keys("{$items}:nth-child(2) [aria-roledescription=\"sortable\"]", ['Space'])
+        ->wait(0.5)
+        ->keys("{$items}:nth-child(2) [aria-roledescription=\"sortable\"]", ['ArrowUp'])
+        ->wait(0.5)
+        ->keys("{$items}:nth-child(2) [aria-roledescription=\"sortable\"]", ['Space'])
+        ->wait(0.5)
+        ->assertScript($labels, 'Dan,Zep')
         ->assertNoJavaScriptErrors();
 })->group('browser');

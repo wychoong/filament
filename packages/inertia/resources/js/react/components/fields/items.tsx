@@ -1,5 +1,5 @@
 import { Popover, PopoverContent } from '@ui-sdk/react/popover'
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { ComponentNode, Text } from '../../../core/types.ts'
 import { useModalLevel, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
@@ -11,12 +11,19 @@ import {
     textProps,
 } from '../../utilities.tsx'
 import { Action, type ActionNode } from '../actions/action.tsx'
+import {
+    SortableItem,
+    SortableList,
+    withoutTabStop,
+    type SortableItemState,
+} from '../../sortable.tsx'
 import { Icon } from '../icon.tsx'
 import { BareSchemaComponent, Schema } from '../schema.tsx'
 import { FieldWrapper, useAccessibilityAttributes } from './field-wrapper.tsx'
 
 type ItemNode = {
     key: string
+    reorderLabel?: string
     label: Text
     number: number | null
     icon?: string | null
@@ -283,46 +290,6 @@ function BlockPicker({
 }
 
 /**
- * Drag and drop of items by their reorder handle, which runs the field's `reorder` action with the new order.
- */
-function useDragReorder(items: ItemNode[], reorderAction: ActionNode | null) {
-    const runItemAction = useRunItemAction()
-    const dragged = useRef<string | null>(null)
-
-    return {
-        handleProps: (key: string) => ({
-            draggable: Boolean(reorderAction),
-            onDragStart: (event: DragEvent) => {
-                dragged.current = key
-                event.dataTransfer?.setData('text/plain', key)
-            },
-        }),
-        itemProps: (key: string) => ({
-            onDragOver: (event: DragEvent) => {
-                if (dragged.current) {
-                    event.preventDefault()
-                }
-            },
-            onDrop: (event: DragEvent) => {
-                event.preventDefault()
-
-                const from = dragged.current
-                dragged.current = null
-
-                if (!from || from === key || !reorderAction) {
-                    return
-                }
-
-                const keys = items.map((item) => item.key).filter((candidate) => candidate !== from)
-                keys.splice(keys.indexOf(key) + (items.findIndex((item) => item.key === from) < items.findIndex((item) => item.key === key) ? 1 : 0), 0, from)
-
-                runItemAction(reorderAction, { items: keys })
-            },
-        }),
-    }
-}
-
-/**
  * The repeater (`repeater.index`, `.simple` and `.table`) and the builder, with the markup of their
  * `toEmbeddedHtml()`: items with their headers (reorder handle, move up / down, label and number, block icon, extra,
  * edit, clone and delete actions, collapse toggle), add-between actions or labels between items, collapse and expand
@@ -343,7 +310,44 @@ export function Items({ node }: FilamentComponentProps) {
                 ? 'fi-fo-table-repeater'
                 : 'fi-fo-repeater'
     const runItemAction = useRunItemAction()
-    const reorder = useDragReorder(items, props.reorderAction)
+    const itemKeys = items.map((item) => item.key).join('\u0000')
+    // A dropped item's new place is shown at once; the field's `reorder` action then answers with the saved order.
+    const [pendingOrder, setPendingOrder] = useState<string[] | null>(null)
+
+    useEffect(() => setPendingOrder(null), [itemKeys])
+
+    const orderedItems = pendingOrder
+        ? [...items].sort(
+              (a, b) => pendingOrder.indexOf(a.key) - pendingOrder.indexOf(b.key),
+          )
+        : items
+    const reorderAction = props.reorderAction as ActionNode | null
+    const labelsByKey = new Map(
+        items.map((item) => [
+            item.key,
+            item.reorderLabel ?? props.reordering?.item ?? item.key,
+        ]),
+    )
+    // Dragging an item by its handle, or picking it up from the handle with the keyboard, runs the field's `reorder`
+    // action with the new order, as Blade's `x-sortable` does.
+    const sortableList = (children: ReactNode) => (
+        <SortableList
+            ids={orderedItems.map((item) => item.key)}
+            isEnabled={Boolean(reorderAction) && items.length > 1}
+            strategy={layout === 'simple' || layout === 'index' ? 'grid' : 'vertical'}
+            getLabel={(key) => labelsByKey.get(key) ?? key}
+            messages={props.reordering}
+            onReorder={(keys) => {
+                setPendingOrder(keys)
+
+                if (reorderAction) {
+                    runItemAction(reorderAction, { items: keys })
+                }
+            }}
+        >
+            {children}
+        </SortableList>
+    )
     const [collapsed, setCollapsed] = useState<Record<string, boolean>>(() =>
         Object.fromEntries(items.map((item) => [item.key, readCollapsed(item)])),
     )
@@ -358,7 +362,7 @@ export function Items({ node }: FilamentComponentProps) {
                 ]),
             ),
         )
-    }, [items.map((item) => item.key).join('\u0000')])
+    }, [itemKeys])
 
     const setItemCollapsed = (item: ItemNode, isCollapsed: boolean) => {
         setCollapsed((current) => ({ ...current, [item.key]: isCollapsed }))
@@ -382,15 +386,26 @@ export function Items({ node }: FilamentComponentProps) {
         handleProps?: Record<string, unknown>
     }
 
-    const startActions = (item: ItemNode): ItemActionEntry[] =>
+    const startActions = (
+        item: ItemNode,
+        sortable: SortableItemState,
+    ): ItemActionEntry[] =>
         [
-            props.reorderAction
+            reorderAction
                 ? {
                       key: 'reorder',
                       content: (
-                          <Action node={props.reorderAction} onClick={() => {}} />
+                          <Action
+                              node={props.reorderAction}
+                              onClick={() => {}}
+                              elementProps={{
+                                  ref: sortable.handleRef,
+                                  ...withoutTabStop(sortable.handleAttributes),
+                                  ...sortable.keyboardListeners,
+                              }}
+                          />
                       ),
-                      handleProps: reorder.handleProps(item.key),
+                      handleProps: sortable.pointerListeners,
                   }
                 : null,
             item.moveUpAction
@@ -578,17 +593,23 @@ export function Items({ node }: FilamentComponentProps) {
                         </tr>
                     </thead>
                     <tbody>
-                        {items.map((item) => {
+                        {sortableList(orderedItems.map((item) => {
                             const components =
                                 schemas[item.key]?.components ?? []
 
                             return (
-                                <tr key={item.key} {...reorder.itemProps(item.key)}>
+                                <SortableItem key={item.key} id={item.key}>
+                                {(sortable) => (
+                                <tr
+                                    ref={sortable.itemRef}
+                                    style={sortable.itemStyle}
+                                    className={sortable.isDragging ? 'fi-sortable-ghost' : undefined}
+                                >
                                     {hasReorderColumn && (
                                         <td>
-                                            {startActions(item).length > 0 && (
+                                            {startActions(item, sortable).length > 0 && (
                                                 <div className="fi-fo-table-repeater-actions">
-                                                    {renderEntries(startActions(item), 'div')}
+                                                    {renderEntries(startActions(item, sortable), 'div')}
                                                 </div>
                                             )}
                                         </td>
@@ -632,8 +653,10 @@ export function Items({ node }: FilamentComponentProps) {
                                         </td>
                                     )}
                                 </tr>
+                                )}
+                                </SortableItem>
                             )
-                        })}
+                        }))}
                     </tbody>
                 </table>
             ),
@@ -650,14 +673,18 @@ export function Items({ node }: FilamentComponentProps) {
                     )}
                     style={parseStyle(props.gridAttributes?.style)}
                 >
-                    {items.map((item) => {
-                        const actions = [...startActions(item), ...endActions(item)]
+                    {sortableList(orderedItems.map((item) => (
+                        <SortableItem key={item.key} id={item.key}>
+                        {(sortable) => {
+                        const actions = [...startActions(item, sortable), ...endActions(item)]
 
                         return (
                             <li
-                                key={item.key}
-                                className="fi-fo-simple-repeater-item"
-                                {...reorder.itemProps(item.key)}
+                                ref={sortable.itemRef}
+                                style={sortable.itemStyle}
+                                className={classNames('fi-fo-simple-repeater-item', {
+                                    'fi-sortable-ghost': sortable.isDragging,
+                                })}
                             >
                                 <div className="fi-fo-simple-repeater-item-content">
                                     <Schema schema={schemas[item.key]} />
@@ -669,7 +696,9 @@ export function Items({ node }: FilamentComponentProps) {
                                 )}
                             </li>
                         )
-                    })}
+                        }}
+                        </SortableItem>
+                    )))}
                 </ul>
             ),
         )
@@ -716,11 +745,12 @@ export function Items({ node }: FilamentComponentProps) {
                             : parseStyle(props.gridAttributes?.style)
                     }
                 >
-                    {items.flatMap((item, index) => {
+                    {sortableList(orderedItems.flatMap((item, index) => {
                         const isCollapsed = Boolean(collapsed[item.key])
-                        const start = startActions(item)
                         const end = endActions(item)
                         const hasLabel = isFilled(item.label)
+                        const renderItem = (sortable: SortableItemState) => {
+                        const start = startActions(item, sortable)
                         const hasHeader =
                             props.hasItemHeaders &&
                             (start.length > 0 ||
@@ -729,14 +759,15 @@ export function Items({ node }: FilamentComponentProps) {
                                 end.length > 0 ||
                                 props.isCollapsible)
 
-                        const entries = [
+                        return (
                             <li
-                                key={item.key}
+                                ref={sortable.itemRef}
+                                style={sortable.itemStyle}
                                 className={classNames(`${prefix}-item`, {
                                     [`${prefix}-item-has-header`]: hasHeader,
                                     'fi-collapsed': isCollapsed,
+                                    'fi-sortable-ghost': sortable.isDragging,
                                 })}
-                                {...reorder.itemProps(item.key)}
                             >
                                 {hasHeader && (
                                     <div
@@ -851,7 +882,14 @@ export function Items({ node }: FilamentComponentProps) {
                                         <Schema schema={schemas[item.key]} />
                                     )}
                                 </div>
-                            </li>,
+                            </li>
+                        )
+                        }
+
+                        const entries = [
+                            <SortableItem key={item.key} id={item.key}>
+                                {renderItem}
+                            </SortableItem>,
                         ]
 
                         if (index < items.length - 1) {
@@ -893,7 +931,7 @@ export function Items({ node }: FilamentComponentProps) {
                         }
 
                         return entries
-                    })}
+                    }))}
                 </ul>
             )}
         </>,

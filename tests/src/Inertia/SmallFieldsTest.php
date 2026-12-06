@@ -4,6 +4,7 @@ use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tests\Fixtures\Inertia\Http\ParseMultipartBody;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
+use Filament\Tests\Inertia\BrowserPointer;
 use Filament\Tests\Inertia\InertiaTestCase;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\UploadedFile;
@@ -144,11 +145,15 @@ it('enters a one-time code that submits the form, picks a polymorphic record and
         ->select('[id="form.imageable_id"]', '1')
         ->assertValue('[id="form.imageable_id"]', '1');
 
-    $page->drag(
-        '.fi-select-input-value-badges-ctn [data-value="ja"]',
-        '.fi-select-input-value-badges-ctn [data-value="en"]',
-    )
-        ->assertScript('Array.from(document.querySelectorAll(".fi-select-input-value-badges-ctn [data-value]")).map((badge) => badge.dataset.value).join(",")', 'ja,en,fr');
+    $page->assertPresent('.fi-select-input-value-badges-ctn [data-value][aria-roledescription]');
+
+    BrowserPointer::drag(
+        $page,
+        '.fi-select-input-value-badges-ctn [data-value="ja"] .fi-badge-label',
+        '.fi-select-input-value-badges-ctn [data-value="en"] .fi-badge-label',
+    );
+
+    $page->assertScript('Array.from(document.querySelectorAll(".fi-select-input-value-badges-ctn [data-value]")).map((badge) => badge.dataset.value).join(",")', 'ja,en,fr');
 
     // Once an image is chosen, the avatar's round panel shows it in place of the dropzone.
     $png = base64_encode(UploadedFile::fake()->image('me.png', 40, 40)->getContent());

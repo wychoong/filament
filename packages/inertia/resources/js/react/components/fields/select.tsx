@@ -27,7 +27,7 @@ import {
     useAccessibilityAttributes,
 } from './field-wrapper.tsx'
 import { useLiveUpdates } from './live.ts'
-import { useSortable } from '../../sortable.ts'
+import { SortableItem, SortableList, withoutRole } from '../../sortable.tsx'
 
 export type SelectOption = {
     value: string
@@ -406,18 +406,13 @@ export function SelectControl({
         commit(values.filter((existing) => existing !== candidate))
     }
 
-    // Badges reorder by dragging when `reorderable()`, as the JavaScript select sets SortableJS up on them.
-    const badgesRef = useRef<HTMLDivElement>(null)
-
-    useSortable(badgesRef, {
-        isEnabled:
-            isMultiple &&
-            Boolean(props.isReorderable) &&
-            !isDisabled &&
-            values.length > 1,
-        itemAttribute: 'data-value',
-        onReorder: (keys) => commit(keys.filter((key) => values.includes(key))),
-    })
+    // Badges reorder by dragging (or with the keyboard, from a focused badge) when `reorderable()`, as the
+    // JavaScript select sets SortableJS up on them.
+    const isReorderingBadges =
+        isMultiple &&
+        Boolean(props.isReorderable) &&
+        !isDisabled &&
+        values.length > 1
 
     const renderOption = (option: SelectOption) => (
         <SelectItem
@@ -462,46 +457,80 @@ export function SelectControl({
 
     const badges = isMultiple && values.length > 0 && (
         <div
-            ref={badgesRef}
             className="fi-select-input-value-badges-ctn"
             onClick={stopPropagation}
             onMouseDown={stopPropagation}
         >
-            {values.map((candidate) => (
-                <span
-                    key={candidate}
-                    data-value={candidate}
-                    className="fi-badge fi-size-md fi-color fi-color-primary fi-text-color-700 dark:fi-text-color-200"
-                >
-                    <span className="fi-badge-label-ctn">
-                        <span
-                            className={classNames('fi-badge-label', {
-                                'fi-wrapped': props.canOptionLabelsWrap,
-                            })}
-                            {...textProps(labelOf(candidate))}
-                        />
-                    </span>
-                    <button
-                        type="button"
-                        className={classNames('fi-badge-delete-btn', {
-                            'fi-disabled': isDisabled,
-                        })}
-                        disabled={isDisabled}
-                        aria-label={String(
-                            props.removeButtonLabel ?? '',
-                        ).replace(':label', plainText(labelOf(candidate)))}
-                        onClick={(event) => {
-                            event.stopPropagation()
-                            removeValue(candidate)
-                        }}
-                    >
-                        <span
-                            aria-hidden="true"
-                            className="fi-badge-delete-btn-icon"
-                        />
-                    </button>
-                </span>
-            ))}
+            <SortableList
+                ids={values}
+                isEnabled={isReorderingBadges}
+                strategy="grid"
+                getLabel={(candidate) => plainText(labelOf(candidate))}
+                onReorder={(keys) => commit(keys)}
+            >
+                {values.map((candidate) => (
+                    <SortableItem key={candidate} id={candidate}>
+                        {(sortable) => (
+                            <span
+                                ref={(element) => {
+                                    sortable.itemRef(element)
+                                    sortable.handleRef(element)
+                                }}
+                                data-value={candidate}
+                                className={classNames(
+                                    'fi-badge fi-size-md fi-color fi-color-primary fi-text-color-700 dark:fi-text-color-200',
+                                    {
+                                        'fi-sortable-ghost':
+                                            sortable.isDragging,
+                                    },
+                                )}
+                                style={sortable.itemStyle}
+                                {...withoutRole(sortable.handleAttributes)}
+                                {...sortable.pointerListeners}
+                                {...sortable.keyboardListeners}
+                            >
+                                <span className="fi-badge-label-ctn">
+                                    <span
+                                        className={classNames(
+                                            'fi-badge-label',
+                                            {
+                                                'fi-wrapped':
+                                                    props.canOptionLabelsWrap,
+                                            },
+                                        )}
+                                        {...textProps(labelOf(candidate))}
+                                    />
+                                </span>
+                                <button
+                                    type="button"
+                                    className={classNames(
+                                        'fi-badge-delete-btn',
+                                        {
+                                            'fi-disabled': isDisabled,
+                                        },
+                                    )}
+                                    disabled={isDisabled}
+                                    aria-label={String(
+                                        props.removeButtonLabel ?? '',
+                                    ).replace(
+                                        ':label',
+                                        plainText(labelOf(candidate)),
+                                    )}
+                                    onClick={(event) => {
+                                        event.stopPropagation()
+                                        removeValue(candidate)
+                                    }}
+                                >
+                                    <span
+                                        aria-hidden="true"
+                                        className="fi-badge-delete-btn-icon"
+                                    />
+                                </button>
+                            </span>
+                        )}
+                    </SortableItem>
+                ))}
+            </SortableList>
         </div>
     )
 

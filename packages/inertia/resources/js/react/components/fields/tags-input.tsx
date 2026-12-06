@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { useFieldState } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
 import { classNames, isFilled, parseStyle, plainText } from '../../utilities.tsx'
@@ -8,7 +8,8 @@ import {
     useAccessibilityAttributes,
     useInlineAffixes,
 } from './field-wrapper.tsx'
-import { moveItem, splitTags } from '../../../core/fields.ts'
+import { splitTags } from '../../../core/fields.ts'
+import { SortableItem, SortableList, withoutRole } from '../../sortable.tsx'
 import { useLiveUpdates } from './live.ts'
 
 
@@ -25,7 +26,6 @@ export function TagsInput({ node }: FilamentComponentProps) {
     const { hasInlinePrefix, hasInlineSuffix } = useInlineAffixes(node)
     const [newTag, setNewTag] = useState('')
     const [announcement, setAnnouncement] = useState('')
-    const dragIndex = useRef<number | null>(null)
     const tags = Array.isArray(state) ? state.map(String) : []
     const splitKeys: string[] = props.splitKeys ?? []
     const isDisabled = Boolean(props.isDisabled)
@@ -85,17 +85,6 @@ export function TagsInput({ node }: FilamentComponentProps) {
     const suggestions: string[] = (props.suggestions ?? []).filter(
         (suggestion: string) => !tags.includes(suggestion),
     )
-
-    const onDrop = (index: number) => (event: DragEvent) => {
-        event.preventDefault()
-
-        if (dragIndex.current === null) {
-            return
-        }
-
-        update(moveItem(tags, dragIndex.current, index))
-        dragIndex.current = null
-    }
 
     return (
         <FieldWrapper node={node} className="fi-fo-tags-input-wrp">
@@ -198,20 +187,35 @@ export function TagsInput({ node }: FilamentComponentProps) {
 
                     {tags.length > 0 && (
                         <div className="fi-fo-tags-input-tags-ctn">
+                            <SortableList
+                                ids={tags}
+                                isEnabled={
+                                    Boolean(props.isReorderable) &&
+                                    !isDisabled &&
+                                    tags.length > 1 &&
+                                    new Set(tags).size === tags.length
+                                }
+                                strategy="grid"
+                                onReorder={(keys) => update(keys)}
+                            >
                             {tags.map((tag, index) => (
+                                <SortableItem key={`${tag}-${index}`} id={tag}>
+                                {(sortable) => (
                                 <span
-                                    key={`${tag}-${index}`}
-                                    className={props.badgeClass}
-                                    style={parseStyle(props.badgeStyle)}
-                                    draggable={props.isReorderable}
-                                    onDragStart={() => {
-                                        dragIndex.current = index
+                                    ref={(element) => {
+                                        sortable.itemRef(element)
+                                        sortable.handleRef(element)
                                     }}
-                                    onDragOver={(event) =>
-                                        props.isReorderable &&
-                                        event.preventDefault()
-                                    }
-                                    onDrop={onDrop(index)}
+                                    className={classNames(props.badgeClass, {
+                                        'fi-sortable-ghost': sortable.isDragging,
+                                    })}
+                                    style={{
+                                        ...parseStyle(props.badgeStyle),
+                                        ...sortable.itemStyle,
+                                    }}
+                                    {...withoutRole(sortable.handleAttributes)}
+                                    {...sortable.pointerListeners}
+                                    {...sortable.keyboardListeners}
                                 >
                                     <span className="fi-badge-label-ctn">
                                         <span className="fi-badge-label">
@@ -238,7 +242,10 @@ export function TagsInput({ node }: FilamentComponentProps) {
                                         </button>
                                     )}
                                 </span>
+                                )}
+                                </SortableItem>
                             ))}
+                            </SortableList>
                         </div>
                     )}
                 </div>

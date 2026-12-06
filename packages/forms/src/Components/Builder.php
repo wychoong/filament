@@ -2110,9 +2110,16 @@ class Builder extends Field implements HasEmbeddedView, HasExtraItemActions
             $itemEditAction = $editAction(['item' => $itemKey]);
             $itemAddBetweenAction = $addBetweenAction(['afterItem' => $itemKey]);
             $hasPreview = $hasBlockPreviews && $block->hasPreview();
+            $reorderLabel = $block->getLabel($item->getRawState(), $itemKey, $index - 1);
+
+            if ($reorderLabel instanceof Htmlable) {
+                $reorderLabel = html_entity_decode(strip_tags($reorderLabel->toHtml()), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            }
 
             $frontendItems[] = [
                 'key' => $itemKey,
+                // The item's name in the reordering announcements, as `generateReorderingDescriptionHtml()` names it.
+                'reorderLabel' => filled($reorderLabel = trim($reorderLabel)) ? $reorderLabel : __('filament-forms::components.builder.reordering.item'),
                 'block' => $block->getName(),
                 'label' => $hasBlockLabels ? Frontend::text($block->getLabel($item->getRawState(), $itemKey, $index - 1)) : null,
                 'icon' => $hasBlockIcons ? Frontend::icon($block->getIcon()) : null,
@@ -2162,6 +2169,11 @@ class Builder extends Field implements HasEmbeddedView, HasExtraItemActions
                 'mount' => ['name' => $reorderAction->getName(), 'arguments' => [], 'context' => ['schemaComponent' => $key]],
             ] : null,
             'isReorderableWithButtons' => $isReorderableWithButtons,
+            'reordering' => $reorderActionIsVisible ? [
+                'item' => __('filament-forms::components.builder.reordering.item'),
+                'position' => __('filament-forms::components.builder.reordering.position'),
+                'moved' => __('filament-forms::components.builder.reordering.moved'),
+            ] : null,
             'isCollapsible' => $isCollapsible,
             'collapseAction' => $isCollapsible ? $this->getAction('collapse')?->toFrontendArray() : null,
             'expandAction' => $isCollapsible ? $this->getAction('expand')?->toFrontendArray() : null,

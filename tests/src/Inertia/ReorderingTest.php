@@ -4,6 +4,7 @@ use Filament\Inertia\Http\Controllers\PageController;
 use Filament\Tests\Fixtures\Inertia\Pages\ReorderingPage;
 use Filament\Tests\Fixtures\Models\Post;
 use Filament\Tests\Fixtures\Models\User;
+use Filament\Tests\Inertia\BrowserPointer;
 use Filament\Tests\Inertia\InertiaTestCase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Testing\TestResponse;
@@ -128,17 +129,27 @@ it('reorders a row by dragging it, and keeps the order after a reload, in the br
         ->assertSee('Third')
         ->assertPresent('tbody.fi-ta-records tr[data-sortable-item] .fi-ta-reorder-handle');
 
-    $page->drag('tbody.fi-ta-records tr:nth-child(3)', 'tbody.fi-ta-records tr:nth-child(1)')
-        ->assertSee('Reordered')
+    BrowserPointer::drag($page, 'tbody.fi-ta-records tr:nth-child(3)', 'tbody.fi-ta-records tr:nth-child(1)', offsetY: -10);
+
+    $page->assertSee('Reordered')
         ->assertSeeIn('tbody.fi-ta-records tr:nth-child(1) .fi-ta-text', 'Third');
 
     expect(postTitlesBySort())->toBe(['Third', 'First', 'Second']);
 
     $page->screenshot(filename: 'inertia-reordering');
 
-    // The keyboard controls move a record too.
-    $page->script('document.querySelector(\'tbody.fi-ta-records tr:nth-child(3) [data-table-reorder-direction="up"]\').click()');
-    $page->assertSeeIn('tbody.fi-ta-records tr:nth-child(2) .fi-ta-text', 'Second');
+    // The keyboard picks a record up from its handle, moves it with the arrow keys and drops it.
+    $page->navigate('/react/reordering?reordering=1')
+        ->assertSeeIn('tbody.fi-ta-records tr:nth-child(1) .fi-ta-text', 'Third')
+        ->assertMissing('[data-table-reorder-direction]')
+        ->assertPresent('.fi-ta-reorder-handle[aria-roledescription]');
+    // dnd-kit measures the items once a record is picked up, so the arrow keys wait for that, as a person does.
+    $page->keys('tbody.fi-ta-records tr:nth-child(3) .fi-ta-reorder-handle', ['Space'])
+        ->wait(0.5)
+        ->keys('tbody.fi-ta-records tr:nth-child(3) .fi-ta-reorder-handle', ['ArrowUp'])
+        ->wait(0.5);
+    $page->keys('tbody.fi-ta-records tr:nth-child(3) .fi-ta-reorder-handle', ['Space'])
+        ->assertSeeIn('tbody.fi-ta-records tr:nth-child(2) .fi-ta-text', 'Second');
 
     expect(postTitlesBySort())->toBe(['Third', 'Second', 'First']);
 

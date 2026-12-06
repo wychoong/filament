@@ -3,16 +3,10 @@ import {
     FileInputDropzone,
     FileInputTrigger,
 } from '@ui-sdk/react/file-input'
-import {
-    lazy,
-    Suspense,
-    useEffect,
-    useRef,
-    useState,
-    type DragEvent,
-} from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { readCookie } from '../../../core/http.ts'
-import { acceptsFile, formatFileSize, moveItem } from '../../../core/fields.ts'
+import { acceptsFile, formatFileSize } from '../../../core/fields.ts'
+import { SortableItem, SortableList, withoutRole } from '../../sortable.tsx'
 import {
     useFieldError,
     useFieldState,
@@ -350,7 +344,6 @@ function DefaultFileUpload({ node }: FilamentComponentProps) {
         useUploadContext(node)
     const [uploads, setUploads] = useState<Record<string, Entry>>({})
     const [rejections, setRejections] = useState<string[]>([])
-    const dragged = useRef<string | null>(null)
     const serverFiles: ServerFile[] = props.files ?? []
     const isDisabled = Boolean(props.isDisabled)
     const localeLabels = useFileUploadLabels(props.locale)
@@ -613,19 +606,20 @@ function DefaultFileUpload({ node }: FilamentComponentProps) {
         void addFiles([file], true)
     }
 
-    const reorder = (to: string) => {
-        const from = dragged.current
-        dragged.current = null
-
-        if (!from || from === to) {
-            return
-        }
-
-        const keys = Object.keys(files)
-        const nextKeys = moveItem(keys, keys.indexOf(from), keys.indexOf(to))
-
-        commit(Object.fromEntries(nextKeys.map((key) => [key, files[key]])))
-    }
+    // Stored and uploaded files reorder by dragging, or from a focused item with the keyboard; files still
+    // uploading keep their place.
+    const reorder = (keys: string[]) =>
+        commit(
+            Object.fromEntries(
+                keys
+                    .filter((key) => key in files)
+                    .map((key) => [key, files[key]]),
+            ),
+        )
+    const isReorderingFiles =
+        Boolean(props.isReorderable) &&
+        !isDisabled &&
+        Object.keys(files).length > 1
 
     const canAddMore =
         !isDisabled &&
@@ -710,176 +704,232 @@ function DefaultFileUpload({ node }: FilamentComponentProps) {
 
                     {entries.length > 0 && (
                         <ul className="fi-fo-file-upload-items">
-                            {entries.map((entry) => (
-                                <li
-                                    key={entry.key}
-                                    className={classNames(
-                                        'fi-fo-file-upload-item',
-                                        {
-                                            'fi-uploading':
-                                                entry.progress !== null,
-                                            'fi-invalid': Boolean(entry.error),
-                                        },
-                                    )}
-                                    draggable={
-                                        props.isReorderable &&
-                                        !isDisabled &&
-                                        entry.key in files
-                                    }
-                                    onDragStart={() => {
-                                        dragged.current = entry.key
-                                    }}
-                                    onDragOver={(event: DragEvent) =>
-                                        dragged.current &&
-                                        event.preventDefault()
-                                    }
-                                    onDrop={(event: DragEvent) => {
-                                        event.preventDefault()
-                                        reorder(entry.key)
-                                    }}
-                                >
-                                    {props.isPreviewable &&
-                                    entry.url &&
-                                    (entry.type ?? '').startsWith('image/') ? (
-                                        <img
-                                            src={entry.url}
-                                            alt=""
-                                            className="fi-fo-file-upload-item-preview"
-                                        />
-                                    ) : (
-                                        <Icon
-                                            icon={props.icons?.file}
-                                            className="fi-fo-file-upload-item-icon"
-                                        />
-                                    )}
-
-                                    <div className="fi-fo-file-upload-item-info">
-                                        <span className="fi-fo-file-upload-item-name">
-                                            {entry.name}
-                                        </span>
-                                        <span className="fi-fo-file-upload-item-details">
-                                            {entry.error ??
-                                                (entry.progress !== null
-                                                    ? `${props.uploadingMessage ?? ''} ${Math.round(entry.progress * 100)}%`
-                                                    : entry.size !== null
-                                                      ? formatFileSize(
-                                                            entry.size,
-                                                        )
-                                                      : null)}
-                                        </span>
-                                        {entry.progress !== null && (
-                                            <div
-                                                className="fi-fo-file-upload-item-progress"
-                                                role="progressbar"
-                                                aria-valuemin={0}
-                                                aria-valuemax={100}
-                                                aria-valuenow={Math.round(
-                                                    entry.progress * 100,
+                            <SortableList
+                                ids={entries.map((entry) => entry.key)}
+                                isEnabled={isReorderingFiles}
+                                getLabel={(key) =>
+                                    entries.find((entry) => entry.key === key)
+                                        ?.name ?? key
+                                }
+                                onReorder={reorder}
+                            >
+                                {entries.map((entry) => (
+                                    <SortableItem
+                                        key={entry.key}
+                                        id={entry.key}
+                                        isDisabled={!(entry.key in files)}
+                                    >
+                                        {(sortable) => (
+                                            <li
+                                                ref={(element) => {
+                                                    sortable.itemRef(element)
+                                                    sortable.handleRef(element)
+                                                }}
+                                                style={sortable.itemStyle}
+                                                className={classNames(
+                                                    'fi-fo-file-upload-item',
+                                                    {
+                                                        'fi-uploading':
+                                                            entry.progress !==
+                                                            null,
+                                                        'fi-invalid': Boolean(
+                                                            entry.error,
+                                                        ),
+                                                        'fi-sortable-ghost':
+                                                            sortable.isDragging,
+                                                    },
                                                 )}
+                                                {...withoutRole(
+                                                    sortable.handleAttributes,
+                                                )}
+                                                {...sortable.pointerListeners}
+                                                {...sortable.keyboardListeners}
                                             >
-                                                <div
-                                                    style={{
-                                                        width: `${Math.round(entry.progress * 100)}%`,
-                                                    }}
-                                                />
-                                            </div>
-                                        )}
-                                    </div>
+                                                {props.isPreviewable &&
+                                                entry.url &&
+                                                (entry.type ?? '').startsWith(
+                                                    'image/',
+                                                ) ? (
+                                                    <img
+                                                        src={entry.url}
+                                                        alt=""
+                                                        className="fi-fo-file-upload-item-preview"
+                                                    />
+                                                ) : (
+                                                    <Icon
+                                                        icon={props.icons?.file}
+                                                        className="fi-fo-file-upload-item-icon"
+                                                    />
+                                                )}
 
-                                    <div className="fi-fo-file-upload-item-actions">
-                                        {props.isOpenable &&
-                                            (entry.openableUrl ??
-                                                entry.url) && (
-                                                <a
-                                                    href={
-                                                        entry.openableUrl ??
-                                                        entry.url ??
-                                                        undefined
-                                                    }
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    title={props.labels?.open}
-                                                    aria-label={
-                                                        props.labels?.open
-                                                    }
-                                                    className="fi-icon-btn fi-size-sm fi-color fi-color-gray"
-                                                >
-                                                    <Icon
-                                                        icon={props.icons?.open}
-                                                        size="sm"
-                                                    />
-                                                </a>
-                                            )}
-                                        {props.isDownloadable &&
-                                            (entry.downloadableUrl ??
-                                                entry.url) && (
-                                                <a
-                                                    href={
-                                                        entry.downloadableUrl ??
-                                                        entry.url ??
-                                                        undefined
-                                                    }
-                                                    download={entry.name}
-                                                    title={
-                                                        props.labels?.download
-                                                    }
-                                                    aria-label={
-                                                        props.labels?.download
-                                                    }
-                                                    className="fi-icon-btn fi-size-sm fi-color fi-color-gray"
-                                                >
-                                                    <Icon
-                                                        icon={
-                                                            props.icons
-                                                                ?.download
-                                                        }
-                                                        size="sm"
-                                                    />
-                                                </a>
-                                            )}
-                                        {editor?.isExplicitlyEnabled &&
-                                            !isDisabled &&
-                                            entry.progress === null &&
-                                            !entry.error &&
-                                            (entry.type ?? '').startsWith(
-                                                'image/',
-                                            ) && (
-                                                <button
-                                                    type="button"
-                                                    title={editor.editLabel}
-                                                    aria-label={`${editor.editLabel}: ${entry.name}`}
-                                                    className="fi-icon-btn fi-size-sm fi-color fi-color-gray"
-                                                    onClick={() =>
-                                                        void edit(entry)
-                                                    }
-                                                >
-                                                    <Icon
-                                                        icon={props.icons?.edit}
-                                                        size="sm"
-                                                    />
-                                                </button>
-                                            )}
-                                        {props.isDeletable && !isDisabled && (
-                                            <button
-                                                type="button"
-                                                title={
-                                                    props.labels?.remove ??
-                                                    localeLabels?.remove ??
-                                                    'Remove'
-                                                }
-                                                aria-label={`${props.labels?.remove ?? localeLabels?.remove ?? 'Remove'}: ${entry.name}`}
-                                                className="fi-icon-btn fi-size-sm fi-color fi-color-danger"
-                                                onClick={() => remove(entry)}
-                                            >
-                                                <Icon
-                                                    icon={props.icons?.remove}
-                                                    size="sm"
-                                                />
-                                            </button>
+                                                <div className="fi-fo-file-upload-item-info">
+                                                    <span className="fi-fo-file-upload-item-name">
+                                                        {entry.name}
+                                                    </span>
+                                                    <span className="fi-fo-file-upload-item-details">
+                                                        {entry.error ??
+                                                            (entry.progress !==
+                                                            null
+                                                                ? `${props.uploadingMessage ?? ''} ${Math.round(entry.progress * 100)}%`
+                                                                : entry.size !==
+                                                                    null
+                                                                  ? formatFileSize(
+                                                                        entry.size,
+                                                                    )
+                                                                  : null)}
+                                                    </span>
+                                                    {entry.progress !==
+                                                        null && (
+                                                        <div
+                                                            className="fi-fo-file-upload-item-progress"
+                                                            role="progressbar"
+                                                            aria-valuemin={0}
+                                                            aria-valuemax={100}
+                                                            aria-valuenow={Math.round(
+                                                                entry.progress *
+                                                                    100,
+                                                            )}
+                                                        >
+                                                            <div
+                                                                style={{
+                                                                    width: `${Math.round(entry.progress * 100)}%`,
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    )}
+                                                </div>
+
+                                                <div className="fi-fo-file-upload-item-actions">
+                                                    {props.isOpenable &&
+                                                        (entry.openableUrl ??
+                                                            entry.url) && (
+                                                            <a
+                                                                href={
+                                                                    entry.openableUrl ??
+                                                                    entry.url ??
+                                                                    undefined
+                                                                }
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                title={
+                                                                    props.labels
+                                                                        ?.open
+                                                                }
+                                                                aria-label={
+                                                                    props.labels
+                                                                        ?.open
+                                                                }
+                                                                className="fi-icon-btn fi-size-sm fi-color fi-color-gray"
+                                                            >
+                                                                <Icon
+                                                                    icon={
+                                                                        props
+                                                                            .icons
+                                                                            ?.open
+                                                                    }
+                                                                    size="sm"
+                                                                />
+                                                            </a>
+                                                        )}
+                                                    {props.isDownloadable &&
+                                                        (entry.downloadableUrl ??
+                                                            entry.url) && (
+                                                            <a
+                                                                href={
+                                                                    entry.downloadableUrl ??
+                                                                    entry.url ??
+                                                                    undefined
+                                                                }
+                                                                download={
+                                                                    entry.name
+                                                                }
+                                                                title={
+                                                                    props.labels
+                                                                        ?.download
+                                                                }
+                                                                aria-label={
+                                                                    props.labels
+                                                                        ?.download
+                                                                }
+                                                                className="fi-icon-btn fi-size-sm fi-color fi-color-gray"
+                                                            >
+                                                                <Icon
+                                                                    icon={
+                                                                        props
+                                                                            .icons
+                                                                            ?.download
+                                                                    }
+                                                                    size="sm"
+                                                                />
+                                                            </a>
+                                                        )}
+                                                    {editor?.isExplicitlyEnabled &&
+                                                        !isDisabled &&
+                                                        entry.progress ===
+                                                            null &&
+                                                        !entry.error &&
+                                                        (
+                                                            entry.type ?? ''
+                                                        ).startsWith(
+                                                            'image/',
+                                                        ) && (
+                                                            <button
+                                                                type="button"
+                                                                title={
+                                                                    editor.editLabel
+                                                                }
+                                                                aria-label={`${editor.editLabel}: ${entry.name}`}
+                                                                className="fi-icon-btn fi-size-sm fi-color fi-color-gray"
+                                                                onClick={() =>
+                                                                    void edit(
+                                                                        entry,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Icon
+                                                                    icon={
+                                                                        props
+                                                                            .icons
+                                                                            ?.edit
+                                                                    }
+                                                                    size="sm"
+                                                                />
+                                                            </button>
+                                                        )}
+                                                    {props.isDeletable &&
+                                                        !isDisabled && (
+                                                            <button
+                                                                type="button"
+                                                                title={
+                                                                    props.labels
+                                                                        ?.remove ??
+                                                                    localeLabels?.remove ??
+                                                                    'Remove'
+                                                                }
+                                                                aria-label={`${props.labels?.remove ?? localeLabels?.remove ?? 'Remove'}: ${entry.name}`}
+                                                                className="fi-icon-btn fi-size-sm fi-color fi-color-danger"
+                                                                onClick={() =>
+                                                                    remove(
+                                                                        entry,
+                                                                    )
+                                                                }
+                                                            >
+                                                                <Icon
+                                                                    icon={
+                                                                        props
+                                                                            .icons
+                                                                            ?.remove
+                                                                    }
+                                                                    size="sm"
+                                                                />
+                                                            </button>
+                                                        )}
+                                                </div>
+                                            </li>
                                         )}
-                                    </div>
-                                </li>
-                            ))}
+                                    </SortableItem>
+                                ))}
+                            </SortableList>
                         </ul>
                     )}
                 </div>

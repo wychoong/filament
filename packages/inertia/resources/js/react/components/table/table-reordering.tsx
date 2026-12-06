@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { requestPageData } from '../../../core/http.ts'
 import type { ComponentNode } from '../../../core/types.ts'
-import { useSortable } from '../../sortable.ts'
+import type { SortableItemState, SortableListProps } from '../../sortable.tsx'
 import { Icon } from '../icon.tsx'
 
 export type ReorderingNode = {
@@ -31,23 +31,23 @@ function replacePlaceholders(
 }
 
 /**
- * Reordering a table's records while its reorder toggle is on: SortableJS on the records' container (the rows, or
- * the cards of a columns layout), every record being its own handle as in Blade, and the keyboard controls of each
- * record. A new order is shown at once, posted to the page's `reorder` endpoint (`{_order, _dragged, _table}`),
- * announced in the status region, and the table is then reloaded with the order the server saved; if the request
- * fails, the reload shows the server's order again.
+ * Reordering a table's records while its reorder toggle is on, with dnd-kit (see `SortableList`): every record is
+ * dragged by the whole row or card, as in Blade, and picked up with the keyboard from its handle. A new order is
+ * shown at once, posted to the page's `reorder` endpoint (`{_order, _dragged, _table}`), announced in the status
+ * region, and the table is then reloaded with the order the server saved; if the request fails, the reload shows
+ * the server's order again.
  */
 export function useRecordReordering<T extends ReorderableRecord>({
     reordering,
     records,
     host,
-    containerRef,
+    strategy,
     reload,
 }: {
     reordering: ReorderingNode | null
     records: T[]
     host: Record<string, string>
-    containerRef: RefObject<HTMLElement | null>
+    strategy: 'vertical' | 'grid'
     reload: (onFinish: () => void) => void
 }) {
     const isReordering = Boolean(reordering?.isReordering)
@@ -69,7 +69,7 @@ export function useRecordReordering<T extends ReorderableRecord>({
           )
         : records
 
-    const save = async (order: string[], draggedKey: string | null) => {
+    const save = async (order: string[], draggedKey: string) => {
         if (isSaving) {
             return
         }
@@ -103,59 +103,71 @@ export function useRecordReordering<T extends ReorderableRecord>({
         }
     }
 
-    useSortable(containerRef, {
+    const labelsByKey = new Map(
+        orderedRecords.map((record) => [
+            record.key,
+            record.reorderLabel ?? record.key,
+        ]),
+    )
+
+    const sortableList: Omit<SortableListProps, 'children'> = {
+        ids: orderedRecords.map((record) => record.key),
         isEnabled: isReordering && !isSaving,
-        itemAttribute: 'data-sortable-item',
+        strategy,
         animationDuration: reordering?.animationDuration,
+        getLabel: (key) => labelsByKey.get(key) ?? key,
+        // The move itself is announced by the status region once the server has saved it.
+        messages: { position: reordering?.labels.position },
         onReorder: (keys, draggedKey) => void save(keys, draggedKey),
-    })
-
-    const move = (key: string, direction: 'up' | 'down') => {
-        const order = orderedRecords.map((record) => record.key)
-        const index = order.indexOf(key)
-        const target = index + (direction === 'up' ? -1 : 1)
-
-        if (index === -1 || target < 0 || target >= order.length) {
-            return
-        }
-
-        ;[order[index], order[target]] = [order[target], order[index]]
-
-        void save(order, key)
     }
 
-    return { isReordering, isSaving, announcement, orderedRecords, move }
+    return {
+        isReordering,
+        isSaving,
+        announcement,
+        orderedRecords,
+        sortableList,
+    }
 }
 
 /**
- * A record's reorder controls (`generateRecordReorderControlsHtml()`): the drag handle, hidden from assistive
- * technology, the record's position for screen readers, and the visually hidden "Move up" and "Move down" buttons.
+ * A record's reorder controls (`generateRecordReorderControlsHtml()`): the handle and the record's position for
+ * screen readers. The handle is the keyboard's way in: focused, Space or Enter picks the record up, the arrow keys
+ * move it and Space or Enter drops it (Escape puts it back), which replaces Blade's visually hidden "Move up" and
+ * "Move down" buttons. A pointer drags the record by any part of its row or card.
  */
 export function ReorderControls({
     reordering,
     record,
     position,
     count,
-    isSaving,
-    onMove,
+    sortable,
 }: {
     reordering: ReorderingNode
     record: ReorderableRecord
     position: number
     count: number
-    isSaving: boolean
-    onMove: (direction: 'up' | 'down') => void
+    sortable: SortableItemState
 }) {
     const label = record.reorderLabel ?? record.key
     const descriptionId = `fi-ta-reorder-${record.key}`
+    const instructionsId = sortable.handleAttributes['aria-describedby']
 
     return (
         <>
             <button
-                aria-hidden="true"
-                tabIndex={-1}
-                className="fi-ta-reorder-handle fi-icon-btn"
+                ref={sortable.handleRef}
                 type="button"
+                className="fi-ta-reorder-handle fi-icon-btn"
+                {...sortable.handleAttributes}
+                {...sortable.keyboardListeners}
+                aria-labelledby={descriptionId}
+                aria-describedby={
+                    typeof instructionsId === 'string'
+                        ? instructionsId
+                        : undefined
+                }
+                onClick={(event) => event.stopPropagation()}
             >
                 <Icon icon={reordering.handleIcon} />
             </button>
@@ -167,35 +179,6 @@ export function ReorderControls({
                     count,
                 })}
             </span>
-
-            <div className="fi-sr-only">
-                {(['up', 'down'] as const).map((direction) => {
-                    const isDisabled =
-                        direction === 'up' ? position === 1 : position === count
-
-                    return (
-                        <button
-                            key={direction}
-                            type="button"
-                            aria-describedby={descriptionId}
-                            aria-disabled={isSaving || isDisabled}
-                            disabled={isDisabled}
-                            data-table-reorder-direction={direction}
-                            onClick={(event) => {
-                                event.stopPropagation()
-
-                                if (!isSaving) {
-                                    onMove(direction)
-                                }
-                            }}
-                        >
-                            {replacePlaceholders(reordering.labels[direction], {
-                                label,
-                            })}
-                        </button>
-                    )
-                })}
-            </div>
         </>
     )
 }

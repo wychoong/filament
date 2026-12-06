@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useFieldState } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
+import { SortableItem, SortableList, withoutTabStop } from '../../sortable.tsx'
 import { Action } from '../actions/action.tsx'
 import {
     FieldWrapper,
@@ -26,7 +27,7 @@ function toRows(state: unknown): Row[] {
 /**
  * A key-value field, with the markup of `KeyValue::toEmbeddedHtml()`: a table of key and value inputs, the
  * component's add, delete and reorder actions (run in the browser, as Alpine runs them), rows reorderable by dragging
- * the handle or with the hidden move up / move down buttons.
+ * the handle, from the handle with the keyboard, or with the hidden move up / move down buttons.
  */
 export function KeyValue({ node }: FilamentComponentProps) {
     const props = node.props
@@ -38,7 +39,6 @@ export function KeyValue({ node }: FilamentComponentProps) {
     const lastWrittenState = useRef<string>(
         JSON.stringify(stateFromRows(rowsFromState(state))),
     )
-    const dragIndex = useRef<number | null>(null)
     const isDisabled = Boolean(props.isDisabled)
 
     // State set from elsewhere (a hook, a reset) replaces the rows; the rows' own writes do not.
@@ -72,21 +72,16 @@ export function KeyValue({ node }: FilamentComponentProps) {
         if (props.reordering) {
             setStatus(
                 String(props.reordering.moved ?? '')
-                    .replace(':position', String(to + 1))
-                    .replace(':total', String(rows.length)),
+                    .replaceAll(':label', rowLabel(rows[from]))
+                    .replaceAll(':position', String(to + 1))
+                    .replaceAll(':count', String(rows.length)),
             )
         }
     }
 
-    const onDrop = (index: number) => (event: DragEvent) => {
-        event.preventDefault()
-
-        if (dragIndex.current !== null) {
-            move(dragIndex.current, index)
-        }
-
-        dragIndex.current = null
-    }
+    const rowLabel = (row: Row | undefined) =>
+        row?.key || String(props.reordering?.row ?? '')
+    const rowIds = rows.map((row) => String(row.id))
 
     return (
         <FieldWrapper
@@ -130,27 +125,59 @@ export function KeyValue({ node }: FilamentComponentProps) {
                         </thead>
 
                         <tbody>
+                            <SortableList
+                                ids={rowIds}
+                                isEnabled={
+                                    Boolean(props.isReorderable) &&
+                                    !isDisabled &&
+                                    rows.length > 1
+                                }
+                                getLabel={(id) =>
+                                    rowLabel(
+                                        rows.find(
+                                            (row) => String(row.id) === id,
+                                        ),
+                                    )
+                                }
+                                // The move itself is announced by the field's status region.
+                                messages={{
+                                    position: props.reordering?.position,
+                                }}
+                                onReorder={(keys, draggedKey) =>
+                                    move(
+                                        rowIds.indexOf(draggedKey),
+                                        keys.indexOf(draggedKey),
+                                    )
+                                }
+                            >
                             {rows.map((row, index) => (
+                                <SortableItem key={row.id} id={String(row.id)}>
+                                {(sortable) => (
                                 <tr
-                                    key={row.id}
-                                    onDragOver={(event) =>
-                                        props.isReorderable &&
-                                        event.preventDefault()
+                                    ref={sortable.itemRef}
+                                    style={sortable.itemStyle}
+                                    className={
+                                        sortable.isDragging
+                                            ? 'fi-sortable-ghost'
+                                            : undefined
                                     }
-                                    onDrop={onDrop(index)}
                                 >
                                     {props.isReorderable && (
                                         <td className="fi-has-action">
                                             <div
-                                                draggable
-                                                onDragStart={() => {
-                                                    dragIndex.current = index
-                                                }}
                                                 className="fi-fo-key-value-table-row-sortable-handle"
+                                                {...sortable.pointerListeners}
                                             >
                                                 <Action
                                                     node={props.reorderAction}
                                                     onClick={() => {}}
+                                                    elementProps={{
+                                                        ref: sortable.handleRef,
+                                                        ...withoutTabStop(
+                                                            sortable.handleAttributes,
+                                                        ),
+                                                        ...sortable.keyboardListeners,
+                                                    }}
                                                 />
                                             </div>
                                             <div className="fi-sr-only">
@@ -278,7 +305,10 @@ export function KeyValue({ node }: FilamentComponentProps) {
                                         </td>
                                     )}
                                 </tr>
+                                )}
+                                </SortableItem>
                             ))}
+                            </SortableList>
                         </tbody>
                     </table>
 

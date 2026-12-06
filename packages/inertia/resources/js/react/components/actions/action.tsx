@@ -289,11 +289,17 @@ export function Action({
     node: serialisedNode,
     onClick: handleClick,
     onClicked,
+    elementProps,
 }: FilamentComponentProps & {
     /** Replaces what a click does, for actions the browser handles itself, such as applying table filters. */
     onClick?: () => void
     /** Runs after a click, such as closing the menu the action is in. */
     onClicked?: () => void
+    /**
+     * Extra attributes, listeners and a ref for the action's element, such as a drag handle's (the reorder action of a
+     * repeater is the handle the keyboard picks an item up from).
+     */
+    elementProps?: ActionElementProps
 }) {
     if ((serialisedNode as { kind?: string }).kind === 'group') {
         return (
@@ -306,18 +312,25 @@ export function Action({
             node={serialisedNode as unknown as ActionNode}
             onClick={handleClick}
             onClicked={onClicked}
+            elementProps={elementProps}
         />
     )
+}
+
+export type ActionElementProps = Record<string, unknown> & {
+    ref?: (element: HTMLElement | null) => void
 }
 
 function SingleAction({
     node,
     onClick: handleClick,
     onClicked,
+    elementProps,
 }: {
     node: ActionNode
     onClick?: () => void
     onClicked?: () => void
+    elementProps?: ActionElementProps
 }) {
     const { isSubmitting } = usePage()
     const element = useRef<HTMLElement | null>(null)
@@ -331,8 +344,14 @@ function SingleAction({
     const tag = node.url && !node.shouldPostToUrl ? 'a' : 'button'
     const label = plainText(node.label)
 
+    const { ref: elementRef, ...extraProps } = elementProps ?? {}
+
     const sharedProps = {
-        ref: element as never,
+        ...extraProps,
+        ref: ((instance: HTMLElement | null) => {
+            element.current = instance
+            elementRef?.(instance)
+        }) as never,
         className: classNames(node.attributes.class, {
             'fi-processing': isProcessing,
         }),
