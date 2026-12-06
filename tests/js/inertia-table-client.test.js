@@ -113,3 +113,106 @@ test('a copyable inside a link shows its message at once', async () => {
     assert.deepEqual(messages, ['Copied'])
     copyable.dispose()
 })
+
+test('a group checkbox is checked, indeterminate or not, and toggles every key of its group', async () => {
+    const { groupCheckboxState } = await import('../../packages/inertia/resources/js/core/table-structure.ts')
+    const checkbox = { label: 'Select group', recordKeys: ['1', '2'], isDisabled: false }
+
+    const some = groupCheckboxState(checkbox, ['2', '9'])
+    assert.equal(some.isChecked, false)
+    assert.equal(some.isIndeterminate, true)
+    assert.deepEqual(some.toggle(), ['2', '9', '1'])
+
+    const all = groupCheckboxState(checkbox, ['1', '2', '9'])
+    assert.equal(all.isChecked, true)
+    assert.deepEqual(all.toggle(), ['9'])
+
+    assert.equal(groupCheckboxState({ ...checkbox, recordKeys: [] }, []).isDisabled, true)
+})
+
+test('groups start collapsed by default, toggle by title, and the grouping value names the direction', async () => {
+    const { collapsedGroups, groupingValue } = await import('../../packages/inertia/resources/js/core/table-structure.ts')
+
+    const initial = collapsedGroups.initial({ areCollapsedByDefault: true }, ['one', null, 'two'])
+    assert.deepEqual([...initial], ['one', 'two'])
+    assert.equal(collapsedGroups.initial({ areCollapsedByDefault: false }, ['one']).size, 0)
+
+    const toggled = collapsedGroups.toggle(initial, 'one')
+    assert.equal(collapsedGroups.isCollapsed(toggled, 'one'), false)
+    assert.equal(collapsedGroups.isCollapsed(initial, 'one'), true)
+    assert.equal(collapsedGroups.toggle(initial, null), initial)
+    assert.equal(collapsedGroups.isCollapsed(initial, null), false)
+
+    assert.equal(groupingValue('status', 'desc'), 'status:desc')
+    assert.equal(groupingValue('', 'asc'), 'none')
+})
+
+test('the column manager toggles a column, a group with its toggleable columns, and shows a group indeterminate', async () => {
+    const { columnManagerCheckbox, visibleColumnStateItems } = await import('../../packages/inertia/resources/js/core/table-structure.ts')
+    const column = (name, isToggled, isToggleable = true, isHidden = false) => ({ type: 'column', name, label: name, isHidden, isToggled, isToggleable, isToggledHiddenByDefault: null })
+    const state = [
+        column('title', true),
+        { ...column('details', true), type: 'group', columns: [column('rating', true), column('tags', false), column('id', true, false), column('secret', false, true, true)] },
+    ]
+
+    const group = columnManagerCheckbox(state, state[1], null)
+    assert.equal(group.isChecked, false)
+    assert.equal(group.isIndeterminate, true)
+    assert.equal(group.isDisabled, false)
+    assert.deepEqual(group.toggle()[1].columns.map((item) => item.isToggled), [true, true, true, true])
+
+    const tags = columnManagerCheckbox(state, state[1].columns[1], 'details')
+    assert.equal(tags.toggle()[1].columns[1].isToggled, true)
+    assert.equal(columnManagerCheckbox(state, state[1].columns[2], 'details').isDisabled, true)
+    assert.equal(columnManagerCheckbox(state, state[0], null).toggle()[0].isToggled, false)
+
+    assert.deepEqual(visibleColumnStateItems(state[1].columns).map((item) => item.name), ['rating', 'tags', 'id'])
+})
+
+test('reordering shows the new order at once, posts it to the reorder route, announces the move and reloads', async () => {
+    const { createRecordReordering, orderRecords, reorderPositionLabel, reorderSortableList } = await import('../../packages/inertia/resources/js/core/table-reordering.ts')
+    const reordering = { isReordering: true, animationDuration: 300, labels: { position: ':label, position :position of :count', moved: ':label moved to position :position of :count' } }
+    const records = [{ key: '1', reorderLabel: 'First' }, { key: '2', reorderLabel: 'Second' }, { key: '3' }]
+    const requests = []
+    let reloads = 0
+
+    globalThis.document ??= { cookie: '' }
+    globalThis.fetch = async (url, options) => {
+        requests.push({ url, body: JSON.parse(options.body), endpoint: options.headers['X-Filament-Endpoint'] })
+
+        return { ok: true, json: async () => ({}) }
+    }
+
+    const controller = createRecordReordering(() => ({
+        reordering,
+        records,
+        host: { relationManager: 'posts' },
+        reorderUrl: 'http://localhost/admin/posts/reorder',
+        reload: (onFinish) => {
+            reloads++
+            onFinish()
+        },
+    }))
+    const states = []
+    controller.subscribe(() => states.push(controller.getState()))
+
+    await controller.save(['3', '1', '2'], '3')
+
+    assert.deepEqual(states[0].pendingOrder, ['3', '1', '2'])
+    assert.equal(states[0].isSaving, true)
+    assert.deepEqual(requests, [{ url: 'http://localhost/admin/posts/reorder', body: { _order: ['3', '1', '2'], _dragged: '3' }, endpoint: 'reorder' }])
+    assert.equal(controller.getState().announcement, '3 moved to position 1 of 3')
+    assert.equal(controller.getState().isSaving, false)
+    assert.equal(reloads, 1)
+    assert.deepEqual(orderRecords(records, controller.getState().pendingOrder).map((record) => record.key), ['3', '1', '2'])
+
+    controller.reset()
+    assert.equal(controller.getState().pendingOrder, null)
+
+    const list = reorderSortableList(reordering, records, false)
+    assert.deepEqual(list.ids, ['1', '2', '3'])
+    assert.equal(list.isEnabled, true)
+    assert.equal(list.getLabel('1'), 'First')
+    assert.equal(reorderSortableList(reordering, records, true).isEnabled, false)
+    assert.equal(reorderPositionLabel(reordering, records[1], 2, 3), 'Second, position 2 of 3')
+})

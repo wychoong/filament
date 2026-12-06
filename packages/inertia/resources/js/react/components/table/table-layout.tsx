@@ -1,12 +1,11 @@
 import { Link } from '@inertiajs/react'
 import { Fragment, useState, type ComponentType, type ReactNode } from 'react'
-import type { ComponentNode } from '../../../core/types.ts'
 import { usePage } from '../../context.tsx'
 import {
     resolveComponent,
     type FilamentComponentProps,
 } from '../../registry.tsx'
-import { classNames, isFilled, parseStyle } from '../../utilities.tsx'
+import { classNames, parseStyle } from '../../utilities.tsx'
 import {
     SortableItem,
     SortableList,
@@ -20,58 +19,29 @@ import { Cell } from './cell.tsx'
 import type { CellNode, ColumnNode } from './columns.tsx'
 import type { GroupHeaderNode } from './table-structure.tsx'
 
-type Attributes = { class: string | null; style: string | null }
+import {
+    contentHeaderSort,
+    shouldToggleGridGroup,
+    type ColumnsLayoutNode,
+    type LayoutColumnNode,
+    type LayoutComponentNode,
+    type LayoutNode,
+    type LayoutRecordNode,
+} from '../../../core/table-layout.ts'
+import {
+    groupHeaderButtonLabel,
+    hasGroupHeaderContent,
+} from '../../../core/table-structure.ts'
 
-export type LayoutColumnNode = {
-    kind: 'column'
-    name: string
-    wrapper: Attributes | null
-    cell: CellNode
+export type {
+    ColumnsLayoutNode,
+    LayoutColumnNode,
+    LayoutComponentNode,
+    LayoutNode,
+    LayoutRecordNode,
 }
 
-export type LayoutComponentNode = {
-    kind: 'layout'
-    type: string
-    wrapper: Attributes | null
-    attributes: Attributes
-    components: LayoutNode[]
-}
-
-export type LayoutNode = LayoutColumnNode | LayoutComponentNode
-
-export type ColumnsLayoutNode = {
-    content: Attributes
-    label: string
-    recordActionsClass: string
-    collapseIcon: string | null
-    sorting: {
-        options: Array<{ value: string; label: string }>
-        defaultLabel: string
-        columnLabel: string
-        directionLabel: string
-        ascLabel: string
-        descLabel: string
-    } | null
-}
-
-export type LayoutRecordNode = {
-    key: string
-    class: string
-    isSelectable: boolean
-    checkboxLabel: string
-    layout?: LayoutNode[]
-    collapsible?: {
-        isCollapsed: boolean
-        label: string
-        node: LayoutComponentNode
-    } | null
-    url?: string | null
-    shouldOpenUrlInNewTab?: boolean
-    action?: ComponentNode['mount'] | null
-    actions: ComponentNode[]
-    groupTitle?: string | null
-    groupHeader?: GroupHeaderNode | null
-}
+type Attributes = { class?: string | null; style?: string | null }
 
 /**
  * The element of a columns layout component (`Split`, `Stack`, `Panel`, `Grid`), as their `toEmbeddedHtml()` renders
@@ -201,9 +171,10 @@ export function ContentHeader({
                                     value={sort.column ?? ''}
                                     onChange={(event) =>
                                         onSort(
-                                            event.target.value
-                                                ? `${event.target.value}:${sort.direction ?? 'asc'}`
-                                                : null,
+                                            contentHeaderSort(
+                                                event.target.value,
+                                                sort.direction,
+                                            ),
                                         )
                                     }
                                 >
@@ -273,12 +244,7 @@ export function GridGroupHeader({
     checkbox?: ReactNode
 }) {
     const Heading = header.headingTag as 'h2'
-    const hasHeader =
-        isFilled(header.title) ||
-        isFilled(header.label) ||
-        isFilled(header.description) ||
-        header.isCollapsible ||
-        Boolean(checkbox)
+    const hasHeader = hasGroupHeaderContent(header) || Boolean(checkbox)
 
     return (
         <div
@@ -289,12 +255,7 @@ export function GridGroupHeader({
                 'fi-collapsed': header.isCollapsible && isCollapsed,
             })}
             onClick={(event) => {
-                if (
-                    header.isCollapsible &&
-                    !(event.target as HTMLElement).closest(
-                        '.fi-ta-group-checkbox',
-                    )
-                ) {
+                if (shouldToggleGridGroup(header, event.target)) {
                     onToggle()
                 }
             }}
@@ -316,11 +277,7 @@ export function GridGroupHeader({
             {header.isCollapsible && (
                 <button
                     type="button"
-                    aria-label={
-                        header.label
-                            ? `${header.label}: ${header.title}`
-                            : (header.title ?? undefined)
-                    }
+                    aria-label={groupHeaderButtonLabel(header)}
                     aria-expanded={!isCollapsed}
                     className="fi-icon-btn fi-size-sm"
                 >

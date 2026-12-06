@@ -226,10 +226,10 @@ it('reorders a relation manager’s records through its route under the owner re
     reorderThroughHeader("/react/users/{$owner->getKey()}/edit", ['_order' => [$one, $two, $three], '_table' => ['relationManager' => 'sorted-posts']])->assertNotFound();
 });
 
-it('reorders a row by dragging it and with the keyboard, and keeps the order after a reload, in the browser', function (): void {
+it('reorders a row by dragging it and with the keyboard, and keeps the order after a reload, in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    $page = visit('/react/reorderable-posts')
+    $page = visit("/{$panel}/reorderable-posts")
         ->assertSee('First')
         ->assertDontSee('Third')
         ->click('.fi-ta-header-toolbar .fi-icon-btn')
@@ -246,10 +246,10 @@ it('reorders a row by dragging it and with the keyboard, and keeps the order aft
     expect(postTitlesBySort())->toBe(['Third', 'First', 'Second'])
         ->and(ListReorderablePosts::$overriddenReorders)->toHaveCount(1);
 
-    $page->screenshot(filename: 'inertia-reordering');
+    $page->screenshot(filename: $panel === 'react' ? 'inertia-reordering' : 'inertia-vue-reordering');
 
     // The keyboard picks a record up from its handle, moves it with the arrow keys and drops it.
-    $page->navigate('/react/reorderable-posts?reordering=1')
+    $page->navigate("/{$panel}/reorderable-posts?reordering=1")
         ->assertSeeIn('tbody.fi-ta-records tr:nth-child(1) .fi-ta-text', 'Third')
         ->assertMissing('[data-table-reorder-direction]')
         ->assertPresent('.fi-ta-reorder-handle[aria-roledescription]');
@@ -264,11 +264,11 @@ it('reorders a row by dragging it and with the keyboard, and keeps the order aft
 
     expect(postTitlesBySort())->toBe(['Third', 'Second', 'First']);
 
-    $page->navigate('/react/reorderable-posts?reordering=1')
+    $page->navigate("/{$panel}/reorderable-posts?reordering=1")
         ->assertSeeIn('tbody.fi-ta-records tr:nth-child(1) .fi-ta-text', 'Third')
         ->assertSeeIn('tbody.fi-ta-records tr:nth-child(3) .fi-ta-text', 'First')
         ->click('.fi-ta-header-toolbar .fi-icon-btn')
         ->assertQueryStringMissing('reordering')
         ->assertDontSee('Drag and drop the records into order.')
         ->assertNoJavaScriptErrors();
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

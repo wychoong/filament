@@ -66,13 +66,13 @@ it('renders the Blade markup unchanged for a Livewire table with a columns layou
         ->and(preg_replace('/\s+/', ' ', $grid->toEmbeddedHtml()))->toContain('class="fi-grid lg:fi-grid-cols fi-ta-grid fi-gap-sm lg:fi-gap-lg"');
 });
 
-it('renders a columns layout as cards in a content grid, expands the panel, sorts and selects in the browser', function (): void {
+it('renders a columns layout as cards in a content grid, expands the panel, sorts and selects in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
     Post::factory()->create(['title' => 'Beta', 'rating' => 2, 'content' => 'Second body']);
     Post::factory()->create(['title' => 'Alpha', 'rating' => 5, 'content' => 'First body']);
 
-    $page = visit('/react/layout-columns')
+    $page = visit("/{$panel}/layout-columns")
         ->assertPresent('.fi-ta-ctn.fi-ta-ctn-with-content-layout')
         ->assertPresent('.fi-ta-content.fi-ta-content-grid[role="list"] > .fi-ta-record .fi-ta-split .fi-ta-stack .fi-ta-col')
         ->assertSee('Rated 2')
@@ -87,6 +87,6 @@ it('renders a columns layout as cards in a content grid, expands the panel, sort
         ->assertSeeIn('.fi-ta-record:first-child', 'Alpha')
         ->click('.fi-ta-record:first-child .fi-ta-record-checkbox')
         ->assertSee('1 record selected')
-        ->screenshot(filename: 'inertia-layout-columns')
+        ->screenshot(filename: $panel === 'react' ? 'inertia-layout-columns' : 'inertia-vue-layout-columns')
         ->assertNoJavaScriptErrors();
-})->group('browser');
+})->with(['react', 'vue'])->group('browser');

@@ -1,50 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
-import { requestPageData } from '../../../core/http.ts'
-import type { ComponentNode } from '../../../core/types.ts'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+    createRecordReordering,
+    orderRecords,
+    reorderPositionLabel,
+    reorderSortableList,
+    type ReorderableRecord,
+    type ReorderingNode,
+} from '../../../core/table-reordering.ts'
 import type { SortableItemState, SortableListProps } from '../../sortable.tsx'
 import { Icon } from '../icon.tsx'
 
-export type ReorderingNode = {
-    isReordering: boolean
-    triggerAction: ComponentNode
-    animationDuration: number
-    indicator: string
-    handleIcon: string | null
-    labels: {
-        position: string
-        moved: string
-        up: string
-        down: string
-    }
-}
-
-type ReorderableRecord = { key: string; reorderLabel?: string | null }
-
-function replacePlaceholders(
-    text: string,
-    replacements: Record<string, string | number>,
-): string {
-    return Object.entries(replacements).reduce(
-        (result, [key, value]) => result.replaceAll(`:${key}`, String(value)),
-        text,
-    )
-}
+export type { ReorderingNode }
 
 /**
  * Reordering a table's records while its reorder toggle is on, with dnd-kit (see `SortableList`): every record is
- * dragged by the whole row or card, as in Blade, and picked up with the keyboard from its handle. A new order is
- * shown at once, posted to the table's `reorderUrl` (a resource's reorder route) or else the page's `reorder`
- * endpoint (`{_order, _dragged, _table}`), announced in the status
- * region, and the table is then reloaded with the order the server saved; if the request fails, the reload shows
- * the server's order again.
+ * dragged by the whole row or card, as in Blade, and picked up with the keyboard from its handle. The order shown,
+ * the request and the announcement are the shared core's (`createRecordReordering()`).
  */
-export function useRecordReordering<T extends ReorderableRecord>({
-    reordering,
-    records,
-    host,
-    reorderUrl,
-    reload,
-}: {
+export function useRecordReordering<T extends ReorderableRecord>(options: {
     reordering: ReorderingNode | null
     records: T[]
     host: Record<string, string>
@@ -52,85 +25,35 @@ export function useRecordReordering<T extends ReorderableRecord>({
     reorderUrl?: string | null
     reload: (onFinish: () => void) => void
 }) {
-    const isReordering = Boolean(reordering?.isReordering)
-    const [pendingOrder, setPendingOrder] = useState<string[] | null>(null)
-    const [isSaving, setIsSaving] = useState(false)
-    const [announcement, setAnnouncement] = useState('')
-    const recordsRef = useRef(records)
+    const optionsRef = useRef(options)
+    optionsRef.current = options
 
-    // The server's order replaces the one shown while saving as soon as the table is reloaded.
-    useEffect(() => {
-        recordsRef.current = records
-        setPendingOrder(null)
-    }, [records])
-
-    const orderedRecords = pendingOrder
-        ? [...records].sort(
-              (a, b) =>
-                  pendingOrder.indexOf(a.key) - pendingOrder.indexOf(b.key),
-          )
-        : records
-
-    const save = async (order: string[], draggedKey: string) => {
-        if (isSaving) {
-            return
-        }
-
-        setPendingOrder(order)
-        setIsSaving(true)
-
-        try {
-            // The endpoint header also goes to a reorder route: Laravel's global middleware (string trimming) runs
-            // before routing, and skips requests that name a Filament endpoint.
-            await requestPageData('reorder', {
-                method: 'POST',
-                url: reorderUrl,
-                body: reorderUrl
-                    ? { _order: order, _dragged: draggedKey }
-                    : { _order: order, _dragged: draggedKey, _table: host },
-            })
-
-            const dragged = recordsRef.current.find(
-                (record) => record.key === draggedKey,
-            )
-
-            if (dragged && reordering) {
-                setAnnouncement(
-                    replacePlaceholders(reordering.labels.moved, {
-                        label: dragged.reorderLabel ?? dragged.key,
-                        position: order.indexOf(dragged.key) + 1,
-                        count: order.length,
-                    }),
-                )
-            }
-        } catch {
-            // The reload below shows the order the server kept.
-        } finally {
-            reload(() => setIsSaving(false))
-        }
-    }
-
-    const labelsByKey = new Map(
-        orderedRecords.map((record) => [
-            record.key,
-            record.reorderLabel ?? record.key,
-        ]),
+    const [controller] = useState(() =>
+        createRecordReordering(() => optionsRef.current),
+    )
+    const state = useSyncExternalStore(
+        controller.subscribe,
+        controller.getState,
     )
 
+    // The server's order replaces the one shown while saving as soon as the table is reloaded.
+    useEffect(() => controller.reset(), [options.records])
+
+    const orderedRecords = orderRecords(options.records, state.pendingOrder)
+
     const sortableList: Omit<SortableListProps, 'children'> = {
-        ids: orderedRecords.map((record) => record.key),
-        isEnabled: isReordering && !isSaving,
-        animationDuration: reordering?.animationDuration,
-        getLabel: (key) => labelsByKey.get(key) ?? key,
-        // The move itself is announced by the status region once the server has saved it.
-        messages: { position: reordering?.labels.position },
-        onReorder: (keys, draggedKey) => void save(keys, draggedKey),
+        ...reorderSortableList(
+            options.reordering,
+            orderedRecords,
+            state.isSaving,
+        ),
+        onReorder: (keys, draggedKey) => void controller.save(keys, draggedKey),
     }
 
     return {
-        isReordering,
-        isSaving,
-        announcement,
+        isReordering: Boolean(options.reordering?.isReordering),
+        isSaving: state.isSaving,
+        announcement: state.announcement,
         orderedRecords,
         sortableList,
     }
@@ -155,7 +78,6 @@ export function ReorderControls({
     count: number
     sortable: SortableItemState
 }) {
-    const label = record.reorderLabel ?? record.key
     const descriptionId = `fi-ta-reorder-${record.key}`
     const instructionsId = sortable.handleAttributes['aria-describedby']
 
@@ -178,11 +100,7 @@ export function ReorderControls({
             </button>
 
             <span id={descriptionId} className="fi-sr-only">
-                {replacePlaceholders(reordering.labels.position, {
-                    label,
-                    position,
-                    count,
-                })}
+                {reorderPositionLabel(reordering, record, position, count)}
             </span>
         </>
     )

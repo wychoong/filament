@@ -590,14 +590,17 @@ it('renders badges, formatted dates, icon columns and copyable cells from data i
         ->assertNoJavaScriptErrors();
 })->with(['react', 'vue']);
 
-it('renders image and colour cells, column groups, summaries, groups and the column manager in the browser', function (): void {
+it('renders image and colour cells, column groups, summaries, groups and the column manager in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
+
+    // The page's `fixtures.custom-column` is a custom view with no component on purpose (it shows the placeholder).
     ComponentRegistry::checkViews(false);
+    $this->beforeApplicationDestroyed(fn () => ComponentRegistry::checkViews(null));
 
     Post::factory()->create(['title' => 'Alpha', 'rating' => 2, 'title2' => 'two', 'tags' => ['news']]);
     Post::factory()->create(['title' => 'Bravo', 'rating' => 7, 'title2' => 'one', 'tags' => ['tech']]);
 
-    $page = visit('/react/columns');
+    $page = visit("/{$panel}/columns");
 
     $page
         ->assertPresent('.fi-ta-cell-images .fi-ta-image.fi-circular.fi-stacked img')
@@ -614,7 +617,7 @@ it('renders image and colour cells, column groups, summaries, groups and the col
         ->click('.fi-ta-col-manager-label:has-text("Tags") input')
         ->click('.fi-ta-col-manager-dropdown .fi-dropdown-panel .fi-btn')
         ->assertSee('tech')
-        ->screenshot(filename: 'inertia-table-columns')
+        ->screenshot(filename: "inertia-{$panel}-table-columns")
         ->select('.fi-ta-grouping-settings-fields select', 'title2')
         ->assertSeeIn('.fi-ta-group-header', 'Kind: one')
         ->assertScript('new URL(window.location.href).searchParams.get("group")', 'title2:asc')
@@ -622,13 +625,12 @@ it('renders image and colour cells, column groups, summaries, groups and the col
         ->assertPresent('.fi-ta-group-header.fi-collapsed')
         ->assertPresent('.fi-ta-row.fi-collapsed')
         ->assertNoJavaScriptErrors();
-});
+})->with(['react', 'vue']);
 
 it('renders image and colour cells, column groups and summaries in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    // The page's grouping settings and column manager are walked by the test above (React only until the Vue front
-    // end has them), so the views are not checked here and console errors are not asserted.
+    // The page's `fixtures.custom-column` is a custom view with no component on purpose (it shows the placeholder).
     ComponentRegistry::checkViews(false);
     $this->beforeApplicationDestroyed(fn () => ComponentRegistry::checkViews(null));
 
@@ -643,5 +645,6 @@ it('renders image and colour cells, column groups and summaries in the browser',
         ->assertSeeIn('.fi-ta-summary-row', 'Summary')
         ->assertSeeIn('.fi-ta-summary-row', 'Total')
         ->assertSeeIn('.fi-ta-summary-row', '9')
-        ->screenshot(filename: "inertia-table-summaries-{$panel}");
+        ->screenshot(filename: "inertia-table-summaries-{$panel}")
+        ->assertNoJavaScriptErrors();
 })->with(['react', 'vue']);

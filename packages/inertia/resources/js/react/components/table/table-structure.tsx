@@ -1,11 +1,7 @@
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
 import { requestPageData } from '../../../core/http.ts'
-import type {
-    ComponentNode,
-    HtmlAttributes,
-    Text,
-} from '../../../core/types.ts'
+import type { HtmlAttributes } from '../../../core/types.ts'
 import { resolveComponent } from '../../registry.tsx'
 import {
     classNames,
@@ -23,22 +19,22 @@ import type {
     SummarizerNode,
     SummaryRowNode,
 } from '../../../core/table.ts'
+import {
+    collapsedGroups as collapsedGroupsState,
+    columnManagerCheckbox,
+    groupCheckboxState,
+    groupHeaderButtonLabel,
+    groupingValue,
+    hasGroupHeaderContent,
+    visibleColumnStateItems,
+    type ColumnManagerNode,
+    type ColumnStateItem,
+    type GroupHeaderNode,
+    type GroupingNode,
+} from '../../../core/table-structure.ts'
 
 export type { ColumnGroupCell, SummarizerNode, SummaryRowNode }
-
-export type GroupHeaderNode = {
-    key: string | null
-    title: string | null
-    label: string | null
-    description: string | null
-    isCollapsible: boolean
-    headingTag: string
-    checkbox?: {
-        label: string
-        recordKeys: string[]
-        isDisabled: boolean
-    } | null
-}
+export type { ColumnManagerNode, GroupHeaderNode, GroupingNode }
 
 /**
  * The checkbox of a group's header (`generateGroupCheckboxHtml()`): checked when every selectable record of the group
@@ -54,18 +50,13 @@ export function GroupCheckbox({
     onChange: (selected: string[]) => void
 }) {
     const ref = useRef<HTMLInputElement>(null)
-    const selectedCount = checkbox.recordKeys.filter((key) =>
-        selected.includes(key),
-    ).length
-    const isChecked =
-        checkbox.recordKeys.length > 0 &&
-        selectedCount === checkbox.recordKeys.length
+    const state = groupCheckboxState(checkbox, selected)
 
     useEffect(() => {
         if (ref.current) {
-            ref.current.indeterminate = selectedCount > 0 && !isChecked
+            ref.current.indeterminate = state.isIndeterminate
         }
-    }, [selectedCount, isChecked])
+    }, [state.isIndeterminate])
 
     return (
         <input
@@ -74,69 +65,11 @@ export function GroupCheckbox({
             autoComplete="off"
             aria-label={checkbox.label}
             className="fi-ta-group-checkbox fi-checkbox-input"
-            disabled={checkbox.isDisabled || checkbox.recordKeys.length === 0}
-            checked={isChecked}
-            onChange={() =>
-                onChange(
-                    isChecked
-                        ? selected.filter(
-                              (key) => !checkbox.recordKeys.includes(key),
-                          )
-                        : [...new Set([...selected, ...checkbox.recordKeys])],
-                )
-            }
+            disabled={state.isDisabled}
+            checked={state.isChecked}
+            onChange={() => onChange(state.toggle())}
         />
     )
-}
-
-export type GroupingNode = {
-    isSettingsVisible: boolean
-    isInDropdownOnDesktop: boolean
-    isDirectionHidden: boolean
-    areCollapsedByDefault: boolean
-    isGroupsOnly: boolean
-    isCollapsible: boolean
-    group: string | null
-    direction: 'asc' | 'desc'
-    options: Array<{ value: string; label: string }>
-    triggerAction: ComponentNode & {
-        attributes: HtmlAttributes
-        icon: string | null
-        label: Text
-    }
-    labels: { group: string; direction: string; asc: string; desc: string }
-    collapseIcon: string | null
-}
-
-type ColumnStateItem = {
-    type: 'column' | 'group'
-    name: string
-    label: string
-    isHidden: boolean
-    isToggled: boolean
-    isToggleable: boolean
-    isToggledHiddenByDefault: boolean | null
-    columns?: ColumnStateItem[]
-}
-
-export type ColumnManagerNode = {
-    state: ColumnStateItem[]
-    hasToggleableColumns: boolean
-    heading: string
-    headingTag: string
-    resetLabel: string
-    resetClass: string
-    isResetInFooter: boolean
-    resetButtonClass: string
-    triggerAction: ComponentNode & {
-        attributes: HtmlAttributes
-        icon: string | null
-        label: Text
-    }
-    applyAction: ComponentNode | null
-    grid: HtmlAttributes
-    widthClass: string
-    maxHeight: string | null
 }
 
 /**
@@ -320,11 +253,7 @@ export function GroupHeaderRow({
     checkbox?: ReactNode
 }) {
     const Heading = header.headingTag as 'h2'
-    const hasHeader =
-        isFilled(header.title) ||
-        isFilled(header.label) ||
-        isFilled(header.description) ||
-        header.isCollapsible
+    const hasHeader = hasGroupHeaderContent(header)
 
     return (
         <tr
@@ -361,11 +290,7 @@ export function GroupHeaderRow({
                     {header.isCollapsible && (
                         <button
                             type="button"
-                            aria-label={
-                                header.label
-                                    ? `${header.label}: ${header.title}`
-                                    : (header.title ?? undefined)
-                            }
+                            aria-label={groupHeaderButtonLabel(header)}
                             aria-expanded={!isCollapsed}
                             className="fi-icon-btn fi-size-sm"
                         >
@@ -394,7 +319,7 @@ export function GroupingSettings({
     const group = grouping.group ?? ''
 
     const change = (nextGroup: string, nextDirection: string) =>
-        onChange(nextGroup ? `${nextGroup}:${nextDirection}` : 'none')
+        onChange(groupingValue(nextGroup, nextDirection))
 
     const fields = (isInline: boolean) => (
         <div className="fi-ta-grouping-settings-fields">
@@ -499,63 +424,22 @@ export function useCollapsedGroups(
     grouping: GroupingNode | null,
     titles: Array<string | null>,
 ) {
-    const initial = () =>
-        new Set(
-            grouping?.areCollapsedByDefault
-                ? (titles.filter((title) => title !== null) as string[])
-                : [],
-        )
-    const [collapsed, setCollapsed] = useState<Set<string>>(initial)
+    const [collapsed, setCollapsed] = useState<Set<string>>(() =>
+        collapsedGroupsState.initial(grouping, titles),
+    )
 
     useEffect(() => {
-        setCollapsed(initial())
+        setCollapsed(collapsedGroupsState.initial(grouping, titles))
     }, [grouping?.group])
 
     return {
         isCollapsed: (title: string | null) =>
-            title !== null && collapsed.has(title),
-        toggle: (title: string | null) => {
-            if (title === null) {
-                return
-            }
-
-            setCollapsed((current) => {
-                const next = new Set(current)
-
-                if (next.has(title)) {
-                    next.delete(title)
-                } else {
-                    next.add(title)
-                }
-
-                return next
-            })
-        },
-    }
-}
-
-function updateItem(
-    items: ColumnStateItem[],
-    name: string,
-    group: string | null,
-    update: (item: ColumnStateItem) => ColumnStateItem,
-): ColumnStateItem[] {
-    return items.map((item) => {
-        if (group === null) {
-            return item.name === name ? update(item) : item
-        }
-
-        if (item.type !== 'group' || item.name !== group) {
-            return item
-        }
-
-        return {
-            ...item,
-            columns: (item.columns ?? []).map((column) =>
-                column.name === name ? update(column) : column,
+            collapsedGroupsState.isCollapsed(collapsed, title),
+        toggle: (title: string | null) =>
+            setCollapsed((current) =>
+                collapsedGroupsState.toggle(current, title),
             ),
-        }
-    })
+    }
 }
 
 /**
@@ -604,16 +488,7 @@ export function ColumnManager({
     }
 
     const label = (item: ColumnStateItem, group: string | null): ReactNode => {
-        const isGroup = item.type === 'group'
-        const groupColumns = (item.columns ?? []).filter(
-            (column) => !column.isHidden,
-        )
-        const checked = isGroup
-            ? groupColumns.every((column) => column.isToggled)
-            : item.isToggled
-        const isDisabled = isGroup
-            ? groupColumns.every((column) => !column.isToggleable)
-            : !item.isToggleable
+        const checkbox = columnManagerCheckbox(state, item, group)
 
         return (
             <label className="fi-ta-col-manager-label">
@@ -621,49 +496,14 @@ export function ColumnManager({
                     <input
                         type="checkbox"
                         className="fi-checkbox-input fi-valid"
-                        checked={checked}
-                        disabled={isDisabled}
+                        checked={checkbox.isChecked}
+                        disabled={checkbox.isDisabled}
                         ref={(element) => {
-                            if (element && isGroup) {
-                                element.indeterminate =
-                                    !checked &&
-                                    groupColumns.some(
-                                        (column) => column.isToggled,
-                                    )
+                            if (element) {
+                                element.indeterminate = checkbox.isIndeterminate
                             }
                         }}
-                        onChange={() =>
-                            change(
-                                isGroup
-                                    ? updateItem(
-                                          state,
-                                          item.name,
-                                          null,
-                                          (groupItem) => ({
-                                              ...groupItem,
-                                              columns: (
-                                                  groupItem.columns ?? []
-                                              ).map((column) =>
-                                                  column.isToggleable
-                                                      ? {
-                                                            ...column,
-                                                            isToggled: !checked,
-                                                        }
-                                                      : column,
-                                              ),
-                                          }),
-                                      )
-                                    : updateItem(
-                                          state,
-                                          item.name,
-                                          group,
-                                          (column) => ({
-                                              ...column,
-                                              isToggled: !column.isToggled,
-                                          }),
-                                      ),
-                            )
-                        }
+                        onChange={() => change(checkbox.toggle())}
                     />
                 )}{' '}
                 <span dangerouslySetInnerHTML={{ __html: item.label }} />
@@ -729,44 +569,35 @@ export function ColumnManager({
                             className={manager.grid.class ?? undefined}
                             style={parseStyle(manager.grid.style)}
                         >
-                            {state
-                                .filter((item) => !item.isHidden)
-                                .map((item) => (
-                                    <div key={`${item.type}::${item.name}`}>
-                                        {item.type === 'group' ? (
-                                            <div className="fi-ta-col-manager-group">
-                                                <div className="fi-ta-col-manager-item">
-                                                    {label(item, null)}
-                                                </div>
-                                                <div className="fi-ta-col-manager-group-items">
-                                                    {(item.columns ?? [])
-                                                        .filter(
-                                                            (column) =>
-                                                                !column.isHidden,
-                                                        )
-                                                        .map((column) => (
-                                                            <div
-                                                                key={
-                                                                    column.name
-                                                                }
-                                                            >
-                                                                <div className="fi-ta-col-manager-item">
-                                                                    {label(
-                                                                        column,
-                                                                        item.name,
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                </div>
-                                            </div>
-                                        ) : (
+                            {visibleColumnStateItems(state).map((item) => (
+                                <div key={`${item.type}::${item.name}`}>
+                                    {item.type === 'group' ? (
+                                        <div className="fi-ta-col-manager-group">
                                             <div className="fi-ta-col-manager-item">
                                                 {label(item, null)}
                                             </div>
-                                        )}
-                                    </div>
-                                ))}
+                                            <div className="fi-ta-col-manager-group-items">
+                                                {visibleColumnStateItems(
+                                                    item.columns,
+                                                ).map((column) => (
+                                                    <div key={column.name}>
+                                                        <div className="fi-ta-col-manager-item">
+                                                            {label(
+                                                                column,
+                                                                item.name,
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="fi-ta-col-manager-item">
+                                            {label(item, null)}
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
                         </div>
 
                         {(manager.applyAction || manager.isResetInFooter) && (
