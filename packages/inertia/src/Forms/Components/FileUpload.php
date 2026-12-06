@@ -6,7 +6,7 @@ use Closure;
 use Filament\Forms\Components\FileUpload as BaseFileUpload;
 use Filament\Inertia\Component as InertiaComponent;
 use Illuminate\Http\UploadedFile;
-use Livewire\Features\SupportFileUploads\TemporaryUploadedFile as LivewireTemporaryUploadedFile;
+use InvalidArgumentException;
 use LogicException;
 
 /**
@@ -16,11 +16,9 @@ use LogicException;
  * Only the Inertia driver can serve it: in a schema hosted by a Livewire component it throws, as a page of the wrong
  * driver is refused. The shared `Filament\Forms\Components\FileUpload` has no `filepond()` method.
  *
- * The shared field's public methods that take an uploaded file keep Livewire's signatures (`TemporaryUploadedFile
- * $file`), so Livewire applications that override them change nothing. This class widens their parameter to
- * `Illuminate\Http\UploadedFile`, the parent of the Inertia driver's temporary upload; the union keeps Livewire's
- * class by name, which lets PHP check the override against the parent without loading that class, so it works
- * whether Livewire is installed or not. A subclass of this class can override them with the same union.
+ * The shared field's public methods that take an uploaded file keep the signatures Livewire applications override.
+ * This class drops their parameter type (always a legal widening, which PHP checks without looking any class up)
+ * and accepts any `Illuminate\Http\UploadedFile`, the parent of the Inertia driver's temporary upload.
  */
 class FileUpload extends BaseFileUpload
 {
@@ -51,14 +49,29 @@ class FileUpload extends BaseFileUpload
         return (bool) $this->evaluate($this->isFilePond);
     }
 
-    public function saveUploadedFile(UploadedFile | LivewireTemporaryUploadedFile $file): ?string
+    /**
+     * @param  UploadedFile  $file
+     */
+    public function saveUploadedFile($file): ?string
     {
-        return $this->storeUploadedFile($file);
+        return $this->storeUploadedFile(static::ensureUploadedFile($file));
     }
 
-    public function getUploadedFileNameForStorage(UploadedFile | LivewireTemporaryUploadedFile $file): string
+    /**
+     * @param  UploadedFile  $file
+     */
+    public function getUploadedFileNameForStorage($file): string
     {
-        return $this->generateUploadedFileNameForStorage($file);
+        return $this->generateUploadedFileNameForStorage(static::ensureUploadedFile($file));
+    }
+
+    protected static function ensureUploadedFile(mixed $file): UploadedFile
+    {
+        if ($file instanceof UploadedFile) {
+            return $file;
+        }
+
+        throw new InvalidArgumentException('The file upload field expects an [' . UploadedFile::class . '], [' . get_debug_type($file) . '] given.');
     }
 
     public function toEmbeddedHtml(): string

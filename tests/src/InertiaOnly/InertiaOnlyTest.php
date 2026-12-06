@@ -148,7 +148,7 @@ it('uploads and saves files in the shared and the Inertia upload fields without 
         ->json('reference');
 
     // `avatar` is the shared `FileUpload`, whose upload methods keep Livewire's signatures; `documents` is the Inertia
-    // driver's field, whose overrides widen them to `UploadedFile | Livewire's TemporaryUploadedFile`.
+    // driver's field, whose overrides drop the parameter type and accept any `UploadedFile`.
     $avatar = $upload('form.avatar', UploadedFile::fake()->image('me.png', 20, 20));
     $document = $upload('form.documents', UploadedFile::fake()->createWithContent('report.txt', 'Quarterly report'));
 
@@ -170,8 +170,7 @@ it('uploads and saves files in the shared and the Inertia upload fields without 
 
     Storage::disk('public')->assertExists([$saved['avatar'], $saved['documents'][0]]);
 
-    expect((new ReflectionMethod(InertiaFileUpload::class, 'saveUploadedFile'))->getParameters()[0]->getType()->__toString())
-        ->toBe('Illuminate\\Http\\UploadedFile|Livewire\\Features\\SupportFileUploads\\TemporaryUploadedFile')
+    expect((new ReflectionMethod(InertiaFileUpload::class, 'saveUploadedFile'))->getParameters()[0]->hasType())->toBeFalse()
         ->and($this->getLoadedLivewireClasses())->toBe([])
         ->and($this->getBlockedLivewireClasses())->toBe([]);
 });
