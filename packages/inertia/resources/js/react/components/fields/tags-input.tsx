@@ -195,7 +195,6 @@ export function TagsInput({ node }: FilamentComponentProps) {
                                     tags.length > 1 &&
                                     new Set(tags).size === tags.length
                                 }
-                                strategy="grid"
                                 onReorder={(keys) => update(keys)}
                             >
                             {tags.map((tag, index) => (
@@ -209,13 +208,8 @@ export function TagsInput({ node }: FilamentComponentProps) {
                                     className={classNames(props.badgeClass, {
                                         'fi-sortable-ghost': sortable.isDragging,
                                     })}
-                                    style={{
-                                        ...parseStyle(props.badgeStyle),
-                                        ...sortable.itemStyle,
-                                    }}
+                                    style={parseStyle(props.badgeStyle)}
                                     {...withoutRole(sortable.handleAttributes)}
-                                    {...sortable.pointerListeners}
-                                    {...sortable.keyboardListeners}
                                 >
                                     <span className="fi-badge-label-ctn">
                                         <span className="fi-badge-label">

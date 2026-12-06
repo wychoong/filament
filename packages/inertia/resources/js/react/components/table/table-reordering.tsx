@@ -43,7 +43,6 @@ export function useRecordReordering<T extends ReorderableRecord>({
     records,
     host,
     reorderUrl,
-    strategy,
     reload,
 }: {
     reordering: ReorderingNode | null
@@ -51,7 +50,6 @@ export function useRecordReordering<T extends ReorderableRecord>({
     host: Record<string, string>
     /** A resource's reorder route, which names its table in the URL; without one, the page's `reorder` endpoint. */
     reorderUrl?: string | null
-    strategy: 'vertical' | 'grid'
     reload: (onFinish: () => void) => void
 }) {
     const isReordering = Boolean(reordering?.isReordering)
@@ -122,7 +120,6 @@ export function useRecordReordering<T extends ReorderableRecord>({
     const sortableList: Omit<SortableListProps, 'children'> = {
         ids: orderedRecords.map((record) => record.key),
         isEnabled: isReordering && !isSaving,
-        strategy,
         animationDuration: reordering?.animationDuration,
         getLabel: (key) => labelsByKey.get(key) ?? key,
         // The move itself is announced by the status region once the server has saved it.
@@ -169,7 +166,6 @@ export function ReorderControls({
                 type="button"
                 className="fi-ta-reorder-handle fi-icon-btn"
                 {...sortable.handleAttributes}
-                {...sortable.keyboardListeners}
                 aria-labelledby={descriptionId}
                 aria-describedby={
                     typeof instructionsId === 'string'

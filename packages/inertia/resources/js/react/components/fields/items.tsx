@@ -334,7 +334,6 @@ export function Items({ node }: FilamentComponentProps) {
         <SortableList
             ids={orderedItems.map((item) => item.key)}
             isEnabled={Boolean(reorderAction) && items.length > 1}
-            strategy={layout === 'simple' || layout === 'index' ? 'grid' : 'vertical'}
             getLabel={(key) => labelsByKey.get(key) ?? key}
             messages={props.reordering}
             onReorder={(keys) => {
@@ -383,7 +382,6 @@ export function Items({ node }: FilamentComponentProps) {
         key: string
         content: ReactNode
         className?: string
-        handleProps?: Record<string, unknown>
     }
 
     const startActions = (
@@ -401,11 +399,9 @@ export function Items({ node }: FilamentComponentProps) {
                               elementProps={{
                                   ref: sortable.handleRef,
                                   ...withoutTabStop(sortable.handleAttributes),
-                                  ...sortable.keyboardListeners,
                               }}
                           />
                       ),
-                      handleProps: sortable.pointerListeners,
                   }
                 : null,
             item.moveUpAction
@@ -454,7 +450,6 @@ export function Items({ node }: FilamentComponentProps) {
                 key={entry.key}
                 className={entry.className || undefined}
                 onClick={(event) => event.stopPropagation()}
-                {...entry.handleProps}
             >
                 {entry.content}
             </Tag>
@@ -602,7 +597,6 @@ export function Items({ node }: FilamentComponentProps) {
                                 {(sortable) => (
                                 <tr
                                     ref={sortable.itemRef}
-                                    style={sortable.itemStyle}
                                     className={sortable.isDragging ? 'fi-sortable-ghost' : undefined}
                                 >
                                     {hasReorderColumn && (
@@ -681,7 +675,6 @@ export function Items({ node }: FilamentComponentProps) {
                         return (
                             <li
                                 ref={sortable.itemRef}
-                                style={sortable.itemStyle}
                                 className={classNames('fi-fo-simple-repeater-item', {
                                     'fi-sortable-ghost': sortable.isDragging,
                                 })}
@@ -762,7 +755,6 @@ export function Items({ node }: FilamentComponentProps) {
                         return (
                             <li
                                 ref={sortable.itemRef}
-                                style={sortable.itemStyle}
                                 className={classNames(`${prefix}-item`, {
                                     [`${prefix}-item-has-header`]: hasHeader,
                                     'fi-collapsed': isCollapsed,

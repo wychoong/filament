@@ -3,7 +3,6 @@ import {
     useContext,
     useEffect,
     useState,
-    type CSSProperties,
     type ReactNode,
 } from 'react'
 
@@ -23,8 +22,6 @@ export type SortableListProps = {
     isEnabled: boolean
     /** Called with the keys in their new order, and the dropped item's key, after an item was dropped in a new place. */
     onReorder: (keys: string[], draggedKey: string) => void
-    /** How the items are laid out, which decides how the others make room while one is dragged. */
-    strategy?: 'vertical' | 'horizontal' | 'grid'
     /** The transition duration in milliseconds, as `data-sortable-animation-duration` sets it in Blade. */
     animationDuration?: number | null
     /** An item's name in the screen reader announcements. */
@@ -34,20 +31,18 @@ export type SortableListProps = {
 }
 
 /**
- * What an item renders with: the item element's ref and style (dnd-kit moves items with a CSS transform that React
- * renders; no DOM node is moved), and the handle's ref, attributes and listeners. Pointer and keyboard listeners
- * are given apart, so an item can be dragged by the whole element while the keyboard picks it up from a focusable
- * handle inside it; dnd-kit's keyboard sensor only starts from the element given the handle ref.
+ * What an item renders with: the item element's ref, whether it is being dragged, and the handle's ref and attributes
+ * (role, tab stop, `aria-*`). dnd-kit listens to the elements given the refs itself: the keyboard picks an item up
+ * from its handle, and a pointer drags it by its handle, or by any part of it with `isDraggableByItem`. While an item
+ * is dragged, dnd-kit lifts its element into the top layer and moves it and the others in the DOM; after the drop
+ * the elements are put back and the new order goes to `onReorder()`, so React renders it (see `sortable-dnd.tsx`).
  */
 export type SortableItemState = {
     isEnabled: boolean
     isDragging: boolean
     itemRef: (element: HTMLElement | null) => void
-    itemStyle: CSSProperties | undefined
     handleRef: (element: HTMLElement | null) => void
     handleAttributes: Record<string, unknown>
-    pointerListeners: Record<string, (event: never) => void>
-    keyboardListeners: Record<string, (event: never) => void>
 }
 
 const noop = () => {}
@@ -56,11 +51,8 @@ const INERT_ITEM: SortableItemState = {
     isEnabled: false,
     isDragging: false,
     itemRef: noop,
-    itemStyle: undefined,
     handleRef: noop,
     handleAttributes: {},
-    pointerListeners: {},
-    keyboardListeners: {},
 }
 
 type SortableModule = typeof import('./sortable-dnd.tsx')
@@ -69,7 +61,7 @@ let loadedModule: SortableModule | null = null
 let loadingModule: Promise<SortableModule> | null = null
 
 /**
- * dnd-kit (`@dnd-kit/core`, `@dnd-kit/sortable`), loaded on demand into its own chunk the first time a list is
+ * dnd-kit (`@dnd-kit/react`, on `@dnd-kit/dom`), loaded on demand into its own chunk the first time a list is
  * sortable. Lists rendered before it arrives render their items without dragging; once it is loaded it is kept, so
  * later lists render with it at once.
  */
@@ -135,10 +127,13 @@ export function SortableList(props: SortableListProps) {
 export function SortableItem({
     id,
     isDisabled = false,
+    isDraggableByItem = false,
     children,
 }: {
     id: string
     isDisabled?: boolean
+    /** Whether a pointer drags the item by any part of it (a table row or card), not only by its handle. */
+    isDraggableByItem?: boolean
     children: (state: SortableItemState) => ReactNode
 }) {
     const list = useContext(SortableListContext)
@@ -151,6 +146,7 @@ export function SortableItem({
         <list.module.SortableItemView
             id={id}
             isDisabled={isDisabled || !list.isEnabled}
+            isDraggableByItem={isDraggableByItem}
         >
             {children}
         </list.module.SortableItemView>

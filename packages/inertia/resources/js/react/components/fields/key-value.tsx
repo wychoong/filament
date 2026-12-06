@@ -155,7 +155,6 @@ export function KeyValue({ node }: FilamentComponentProps) {
                                 {(sortable) => (
                                 <tr
                                     ref={sortable.itemRef}
-                                    style={sortable.itemStyle}
                                     className={
                                         sortable.isDragging
                                             ? 'fi-sortable-ghost'
@@ -166,7 +165,6 @@ export function KeyValue({ node }: FilamentComponentProps) {
                                         <td className="fi-has-action">
                                             <div
                                                 className="fi-fo-key-value-table-row-sortable-handle"
-                                                {...sortable.pointerListeners}
                                             >
                                                 <Action
                                                     node={props.reorderAction}
@@ -176,7 +174,6 @@ export function KeyValue({ node }: FilamentComponentProps) {
                                                         ...withoutTabStop(
                                                             sortable.handleAttributes,
                                                         ),
-                                                        ...sortable.keyboardListeners,
                                                     }}
                                                 />
                                             </div>

@@ -464,7 +464,6 @@ export function SelectControl({
             <SortableList
                 ids={values}
                 isEnabled={isReorderingBadges}
-                strategy="grid"
                 getLabel={(candidate) => plainText(labelOf(candidate))}
                 onReorder={(keys) => commit(keys)}
             >
@@ -484,10 +483,7 @@ export function SelectControl({
                                             sortable.isDragging,
                                     },
                                 )}
-                                style={sortable.itemStyle}
                                 {...withoutRole(sortable.handleAttributes)}
-                                {...sortable.pointerListeners}
-                                {...sortable.keyboardListeners}
                             >
                                 <span className="fi-badge-label-ctn">
                                     <span

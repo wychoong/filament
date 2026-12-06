@@ -475,7 +475,6 @@ export function Table({
         records: table.records,
         host: table.host ?? {},
         reorderUrl: table.reorderUrl,
-        strategy: table.columnsLayout ? 'grid' : 'vertical',
         reload: tableContext.reload,
     })
     const records = reorder.orderedRecords
@@ -895,16 +894,13 @@ export function Table({
                                                     {!grouping?.isGroupsOnly && (
                                                         <SortableItem
                                                             id={record.key}
+                                                            isDraggableByItem
                                                         >
                                                             {(sortable) => (
                                                                 <tr
                                                                     ref={
                                                                         sortable.itemRef
                                                                     }
-                                                                    style={
-                                                                        sortable.itemStyle
-                                                                    }
-                                                                    {...sortable.pointerListeners}
                                                                     className={classNames(
                                                                         record.class,
                                                                         {

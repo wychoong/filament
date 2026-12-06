@@ -725,7 +725,6 @@ function DefaultFileUpload({ node }: FilamentComponentProps) {
                                                     sortable.itemRef(element)
                                                     sortable.handleRef(element)
                                                 }}
-                                                style={sortable.itemStyle}
                                                 className={classNames(
                                                     'fi-fo-file-upload-item',
                                                     {
@@ -742,8 +741,6 @@ function DefaultFileUpload({ node }: FilamentComponentProps) {
                                                 {...withoutRole(
                                                     sortable.handleAttributes,
                                                 )}
-                                                {...sortable.pointerListeners}
-                                                {...sortable.keyboardListeners}
                                             >
                                                 {props.isPreviewable &&
                                                 entry.url &&

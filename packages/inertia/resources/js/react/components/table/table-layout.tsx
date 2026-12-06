@@ -403,8 +403,6 @@ export function GridRecord({
     return (
         <div
             ref={sortable?.itemRef}
-            style={sortable?.itemStyle}
-            {...sortable?.pointerListeners}
             role="listitem"
             data-sortable-item={isReordering ? record.key : undefined}
             className={classNames(record.class, {
@@ -544,7 +542,7 @@ export function GridRecords({
                             />
                         )}
                         {!isGroupsOnly && (
-                            <SortableItem id={record.key}>
+                            <SortableItem id={record.key} isDraggableByItem>
                                 {(sortable) => (
                                     <GridRecord
                                         sortable={sortable}
