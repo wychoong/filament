@@ -127,10 +127,10 @@ it('refuses to update a path that is not schema state', function (): void {
         ->assertForbidden();
 });
 
-it('shows, hides and disables fields in the browser without a request, and runs live updates', function (): void {
+it('shows, hides and disables fields in the browser without a request, and runs live updates', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    visit('/react/reactivity')
+    visit("/{$panel}/reactivity")
         ->assertSee('Reactivity')
         ->assertMissing('[id="form.company_name"]')
         ->assertMissing('[id="form.vat_number"]')
@@ -150,5 +150,5 @@ it('shows, hides and disables fields in the browser without a request, and runs 
         ->assertSee('Saved Acme')
         ->assertValue('[id="form.slug"]', 'hello-world')
         ->assertNoJavaScriptErrors()
-        ->screenshot(filename: 'inertia-reactivity');
-});
+        ->screenshot(filename: "inertia-{$panel}-reactivity");
+})->with(['react', 'vue']);

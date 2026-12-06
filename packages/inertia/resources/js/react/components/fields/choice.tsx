@@ -13,29 +13,16 @@ import { Action } from '../actions/action.tsx'
 import { Icon } from '../icon.tsx'
 import { Tooltip } from '../tooltip.tsx'
 import { FieldWrapper, useAccessibilityAttributes } from './field-wrapper.tsx'
-import { normalizeSearchText } from '../../../core/fields.ts'
+import {
+    areAllValuesSelected,
+    type ChoiceOption,
+    filterChoiceOptions,
+    isSameValue,
+    selectedValues,
+    toggleAllValues,
+    withValue,
+} from '../../../core/choice.ts'
 import { useLiveUpdates } from './live.ts'
-
-type ChoiceOption = {
-    value: string
-    label: Text
-    description?: Text
-    isDisabled: boolean
-}
-
-type GridAttributes = { class: string | null; style: string | null } | null
-
-function isSameValue(a: unknown, b: string): boolean {
-    if (a === null || a === undefined) {
-        return false
-    }
-
-    if (typeof a === 'boolean') {
-        return (a ? '1' : '0') === b
-    }
-
-    return String(a) === b
-}
 
 /**
  * Radio buttons, with the markup of `Radio::toEmbeddedHtml()`: native radio inputs in a `radiogroup`, laid out in the
@@ -125,7 +112,7 @@ export function CheckboxList({ node }: FilamentComponentProps) {
     const grid = props.gridAttributes as GridAttributes
     const [search, setSearch] = useState('')
     const [debouncedSearch, setDebouncedSearch] = useState('')
-    const selected = (Array.isArray(value) ? value : []).map(String)
+    const selected = selectedValues(value)
 
     useEffect(() => {
         const timeout = setTimeout(
@@ -136,23 +123,8 @@ export function CheckboxList({ node }: FilamentComponentProps) {
         return () => clearTimeout(timeout)
     }, [search])
 
-    const normalizedSearch = normalizeSearchText(debouncedSearch)
-    const visibleOptions = options.filter(
-        (option) =>
-            !normalizedSearch ||
-            normalizeSearchText(plainText(option.label)).includes(
-                normalizedSearch,
-            ) ||
-            normalizeSearchText(plainText(option.description ?? '')).includes(
-                normalizedSearch,
-            ),
-    )
-    const enabledVisibleValues = visibleOptions
-        .filter((option) => !option.isDisabled)
-        .map((option) => option.value)
-    const areAllChecked =
-        enabledVisibleValues.length > 0 &&
-        enabledVisibleValues.every((candidate) => selected.includes(candidate))
+    const visibleOptions = filterChoiceOptions(options, debouncedSearch)
+    const areAllChecked = areAllValuesSelected(selected, visibleOptions)
 
     const update = (next: string[]) => {
         setValue(next)
@@ -160,15 +132,7 @@ export function CheckboxList({ node }: FilamentComponentProps) {
         live.onBlur()
     }
 
-    const toggleAll = () => {
-        update(
-            areAllChecked
-                ? selected.filter(
-                      (candidate) => !enabledVisibleValues.includes(candidate),
-                  )
-                : [...new Set([...selected, ...enabledVisibleValues])],
-        )
-    }
+    const toggleAll = () => update(toggleAllValues(selected, visibleOptions))
 
     return (
         <FieldWrapper node={node} labelTag="div">
@@ -317,9 +281,7 @@ export function ToggleButtons({ node }: FilamentComponentProps) {
     const isRequired = Boolean(props.isRequired)
     const isToggleButton = !isMultiple && !isRequired
     const isGrouped = Boolean(props.isGrouped)
-    const selected = isMultiple
-        ? (Array.isArray(value) ? value : []).map(String)
-        : []
+    const selected = isMultiple ? selectedValues(value) : []
 
     const update = (next: unknown) => {
         setValue(next)

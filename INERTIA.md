@@ -657,6 +657,9 @@ Done incrementally, React consuming each piece before Vue did, React's tests gre
 - `core/table-client.ts` (step 3): how a table changes its state (the page table's partial reload of `table`, an embedded table's page reload, a controller), selection (limits, toggling a record or the page), `aria-sort`, and the search field's debounce / on-blur / Enter timing.
 - `core/copyable.ts` (step 3): the `filamentCopyable` behaviour (immediate inside links and buttons, after the clipboard write on its own, Enter and Space).
 - `core/select.ts` (step 3): select options, their groups and the string state of a select.
+- `core/choice.ts` (step 4): radio / checkbox list / toggle button option matching, the checkbox list's search, "Select all" / "Deselect all".
+- `core/select.ts` (step 4, extended): the JavaScript select's search (client-side or the server's, debounced and cancelled), the labels of selected values (asking the server for unknown ones once), the visible options and the list's message (`createSelectSearch()`, `visibleSelectOptions()`, `selectMessage()`); React's `SelectControl` uses it.
+- `core/tabs.ts` (step 4): the initial tab (query string, storage, `activeTab()`) and persisting a selection.
 - `core/layout.ts` (step 2): the layout's navigation types, the theme (storage key, applying it, the stored or default theme), the desktop breakpoint, and whether a sidebar group starts collapsed.
 - JS tests: `tests/js/inertia-page-client.test.js`.
 
@@ -679,6 +682,10 @@ None to the JSON so far (steps 1 and 2). `FrontendFramework::getLabel()` was add
 | Global search, database notifications | yes | placeholder in the topbar (step 6) |
 | Tables: `TextColumn` (badges, lists, limits, descriptions, icons, links, tooltips, copyable), `IconColumn`, search, sorting, pagination (pages, simple, records per page), filters dropdown (page and embedded scopes), record URLs and cell actions, record actions, bulk selection (page checkbox, selection indicator) and bulk actions, header actions, empty state; relation manager tables | yes | yes (step 3; bulk and record actions with modals in step 5) |
 | Fields: native `Select` | yes | yes (step 3) |
+| Create and edit pages (validation errors, "Create & create another", redirects, notifications); live fields through the schema endpoint; `When` and `RawJs` visibility and `disabled(When)` | yes | yes (step 4) |
+| Fields: `Textarea` (autosize), `Toggle` (UI SDK `Switch`), `Radio`, `CheckboxList` (search, select all), `ToggleButtons` (radio, checkbox, `aria-pressed` and grouped), `Hidden`, native `DateTimePicker`, JavaScript `Select` (client search, server search, several values with `maxItems()`, option groups, clearing, unknown labels from the server) | yes | yes (step 4; badge reordering not ported) |
+| Layout: `Fieldset` (and `MorphToSelect`'s view), `Tabs` (browser tabs, query string and storage persistence, vertical, without panels, tabs following a host property), `Tab` | yes | yes (step 4) |
+| `DateTimePicker` with `native(false)`, the select's create / edit option actions (they need modals) | yes | placeholder / step 5 |
 | Table extras: column groups, summaries, grouping, column manager, columns layout, reordering; image, colour and editable columns | yes | placeholder naming the feature or column (step 6) |
 
 Everything not listed renders the Vue placeholder.

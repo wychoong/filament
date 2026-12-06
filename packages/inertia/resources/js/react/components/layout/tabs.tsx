@@ -7,6 +7,7 @@ import {
 } from '@ui-sdk/react/tabs'
 import { useMemo, useState, type ReactNode } from 'react'
 import { tableUrl } from '../../../core/table.ts'
+import { initialTabKey, persistTab } from '../../../core/tabs.ts'
 import type { ComponentNode } from '../../../core/types.ts'
 import { useCondition, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
@@ -53,57 +54,13 @@ function BrowserTabs({
 }) {
     const props = node.props
     const keys = tabs.map((tab) => String(tab.props.tabKey))
-    const storageKey = props.id ? `filament:tabs:active:${props.id}` : null
-
-    const [value, setValue] = useState<string | null>(() => {
-        const queryStringKey = props.tabQueryStringKey as string | null
-
-        if (queryStringKey) {
-            const fromQueryString = new URLSearchParams(
-                window.location.search,
-            ).get(queryStringKey)
-
-            if (fromQueryString !== null && keys.includes(fromQueryString)) {
-                return fromQueryString
-            }
-        }
-
-        if (props.isTabPersisted && storageKey) {
-            const stored = window.localStorage.getItem(storageKey)
-
-            if (stored !== null) {
-                try {
-                    const parsed = JSON.parse(stored)
-
-                    if (keys.includes(parsed)) {
-                        return parsed
-                    }
-                } catch {
-                    // A value stored by something else is ignored.
-                }
-            }
-        }
-
-        return keys[(props.activeTab ?? 1) - 1] ?? keys[0] ?? null
-    })
+    const [value, setValue] = useState<string | null>(() =>
+        initialTabKey(props, keys),
+    )
 
     const select = (key: string) => {
         setValue(key)
-
-        if (props.isTabPersisted && storageKey) {
-            window.localStorage.setItem(storageKey, JSON.stringify(key))
-        }
-
-        // As the Alpine component does: the URL is replaced in place, without a visit.
-        if (props.tabQueryStringKey) {
-            const url = new URL(window.location.href)
-            url.searchParams.set(props.tabQueryStringKey, key)
-            window.history.replaceState(
-                window.history.state,
-                document.title,
-                url.toString(),
-            )
-        }
+        persistTab(props, key)
     }
 
     return (

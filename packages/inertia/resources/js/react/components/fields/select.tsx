@@ -19,10 +19,13 @@ import {
 } from 'react'
 import type { Text } from '../../../core/types.ts'
 import {
-    fromJsOptions,
+    createSelectSearch,
     groupOptions,
     type SelectOption,
+    selectMessage,
+    selectValues,
     toStringValue,
+    visibleSelectOptions,
 } from '../../../core/select.ts'
 import { useFieldState, useModalLevel, usePage } from '../../context.tsx'
 import type { FilamentComponentProps } from '../../registry.tsx'
@@ -208,147 +211,35 @@ export function SelectControl({
     const isHtmlAllowed = Boolean(props.isHtmlAllowed)
     const isDisabled = Boolean(props.isDisabled)
     const hasDynamicSearchResults = Boolean(props.hasDynamicSearchResults)
-    const staticOptions: SelectOption[] = props.options ?? []
-
-    const [query, setQuery] = useState('')
-    const [searchResults, setSearchResults] = useState<SelectOption[] | null>(
+    const latest = useRef({ props, callMethod })
+    latest.current = { props, callMethod }
+    const [, setVersion] = useState(0)
+    const searchState = useRef<ReturnType<typeof createSelectSearch> | null>(
         null,
     )
-    const [isSearching, setIsSearching] = useState(false)
-    const [hasSearchError, setHasSearchError] = useState(false)
-    const searchController = useRef<AbortController | null>(null)
-    const searchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
+    searchState.current ??= createSelectSearch({
+        getProps: () => latest.current.props,
+        getCallMethod: () => latest.current.callMethod,
+        methods,
+        onChange: () => setVersion((version) => version + 1),
+    })
+    const selectSearch = searchState.current
+    const { query, isSearching, hasSearchError } = selectSearch.getState()
+    const search = selectSearch.search
 
-    // Labels of values seen so far: the state's labels sent with the field, then options and search results.
-    const labels = useRef(new Map<string, Text>())
-
-    for (const [value, label] of Object.entries(
-        (props.optionLabels ?? {}) as Record<string, Text>,
-    )) {
-        labels.current.set(value, label)
-    }
-
-    for (const option of [...staticOptions, ...(searchResults ?? [])]) {
-        labels.current.set(option.value, option.label)
-    }
-
-    const values: string[] = isMultiple
-        ? (Array.isArray(state) ? state : [])
-              .map(toStringValue)
-              .filter((value): value is string => value !== null)
-        : []
-    const value = isMultiple ? null : toStringValue(state)
+    const { values, value } = selectValues(state, isMultiple)
 
     // Labels of values that are not known yet (a value set by a hook) are asked for once.
-    const missingValues = (isMultiple ? values : value ? [value] : []).filter(
-        (candidate) => !labels.current.has(candidate),
-    )
-    const [, setLabelsVersion] = useState(0)
-    const missingKey = missingValues.join('\u0000')
-
     useEffect(() => {
-        if (!missingKey || !callMethod) {
-            return
-        }
+        selectSearch.loadMissingLabels(values, value)
+    })
 
-        const controller = new AbortController()
+    useEffect(() => () => selectSearch.dispose(), [])
 
-        callMethod<JsOption[] | string | null>(
-            isMultiple ? methods.optionLabels : methods.optionLabel,
-            isMultiple ? {} : { withDefault: false },
-            controller.signal,
-        )
-            .then((response) => {
-                const result = response.result
-
-                if (Array.isArray(result)) {
-                    for (const option of fromJsOptions(result, isHtmlAllowed)) {
-                        labels.current.set(option.value, option.label)
-                    }
-                } else if (typeof result === 'string' && value) {
-                    labels.current.set(
-                        value,
-                        isHtmlAllowed ? { html: result } : result,
-                    )
-                }
-
-                setLabelsVersion((version) => version + 1)
-            })
-            .catch(() => {})
-
-        return () => controller.abort()
-    }, [missingKey])
-
-    useEffect(
-        () => () => {
-            searchController.current?.abort()
-
-            if (searchTimeout.current) {
-                clearTimeout(searchTimeout.current)
-            }
-        },
-        [],
+    const visibleOptions = visibleSelectOptions(
+        props,
+        selectSearch.getState(),
     )
-
-    const search = (nextQuery: string) => {
-        setQuery(nextQuery)
-
-        if (!hasDynamicSearchResults) {
-            return
-        }
-
-        searchController.current?.abort()
-
-        if (searchTimeout.current) {
-            clearTimeout(searchTimeout.current)
-        }
-
-        if (nextQuery.trim() === '') {
-            setSearchResults(null)
-            setIsSearching(false)
-
-            return
-        }
-
-        setIsSearching(true)
-
-        searchTimeout.current = setTimeout(() => {
-            const controller = new AbortController()
-            searchController.current = controller
-
-            if (!callMethod) {
-                setIsSearching(false)
-
-                return
-            }
-
-            callMethod<JsOption[]>(
-                methods.searchResults,
-                { search: nextQuery },
-                controller.signal,
-            )
-                .then((response) => {
-                    setSearchResults(
-                        fromJsOptions(response.result ?? [], isHtmlAllowed),
-                    )
-                    setHasSearchError(false)
-                    setIsSearching(false)
-                })
-                .catch((error: unknown) => {
-                    if ((error as { name?: string })?.name === 'AbortError') {
-                        return
-                    }
-
-                    setHasSearchError(true)
-                    setIsSearching(false)
-                })
-        }, props.searchDebounce ?? 1000)
-    }
-
-    const isSearchingOnServer = hasDynamicSearchResults && query.trim() !== ''
-    const visibleOptions = (
-        isSearchingOnServer ? (searchResults ?? []) : staticOptions
-    ).slice(0, props.optionsLimit ?? undefined)
     const groups = groupOptions(visibleOptions)
     const hasGroups = [...groups.keys()].some((group) => group !== null)
     const maxItems: number | null = props.maxItems ?? null
@@ -356,7 +247,7 @@ export function SelectControl({
         isMultiple && maxItems !== null && values.length >= maxItems
 
     const labelOf = (candidate: string): Text =>
-        labels.current.get(candidate) ?? candidate
+        selectSearch.labelOf(candidate)
 
     const commit = (next: unknown) => onCommit(next)
 
@@ -396,16 +287,7 @@ export function SelectControl({
         </SelectItem>
     )
 
-    const message: Text = isSearching
-        ? props.searchingMessage
-        : hasSearchError
-          ? props.errorMessage
-          : query.trim() !== ''
-            ? props.noSearchResultsMessage
-            : hasDynamicSearchResults && !props.hasInitialNoOptionsMessage
-              ? props.searchPrompt
-              : props.noOptionsMessage
-
+    const message: Text = selectMessage(props, selectSearch.getState())
     const placeholder = isFilled(props.placeholder) ? props.placeholder : null
     const canClear =
         !isMultiple && Boolean(props.canSelectPlaceholder) && value !== null
@@ -518,7 +400,11 @@ export function SelectControl({
             (isMultiple ? values : value ? [value] : [])
                 .map((candidate) => plainText(labelOf(candidate)))
                 .join(', '),
-        [values.join('\u0000'), value, labels.current.size],
+        [
+            values.join('\u0000'),
+            value,
+            selectSearch.getState().labelsVersion,
+        ],
     )
 
     return (

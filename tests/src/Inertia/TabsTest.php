@@ -67,10 +67,10 @@ it('serialises tabs with their header, every tab\'s content and their client-sid
         ->and(json_encode($tabs[2]['schemas']))->toContain('data.company_name');
 });
 
-it('selects, persists in the query string and reveals tabs in the browser', function (): void {
+it('selects, persists in the query string and reveals tabs in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    $page = visit('/react/tabs?tab=billing::data::tab');
+    $page = visit("/{$panel}/tabs?tab=billing::data::tab");
 
     $page
         ->assertScript('document.querySelector(".fi-sc-tabs .fi-tabs-item.fi-active .fi-tabs-item-label").textContent.trim()', 'Billing')
@@ -86,8 +86,8 @@ it('selects, persists in the query string and reveals tabs in the browser', func
         ->assertVisible('[id="form.company_name"]')
         ->assertNoJavaScriptErrors();
 
-    $page->screenshot(filename: 'inertia-tabs');
-});
+    $page->screenshot(filename: "inertia-{$panel}-tabs");
+})->with(['react', 'vue']);
 
 it('renders and sends only the render hooks that are registered', function (): void {
     $tabs = Tabs::make('Tabs')

@@ -118,10 +118,10 @@ it('responds with not found for a record that does not exist', function (): void
     $this->get('/react/posts/999/edit')->assertNotFound();
 });
 
-it('creates and edits a record in the browser', function (): void {
+it('creates and edits a record in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    $page = visit('/react/posts/create')
+    $page = visit("/{$panel}/posts/create")
         ->assertSee('Create Post')
         ->assertMissing('[id="form.published_at"]')
         ->click('[id="form.is_published"]')
@@ -139,13 +139,13 @@ it('creates and edits a record in the browser', function (): void {
         ->click('Save changes')
         ->assertSee('Saved')
         ->assertNoJavaScriptErrors()
-        ->screenshot(filename: 'inertia-edit-record');
+        ->screenshot(filename: "inertia-{$panel}-edit-record");
 
     expect(Post::query()->sole())
         ->title->toBe('Renamed in the browser')
         ->rating->toBe(4)
         ->is_published->toBeTrue();
-});
+})->with(['react', 'vue']);
 
 it('passes an Inertia resource page to `getRecordSubNavigation()` only when the override accepts it', function (): void {
     $accepts = new ReflectionMethod(EditPost::class, 'acceptsRecordSubNavigationPage');

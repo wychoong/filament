@@ -75,10 +75,10 @@ it('refuses an unknown endpoint', function (): void {
         ->assertStatus(400);
 });
 
-it('can fill and submit the form in the browser', function (): void {
+it('can fill and submit the form in the browser', function (string $panel): void {
     Artisan::call('filament:assets');
 
-    visit('/react/spike')
+    visit("/{$panel}/spike")
         ->assertSee('Spike')
         ->assertSee('Profile')
         ->assertValue('[id="form.name"]', 'Dan')
@@ -93,5 +93,5 @@ it('can fill and submit the form in the browser', function (): void {
         ->keys('[id="form.name"]', 'Enter')
         ->assertSee('The name field is required.')
         ->assertNoJavaScriptErrors()
-        ->screenshot(filename: 'inertia-spike');
-});
+        ->screenshot(filename: "inertia-{$panel}-spike");
+})->with(['react', 'vue']);

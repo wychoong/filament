@@ -13,6 +13,7 @@ use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Tests\Fixtures\Inertia\Pages\ActionsPage;
+use Filament\Tests\Fixtures\Inertia\Pages\ChoicesPage;
 use Filament\Tests\Fixtures\Inertia\Pages\ColumnsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\CustomViewsPage;
 use Filament\Tests\Fixtures\Inertia\Pages\EditableColumnsPage;
@@ -86,6 +87,7 @@ class ReactPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
                 ActionsPage::class,
+                ChoicesPage::class,
                 ColumnsPage::class,
                 EditorsPage::class,
                 EditableColumnsPage::class,
