@@ -124,7 +124,7 @@
     }
 
     & .fi-fo-builder-block-picker-ctn {
-        @apply rounded-lg bg-white dark:bg-gray-900;
+        @apply rounded-lg bg-(--card);
     }
 
     & .fi-fo-builder-add-between-items-ctn {
@@ -139,7 +139,7 @@
     }
 
     & .fi-fo-builder-add-between-items {
-        @apply absolute top-1/2 z-5 translate-y-[calc(-50%+0.5rem)] rounded-lg bg-white dark:bg-gray-900;
+        @apply absolute top-1/2 z-5 translate-y-[calc(-50%+0.5rem)] rounded-lg bg-(--card);
 
         &:has(.fi-dropdown-trigger > button[aria-expanded='true']) {
             @apply z-20;
@@ -163,7 +163,7 @@
     }
 
     & .fi-fo-builder-block-picker-search-ctn {
-        @apply sticky top-0 z-10 -mx-1 -mt-1 border-b border-gray-100 bg-white dark:border-white/5 dark:bg-gray-900;
+        @apply sticky top-0 z-10 -mx-1 -mt-1 border-b border-gray-100 bg-(--card) dark:border-white/5;
     }
 
     & .fi-fo-builder-block-picker-no-search-results-message {

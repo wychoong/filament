@@ -62,7 +62,7 @@
 .fi-sidebar {
     --sidebar-footer-margin-x: calc(var(--spacing) * 4);
 
-    @apply fixed inset-y-0 start-0 z-30 flex h-dvh flex-col content-start bg-white transition-all lg:z-20 lg:bg-transparent lg:transition-none dark:bg-gray-900 dark:lg:bg-transparent;
+    @apply fixed inset-y-0 start-0 z-30 flex h-dvh flex-col content-start bg-(--card) transition-all lg:z-20 lg:bg-transparent lg:transition-none dark:lg:bg-transparent;
 
     &.fi-sidebar-open {
         @apply w-(--sidebar-width) translate-x-0 shadow-xl ring-1 ring-gray-950/5 lg:shadow-none lg:ring-0 rtl:-translate-x-0 dark:ring-white/10;
@@ -145,7 +145,7 @@
 }
 
 .fi-body-has-topbar .fi-sidebar-header {
-    @apply bg-white px-6 ring-1 ring-gray-950/5 lg:hidden lg:shadow-xs dark:bg-gray-900 dark:ring-white/10;
+    @apply bg-(--card) px-6 ring-1 ring-gray-950/5 lg:hidden lg:shadow-xs dark:ring-white/10;
 }
 
 :not(.fi-body-has-topbar) .fi-sidebar-header {

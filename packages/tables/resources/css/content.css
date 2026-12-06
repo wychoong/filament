@@ -176,7 +176,7 @@
         }
 
         & .fi-ta-record {
-            @apply relative flex h-full items-center bg-white transition duration-75 dark:bg-gray-900;
+            @apply relative flex h-full items-center bg-(--card) transition duration-75;
 
             .fi-ta-content-loading & .fi-ta-record-checkbox {
                 @apply shadow-none ring-0 transition-none;

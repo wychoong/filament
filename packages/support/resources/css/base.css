@@ -1,3 +1,15 @@
+/* Theming tokens: surface colours that panels can set from PHP (`$panel->tokens()`), which emits them unlayered, so
+   they win over these defaults. The defaults are the colours the surfaces always had. */
+:root {
+    --background: var(--gray-50);
+    --card: var(--color-white);
+}
+
+.dark {
+    --background: var(--gray-950);
+    --card: var(--gray-900);
+}
+
 button:not(:disabled),
 [role='button']:not(:disabled) {
     cursor: pointer;

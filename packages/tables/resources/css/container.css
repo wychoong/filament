@@ -1,5 +1,5 @@
 .fi-ta-ctn {
-    @apply relative flex rounded-xl bg-white shadow-sm ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10;
+    @apply relative flex rounded-xl bg-(--card) shadow-sm ring-1 ring-gray-950/5 dark:ring-white/10;
 
     &:not(.fi-ta-ctn-with-header) {
         @apply overflow-hidden;
@@ -222,7 +222,7 @@
 
     & .fi-ta-filters-before-content-ctn,
     & .fi-ta-filters-after-content-ctn {
-        @apply absolute z-20 hidden w-screen max-w-[14rem]! shrink-0 rounded-lg border-gray-200 bg-white shadow-lg ring-1 ring-gray-950/5 transition lg:static lg:z-auto lg:shadow-none lg:ring-0 dark:border-white/10 dark:bg-gray-900 dark:ring-white/10;
+        @apply absolute z-20 hidden w-screen max-w-[14rem]! shrink-0 rounded-lg border-gray-200 bg-(--card) shadow-lg ring-1 ring-gray-950/5 transition lg:static lg:z-auto lg:shadow-none lg:ring-0 dark:border-white/10 dark:ring-white/10;
 
         & .fi-ta-filters {
             @apply p-6 lg:py-4;

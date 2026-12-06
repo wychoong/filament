@@ -114,7 +114,7 @@ select.fi-select-input {
     }
 
     & .fi-select-input-search-ctn {
-        @apply sticky top-0 z-10 bg-white dark:bg-gray-900;
+        @apply sticky top-0 z-10 bg-(--card);
     }
 
     & .fi-select-input-option {

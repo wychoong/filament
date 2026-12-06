@@ -1,5 +1,5 @@
 .fi-callout {
-    @apply flex w-full gap-3 rounded-xl bg-white p-4 ring-1 ring-gray-950/5 dark:bg-gray-900 dark:ring-white/10;
+    @apply flex w-full gap-3 rounded-xl bg-(--card) p-4 ring-1 ring-gray-950/5 dark:ring-white/10;
 
     & .fi-callout-icon {
         @apply text-gray-400;

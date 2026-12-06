@@ -12,7 +12,7 @@
     }
 
     & .fi-fo-rich-editor-toolbar.fi-fo-rich-editor-sticky-toolbar {
-        @apply sticky z-5 rounded-t-lg bg-white dark:bg-gray-900;
+        @apply sticky z-5 rounded-t-lg bg-(--card);
         top: var(
             --rich-editor-sticky-offset,
             var(--rich-editor-modal-header-height, 0px)
@@ -228,7 +228,7 @@
 
     &:has(.fi-fo-rich-editor-custom-blocks-group-header)
         .fi-fo-rich-editor-custom-blocks-list {
-        @apply bg-white dark:bg-gray-900;
+        @apply bg-(--card);
     }
 
     & .fi-fo-rich-editor-custom-block-btn {
