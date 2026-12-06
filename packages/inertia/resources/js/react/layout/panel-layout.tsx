@@ -2,6 +2,16 @@ import { Link, router } from '@inertiajs/react'
 import { Popover, PopoverContent, PopoverTrigger } from '@ui-sdk/react/popover'
 import { useEffect, useState, type ReactNode } from 'react'
 import type { ComponentNode, Text } from '../../core/types.ts'
+import {
+    DESKTOP_QUERY,
+    getStoredTheme,
+    isDesktop,
+    isGroupInitiallyCollapsed,
+    type NavigationGroup,
+    type NavigationItem,
+    storeTheme,
+    type Theme,
+} from '../../core/layout.ts'
 import { Action, type ActionNode } from '../components/actions/action.tsx'
 import {
     DatabaseNotifications,
@@ -14,30 +24,8 @@ import {
 import { Icon } from '../components/icon.tsx'
 import { classNames, isFilled, plainText, textProps } from '../utilities.tsx'
 
-type NavigationItem = {
-    label: Text
-    url: string | null
-    icon: string | null
-    isActive: boolean
-    shouldOpenUrlInNewTab: boolean
-    badge: string | null
-    badgeClass: string | null
-}
-
-type NavigationGroup = {
-    key: string
-    label: Text
-    icon: string | null
-    isActive: boolean
-    isCollapsible: boolean
-    isCollapsed: boolean
-    items: NavigationItem[]
-}
-
 /** A user menu item: a serialised action in the dropdown item view. */
 type UserMenuItem = ActionNode & { isBeforeThemeSwitcher: boolean }
-
-type Theme = 'light' | 'dark' | 'system'
 
 export type LayoutNode = {
     homeUrl: string
@@ -70,14 +58,6 @@ export type LayoutNode = {
     databaseNotifications: DatabaseNotificationsNode | null
 }
 
-const THEME_STORAGE_KEY = 'filament:theme:mode'
-
-const DESKTOP_QUERY = '(min-width: 1024px)'
-
-function isDesktop(): boolean {
-    return window.matchMedia(DESKTOP_QUERY).matches
-}
-
 /**
  * Adds classes to `<body>` while the layout is mounted, as the Blade layout renders them on it.
  */
@@ -93,18 +73,7 @@ function useBodyClasses(classes: Record<string, boolean>): void {
     }, [names.join(' ')])
 }
 
-/**
- * Applies a theme as the panel's root view does on load: `dark` on `<html>` for the dark theme, or
- * for the system theme when the system prefers dark.
- */
-export function applyTheme(theme: Theme): void {
-    const isDark =
-        theme === 'dark' ||
-        (theme === 'system' &&
-            window.matchMedia('(prefers-color-scheme: dark)').matches)
-
-    document.documentElement.classList.toggle('dark', isDark)
-}
+export { applyTheme } from '../../core/layout.ts'
 
 /**
  * The panel's layout, with the markup of the `filament-panels::components.layout.index` Blade layout:
@@ -312,8 +281,8 @@ export function SidebarGroup({
     group: NavigationGroup
     collapseIcon: string | null
 }) {
-    const [isCollapsed, setIsCollapsed] = useState(
-        group.isCollapsible && group.isCollapsed && !group.isActive,
+    const [isCollapsed, setIsCollapsed] = useState(() =>
+        isGroupInitiallyCollapsed(group),
     )
     const itemsId = `fi-sidebar-group-items-${group.key}`
     const hasLabel = isFilled(group.label)
@@ -498,15 +467,12 @@ function ThemeSwitcher({
     switcher: NonNullable<NonNullable<LayoutNode['userMenu']>['themeSwitcher']>
     onChange: () => void
 }) {
-    const [theme, setTheme] = useState<Theme>(
-        () =>
-            (localStorage.getItem(THEME_STORAGE_KEY) as Theme | null) ??
-            switcher.defaultTheme,
+    const [theme, setTheme] = useState<Theme>(() =>
+        getStoredTheme(switcher.defaultTheme),
     )
 
     const choose = (nextTheme: Theme) => {
-        localStorage.setItem(THEME_STORAGE_KEY, nextTheme)
-        applyTheme(nextTheme)
+        storeTheme(nextTheme)
         setTheme(nextTheme)
         onChange()
     }

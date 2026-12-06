@@ -1,4 +1,7 @@
 import type { Component } from 'vue'
+import { actionComponents } from './components/actions/index.ts'
+import { fieldComponents } from './components/fields/index.ts'
+import { layoutComponents } from './components/layout/index.ts'
 import FilamentPage from './pages/FilamentPage.vue'
 import SimpleFilamentPage from './pages/SimpleFilamentPage.vue'
 
@@ -7,7 +10,11 @@ import SimpleFilamentPage from './pages/SimpleFilamentPage.vue'
  * these names to `dist/vue/components.json`, so the server can tell, in tests, which views the bundle cannot render.
  * A view not listed here renders the "not available in the Vue front end" placeholder.
  */
-export const builtInComponents: Record<string, Component> = {}
+export const builtInComponents: Record<string, Component> = {
+    ...layoutComponents,
+    ...fieldComponents,
+    ...actionComponents,
+}
 
 /**
  * Inertia page components, keyed by the `$view` of the page class.

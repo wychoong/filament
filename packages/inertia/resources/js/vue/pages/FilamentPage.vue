@@ -4,7 +4,11 @@ import { computed, watchEffect } from 'vue'
 import type { ActionsProp } from '../../core/page-client.ts'
 import type { NotificationNode, PageNode, Text } from '../../core/types.ts'
 import MissingView from '../components/MissingView.vue'
+import Notifications from '../components/Notifications.vue'
 import Schema from '../components/Schema.vue'
+import PanelLayout from '../layout/PanelLayout.vue'
+import SimpleLayout from '../layout/SimpleLayout.vue'
+import type { LayoutNode } from '../layout/types.ts'
 import { providePageContext } from '../page-context.ts'
 import PageBody from './PageBody.vue'
 
@@ -29,7 +33,7 @@ const props = withDefaults(
 const inertiaPage = useInertiaPage<{
     filament?: {
         panel: { brandName: Text }
-        layout: Record<string, any> | null
+        layout: LayoutNode | null
         notifications: NotificationNode[]
     }
 }>()
@@ -44,7 +48,24 @@ watchEffect(() => {
 </script>
 
 <template>
-    <div class="fi-layout">
+    <SimpleLayout
+        v-if="isSimple"
+        :brand-name="shared?.panel.brandName as Text"
+        :has-logo="page.hasLogo ?? true"
+        :heading="page.heading"
+        :subheading="page.subheading"
+        :max-width-class="page.maxWidthClass ?? null"
+    >
+        <MissingView v-if="missingView" :view="missingView" />
+        <Schema v-else :schema="page.content" />
+    </SimpleLayout>
+    <PanelLayout v-else-if="shared?.layout" :layout="shared.layout">
+        <PageBody :page="page">
+            <MissingView v-if="missingView" :view="missingView" />
+            <Schema v-else :schema="page.content" />
+        </PageBody>
+    </PanelLayout>
+    <div v-else class="fi-layout">
         <div class="fi-main-ctn" style="display: flex; opacity: 1">
             <main id="fi-main-content" tabindex="-1" class="fi-main">
                 <PageBody :page="page">
@@ -54,4 +75,6 @@ watchEffect(() => {
             </main>
         </div>
     </div>
+
+    <Notifications :notifications="shared?.notifications ?? []" />
 </template>

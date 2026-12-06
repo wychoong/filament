@@ -1,5 +1,22 @@
 {
-    "components": [],
+    "components": [
+        "Filament\\Schemas\\Components\\EmbeddedSchema",
+        "Filament\\Schemas\\Components\\Icon",
+        "Filament\\Schemas\\Components\\RenderHook",
+        "filament-forms::components.checkbox",
+        "filament-forms::components.text-input",
+        "filament-schemas::components.actions",
+        "filament-schemas::components.form",
+        "filament-schemas::components.grid",
+        "filament-schemas::components.section",
+        "filament-schemas::components.text",
+        "filament::components.badge",
+        "filament::components.button.group",
+        "filament::components.button.index",
+        "filament::components.dropdown.list.item",
+        "filament::components.icon-button",
+        "filament::components.link"
+    ],
     "pages": [
         "filament-panels::pages.page",
         "filament-panels::pages.simple"

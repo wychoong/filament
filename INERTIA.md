@@ -653,17 +653,27 @@ Done incrementally, React consuming each piece before Vue did, React's tests gre
 - `core/page-client.ts`: the whole request flow of a page that was in React's `FilamentPage`: submit, schema refresh (with the open actions for a modal field), opening an action as a partial reload and running it when it turns out to have no modal, running, closing (with `cancelParentActions()`), forgetting the deep-link parameters, `reloadPage()` keeping typed state, component method calls (with their validation errors), edits made during a request replayed on its response, the selected table records and the "submitting" flag. It owns the form store and exposes a subscribable snapshot (`modals`, `isSubmitting`, `clientErrors`, `selectedTableRecords`) that React reads with `useSyncExternalStore` and Vue with a `shallowRef`. Inertia's `router` (from `@inertiajs/core`, the same object both adapters re-export) is passed in.
 - `core/actions.ts`: the action and action group node types, what a click does (`performActionClick()`), key bindings (`listenToKeyBindings()`, using `core/http.ts`'s matcher, which React's action component had duplicated), the title rule and Filament's dropdown placements.
 - `core/text.ts`: `isFilled()`, `plainText()` and the server style-string parser (camel-cased for React, kept for Vue).
+- `core/live.ts` (step 2): a live field's debounced or on-blur schema refresh with its `$old` value (`createLiveUpdater()`; React's `useLiveUpdates()` and Vue's wrap it).
+- `core/layout.ts` (step 2): the layout's navigation types, the theme (storage key, applying it, the stored or default theme), the desktop breakpoint, and whether a sidebar group starts collapsed.
 - JS tests: `tests/js/inertia-page-client.test.js`.
 
 ### Contract changes
 
-None to the JSON so far. `FrontendFramework::getLabel()` was added; `ActionsPage`'s fixture redirect uses `SpikePage::getUrl()` instead of a React path.
+None to the JSON so far (steps 1 and 2). `FrontendFramework::getLabel()` was added; `ActionsPage`'s fixture redirect uses `SpikePage::getUrl()` instead of a React path.
 
 ### Status
 
 | Feature | React | Vue |
 | --- | --- | --- |
 | `->vue()`, root view, bundle, manifest, placeholder | yes | yes (step 1) |
+| Panel layout: topbar, sidebar, navigation groups (collapsible), user menu, theme switcher, skip link, body classes | yes | yes (step 2) |
+| Page header: breadcrumbs, heading, subheading, header actions; sub-navigation (sidebar, tabs, mobile menu) | yes | yes (step 2; sub-navigation not browser-tested) |
+| Simple layout, login page (email, revealable password, remember, wrong credentials, intended URL), logout | yes | yes (step 2) |
+| Toast notifications | yes | yes (step 2) |
+| Actions: button, link, icon button, badge, dropdown item views; key bindings; action groups (dropdown with submenus, button group, inline); `Actions` component | yes | yes (step 2; modals in step 5) |
+| Schema: `Form`, `Grid` / `Group`, `Section`, `Text`, `Icon`, `EmbeddedSchema`, `RenderHook`; field wrapper (label, hint and other slots, helper text, error, required mark); input wrapper with affixes and affix actions; tooltips | yes | yes (step 2) |
+| Fields: `TextInput` (masks, revealable password, copyable, datalist), `Checkbox` | yes | yes (step 2) |
+| Global search, database notifications | yes | placeholder in the topbar (step 6) |
 
 Everything not listed renders the Vue placeholder.
 

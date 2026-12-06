@@ -116,3 +116,41 @@ it('signs in, navigates, switches the theme and signs out in the browser', funct
 
     $this->assertGuest();
 });
+
+it('signs in to the intended page, runs header actions, switches the theme and signs out in the browser', function (string $panel): void {
+    Artisan::call('filament:assets');
+
+    $user = User::factory()->create(['password' => bcrypt('secret')]);
+
+    visit("/{$panel}/actions")
+        ->assertSee('Sign in')
+        ->assertPathIs("/{$panel}/login")
+        ->type('[id="form.email"]', $user->email)
+        ->type('[id="form.password"]', 'wrong')
+        ->click('.fi-sc-form button[type="submit"]')
+        ->assertSee('These credentials do not match our records.')
+        ->clear('[id="form.password"]')
+        ->type('[id="form.password"]', 'secret')
+        ->click('.fi-sc-form button[type="submit"]')
+        ->assertPathIs("/{$panel}/actions")
+        ->assertVisible('.fi-sidebar-nav')
+        ->assertPresent('.fi-sidebar-item.fi-active a[href$="/actions"]')
+        ->screenshot(filename: "inertia-{$panel}-shell")
+        ->click('.fi-header-actions-ctn button:has-text("Greet")')
+        ->assertSee('Hello from ActionsPage')
+        ->click('.fi-no-notification-close-btn')
+        ->click('.fi-header-actions-ctn .fi-dropdown-trigger button')
+        ->click('[role="menuitem"]:has-text("Archive")')
+        ->assertSee('Archived')
+        ->click('.fi-user-menu-trigger')
+        ->click('[aria-label="Enable dark theme"]')
+        ->assertScript('document.documentElement.classList.contains("dark")', true)
+        ->assertScript('localStorage.getItem("filament:theme:mode")', 'dark')
+        ->click('.fi-user-menu-trigger')
+        ->click('Sign out')
+        ->assertSee('Sign in')
+        ->assertPathIs("/{$panel}/login")
+        ->assertNoJavaScriptErrors();
+
+    $this->assertGuest();
+})->with(['react', 'vue']);
