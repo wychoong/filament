@@ -1172,6 +1172,71 @@ Round 6 step 1 settled the proof of concept's arrangement (confirmed by the user
 3. **Open question.** After the proof of concept, either move the three methods (`saveUploadedFile()`, `getUploadedFileNameForStorage()`, `removeUploadedFile()`) off the shared base onto per-driver classes with real types on both (a Livewire field typed `TemporaryUploadedFile`, an Inertia field typed `UploadedFile`), at the cost that the Inertia field would no longer be a `BaseFileUpload` / `FileUpload` (so `instanceof FileUpload` checks, `configureUsing()` on the shared class and the container binding described in round 3 change), or take the signature break (widening the base to `UploadedFile`) in a major version, with an upgrade note for overrides.
 4. **Third-party fields extending `BaseFileUpload` directly, in an Inertia panel**, need: no override of `saveUploadedFile()` / `getUploadedFileNameForStorage()` typed with Livewire's class, or an untyped one (otherwise the override is skipped for Inertia files and the neutral implementation runs); no `saveUploadedFileUsing()` / `getUploadedFileNameForStorageUsing()` closures typed with Livewire's class (they throw a `TypeError` with the Inertia file; the media library plugin's does); the neutral contract's `getTemporaryDiskName()` / `getTemporaryPath()` instead of Livewire's private properties; and a React component registered under their view name, unless they extend `FileUpload` and keep its rendering.
 
+### Later: one `->tokens([...])` call instead of individual methods (user decision, not implemented)
+
+Round 12 shipped `->radius()`, `->density()` and `->tokens()` side by side. The user decided the token API should be a single call; the proof of concept keeps what round 12 shipped, and this is the change to make afterwards.
+
+```php
+$panel
+    ->colors([...])          // unchanged: Filament's existing palette API
+    ->font('Lora')           // unchanged: Filament's existing font API
+    ->tokens(
+        [
+            'radius' => 'xl',            // none | sm | md | lg | xl | full, or a CSS length
+            'density' => 'compact',      // compact | default | comfortable, or a CSS length
+            'background' => 'oklch(0.96 0.02 85)',
+            'card' => 'oklch(0.995 0.006 85)',
+        ],
+        dark: ['background' => 'oklch(0.17 0.03 250)', 'card' => 'oklch(0.23 0.035 250)'],
+    );
+```
+
+- **Remove `radius()` and `density()` from `HasThemeTokens`**; `radius` and `density` become token names with the same presets, the same CSS-length escape, and the same derived variables (`--radius-sm/md/lg/xl`, `--spacing`). Nothing is released, so no deprecation path is needed.
+- **Mode-independent tokens** (`radius`, `density`, and any type-scale token added later) are only valid in the first array; giving one in `dark:` throws, naming the token.
+- **Unchanged:** closures (the whole array or single values), calls adding up with later values winning, unknown names and unsafe values throwing, a panel that sets nothing emitting nothing, the emitted `<style>` block and its scopes.
+- **`colors()` and `font()` stay separate**: they are Filament's existing API, used by Livewire panels today.
+- **To update with it:** `ThemeTokensTest`, the demo script's `--themed` option, the round 12 section above, and the scaffold stubs if they mention the methods.
+- **Still to settle when doing it** (see the decisions below): the token names, the density presets, and whether the type scale joins the set.
+
+### Findings and open decisions from rounds 8 to 12
+
+Collected from the round reports so they are in one place. The detail is in each round's section.
+
+**Findings**
+
+- **UI SDK `0.1.0-beta.18` → `0.1.0-beta.24`** needed no code change in the React adapter. `@ui-sdk/core`, `@ui-sdk/react` and `@ui-sdk/vue` must be on the same version (the Vue package's peer range refuses another core).
+- **Vue is a second client, not a second port.** Rounds 8, 9 and 11 needed no JSON contract change and no per-framework PHP; each piece's logic moved into `core/` first and React now consumes it. The Vue manifest equals React's.
+- **Where Vue differs from React:** `#render` slots receiving `{props, state}` instead of render props; no `flushSync()` (a drop restores the element and lets Vue update on its next tick); `defineAsyncComponent()`'s loading component gets no props (lazy pieces are imported into a `shallowRef`); `structuredClone()` refuses reactive proxies (`toRaw()` first); TipTap must be `markRaw`.
+- **Custom components work without rebuilding Filament** through shared runtime entries and an import map, with one React / one Vue instance (checked in the network log). `vite dev` works with a page reload on save.
+- **State-preserving hot reload is blocked** by Filament shipping production builds: React Fast Refresh needs React DOM's development build and Vue's HMR needs `__VUE_HMR_RUNTIME__`.
+- **Mapping all of `vue`** keeps the whole runtime that tree-shaking used to trim: about 51 KB more at load (uncompressed).
+- **Theming audit:** the palette, radius, `--spacing`, fonts, the type scale, container widths and the sidebar width are overridable in the shipped CSS as is; shadows, breakpoints, the top bar height and transition durations are not; the page and card surfaces were hard-coded and now read `--background` / `--card` with the old values as defaults (pixel-compared on three pages in React and Livewire, light and dark).
+- **Bug fixed in round 12:** the Inertia root view did not emit `--font-family-mono` / `--font-family-serif`, so mono text in React and Vue panels rendered in the sans font.
+- **`make:filament-theme`** already works with React and Vue panels. A theme compiled before round 12 must be rebuilt before `background` / `card` affect it.
+- **Per page load, not per panel:** the colour variables, theme tokens, import map and component module map are printed by the root view, so an Inertia visit to another panel keeps the first panel's until a full load.
+
+**Open decisions (with the recommendation given to the user; none is decided)**
+
+1. **Force a full load when the panel changes**, by including the panel ID in the Inertia asset version. Recommended: yes; it fixes colours, tokens and both maps at once.
+2. **`foreground`, `border` and `muted` tokens.** They are gray shades across roughly 200 rules. Recommended: keep them on `->colors(['gray' => …])`.
+3. **Type scale (`--text-*`, `--font-weight-*`) in `tokens()`.** Works without a CSS change; left out to keep the set small. No recommendation.
+4. **Token names and presets.** Names are shadcn-style without a prefix (`background`, `card`); density is 0.2 / 0.25 / 0.3rem. The agent's choices, to confirm or rename.
+5. **Development builds of the shared entries** for real hot reload (roughly doubles those files). Recommended: leave until after the proof of concept.
+6. **A curated Vue export list** to win back the 51 KB. Recommended: keep the full export, since a component using an unlisted helper would break.
+7. **Plugin shared chunks:** code shared between a plugin's components lands in `chunks/`, which `filament:assets` does not publish for a module registered by path. Either publish the directory or keep "one standalone file per component" as the rule.
+8. **`bin/check-install-states.sh` with a Vue panel** in the Inertia-only state. Not done.
+9. **Type-checking the adapters.** esbuild builds without it; neither `react/` nor `vue/` has a `tsc` / `vue-tsc` step.
+10. **`@dnd-kit/react` / `@dnd-kit/vue` `0.5.3`** are below 1.0 and the lazy chunk is about 39 KB gzipped; kept on the recommendation from round 7, never explicitly confirmed.
+11. **Still open from earlier rounds:** the new upload and image-editor CSS classes, built-in auth HTML as data, render hooks as data, the relation manager pagination check and the two reorder-route holes ("Known gaps after round 6").
+
+**Known weak spots in the tests**
+
+- `43a7ef6` does not build the React bundle on its own (a staged file move without its import change; fixed by the next commit).
+- `FieldsTest` › "reorders key-value rows from the handle with the keyboard in the browser" failed once in the round 12 full run and passed alone three times; `MixedInstallTest` and `UploadsTest` are the older flakes.
+- No Vue browser walk for: the column manager's apply and reset buttons, grid group headers with checkboxes, FilePond reordering, typing into the markdown editor.
+- Round 12's pixel comparison covered the dashboard, a table and a form with a modal; the wizard, rich editor toolbar, builder picker, date picker and global search results were not screenshot-compared.
+- One unexplained miss in a scripted Vue demo run: the notifications panel did not open right after closing global search with Escape; a repeat run opened it.
+
 ### Known gaps after round 8
 
 - **Vue front end:** since round 11 the Vue manifest matches React's; see "Vue adapter, round 11" → "Remaining gaps".
