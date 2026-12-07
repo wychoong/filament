@@ -161,6 +161,14 @@ class PageController
         }
 
         abort_unless(method_exists($host, 'callSchemaComponentMethod') && method_exists($host, 'getSchemaComponent'), 404);
+
+        // A component is looked up in the schemas the host has built. Livewire keeps the names of the schemas it built
+        // between requests; this request has built only what it touched (such as `form`), so the schema the key names
+        // (`content` for `content.rating`) is built first.
+        if (method_exists($host, 'getSchema')) {
+            $host->getSchema(Str::before($componentKey, '.'));
+        }
+
         $component = $host->getSchemaComponent($componentKey);
 
         abort_unless($component !== null, 404, 'The component was not found.');
