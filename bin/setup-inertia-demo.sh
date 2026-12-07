@@ -209,10 +209,8 @@ class DemoPanelProvider extends PanelProvider
                     'gray' => Color::Stone,
                 ])
                 ->font('Lora')
-                ->radius('xl')
-                ->density('compact')
                 ->tokens(
-                    ['background' => 'oklch(0.96 0.02 85)', 'card' => 'oklch(0.995 0.006 85)'],
+                    ['radius' => 'xl', 'density' => 'compact', 'background' => 'oklch(0.96 0.02 85)', 'card' => 'oklch(0.995 0.006 85)'],
                     dark: ['background' => 'oklch(0.17 0.03 250)', 'card' => 'oklch(0.23 0.035 250)'],
                 );
         }
