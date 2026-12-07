@@ -15,6 +15,7 @@ use Filament\Support\SupportServiceProvider;
 use Filament\Tables\TablesServiceProvider;
 use Filament\Tests\Fixtures\Inertia\Providers\ReactPanelProvider;
 use Filament\Tests\Fixtures\Models\User;
+use Filament\Tests\Inertia\SendsInertiaVersion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\ServiceProvider as InertiaLaravelServiceProvider;
 use Orchestra\Testbench\Concerns\WithWorkbench;
@@ -27,6 +28,7 @@ use Orchestra\Testbench\TestCase as BaseTestCase;
 abstract class InertiaOnlyTestCase extends BaseTestCase
 {
     use RefreshDatabase;
+    use SendsInertiaVersion;
     use WithWorkbench;
 
     protected function setUp(): void

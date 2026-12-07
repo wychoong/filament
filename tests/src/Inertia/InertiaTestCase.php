@@ -12,6 +12,8 @@ use RuntimeException;
 
 class InertiaTestCase extends TestCase
 {
+    use SendsInertiaVersion;
+
     protected function getPackageProviders($app): array
     {
         return [
