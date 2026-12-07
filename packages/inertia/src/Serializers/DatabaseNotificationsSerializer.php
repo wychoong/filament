@@ -37,10 +37,16 @@ class DatabaseNotificationsSerializer
             return null;
         }
 
+        $isInSidebar = $panel->getDatabaseNotificationsPosition() === DatabaseNotificationsPosition::Sidebar;
+
         return [
-            'position' => ($panel->getDatabaseNotificationsPosition() === DatabaseNotificationsPosition::Sidebar) ? 'sidebar' : 'topbar',
+            'position' => $isInSidebar ? 'sidebar' : 'topbar',
             'pollingInterval' => static::getIntervalInMilliseconds($this->notifications->getPollingInterval()),
             ...$this->summarize(),
+            // The sidebar's trigger is a row with a label (`sidebar.database-notifications-trigger`), the top bar's an
+            // icon button with the count in its corner (`topbar.database-notifications-trigger`).
+            'label' => __('filament-panels::layout.actions.open_database_notifications.label'),
+            'triggerBadgeClass' => (new FilamentComponentAttributeBag)->color(BadgeComponent::class, 'primary')->class(['fi-badge', $isInSidebar ? 'fi-size-md' : 'fi-size-xs'])->get('class'),
             'unreadBadgeClass' => (new FilamentComponentAttributeBag)->color(BadgeComponent::class, 'primary')->class(['fi-badge fi-size-xs'])->get('class'),
             'heading' => __('filament-notifications::database.modal.heading'),
             'unreadLabel' => __('filament-notifications::database.modal.unread_label'),
@@ -51,7 +57,7 @@ class DatabaseNotificationsSerializer
             'emptyHeading' => __('filament-notifications::database.modal.empty.heading'),
             'emptyDescription' => __('filament-notifications::database.modal.empty.description'),
             'icons' => [
-                'trigger' => Frontend::icon(Heroicon::OutlinedBell, PanelsIconAlias::TOPBAR_OPEN_DATABASE_NOTIFICATIONS_BUTTON),
+                'trigger' => Frontend::icon(Heroicon::OutlinedBell, $isInSidebar ? PanelsIconAlias::SIDEBAR_OPEN_DATABASE_NOTIFICATIONS_BUTTON : PanelsIconAlias::TOPBAR_OPEN_DATABASE_NOTIFICATIONS_BUTTON),
                 'empty' => Frontend::icon(Heroicon::OutlinedBellSlash, NotificationsIconAlias::DATABASE_MODAL_EMPTY_STATE),
                 'close' => Frontend::icon(Heroicon::OutlinedXMark),
             ],

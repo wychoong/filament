@@ -83,14 +83,34 @@ const onWindowContainerClick = (event: MouseEvent) => {
 
 <template>
     <div class="fi-no-database">
+        <!-- A row in the sidebar's footer, with a label and the count (`sidebar.database-notifications-trigger`). -->
         <button
+            v-if="notifications.position === 'sidebar'"
             type="button"
-            :class="[
-                'fi-icon-btn fi-size-md fi-color-gray',
-                notifications.position === 'sidebar'
-                    ? 'fi-sidebar-database-notifications-btn'
-                    : 'fi-topbar-database-notifications-btn',
-            ]"
+            class="fi-sidebar-database-notifications-btn"
+            @click="open"
+        >
+            <Icon :icon="notifications.icons.trigger" size="lg" />
+
+            <span class="fi-sidebar-database-notifications-btn-label">{{
+                notifications.label
+            }}</span>
+
+            <span
+                v-if="summary.unreadCount > 0"
+                class="fi-sidebar-database-notifications-btn-badge-ctn"
+            >
+                <span :class="notifications.triggerBadgeClass">{{
+                    summary.unreadCount
+                }}</span>
+            </span>
+        </button>
+
+        <!-- An icon button in the top bar, with the count in its corner (`topbar.database-notifications-trigger`). -->
+        <button
+            v-else
+            type="button"
+            class="fi-icon-btn fi-size-md fi-color-gray fi-topbar-database-notifications-btn"
             :title="summary.triggerLabel"
             :aria-label="summary.triggerLabel"
             @click="open"
@@ -98,7 +118,7 @@ const onWindowContainerClick = (event: MouseEvent) => {
             <Icon :icon="notifications.icons.trigger" size="lg" />
 
             <div v-if="summary.unreadCount > 0" class="fi-icon-btn-badge-ctn">
-                <span :class="notifications.unreadBadgeClass">{{
+                <span :class="notifications.triggerBadgeClass">{{
                     summary.unreadCount
                 }}</span>
             </div>

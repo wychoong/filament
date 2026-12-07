@@ -10,6 +10,8 @@ export type DatabaseNotificationsNode = {
     pollingInterval: number | null
     unreadCount: number
     triggerLabel: string
+    label: string
+    triggerBadgeClass: string
     unreadBadgeClass: string
     heading: string
     unreadLabel: string

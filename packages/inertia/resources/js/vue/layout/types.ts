@@ -27,7 +27,10 @@ export type LayoutNode = {
     sidebarCollapseLabel: string
     user: { name: string; avatarUrl: string; avatarAlt: string }
     userMenu: {
+        position: 'topbar' | 'sidebar'
         label: string
+        triggerLabel: string
+        icons: { toggle: string | null }
         itemsBeforeThemeSwitcher: UserMenuItem[]
         itemsAfterThemeSwitcher: UserMenuItem[]
         themeSwitcher: ThemeSwitcherNode | null

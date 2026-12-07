@@ -70,28 +70,47 @@ export function DatabaseNotifications({
 
     return (
         <div className="fi-no-database">
-            <button
-                type="button"
-                className={classNames(
-                    'fi-icon-btn fi-size-md fi-color-gray',
-                    config.position === 'sidebar'
-                        ? 'fi-sidebar-database-notifications-btn'
-                        : 'fi-topbar-database-notifications-btn',
-                )}
-                title={summary.triggerLabel}
-                aria-label={summary.triggerLabel}
-                onClick={open}
-            >
-                <Icon icon={config.icons.trigger} size="lg" />
+            {config.position === 'sidebar' ? (
+                // A row in the sidebar's footer, with a label and the count (`sidebar.database-notifications-trigger`).
+                <button
+                    type="button"
+                    className="fi-sidebar-database-notifications-btn"
+                    onClick={open}
+                >
+                    <Icon icon={config.icons.trigger} size="lg" />
 
-                {summary.unreadCount > 0 && (
-                    <div className="fi-icon-btn-badge-ctn">
-                        <span className={config.unreadBadgeClass}>
-                            {summary.unreadCount}
+                    <span className="fi-sidebar-database-notifications-btn-label">
+                        {config.label}
+                    </span>
+
+                    {summary.unreadCount > 0 && (
+                        <span className="fi-sidebar-database-notifications-btn-badge-ctn">
+                            <span className={config.triggerBadgeClass}>
+                                {summary.unreadCount}
+                            </span>
                         </span>
-                    </div>
-                )}
-            </button>
+                    )}
+                </button>
+            ) : (
+                // An icon button in the top bar, with the count in its corner (`topbar.database-notifications-trigger`).
+                <button
+                    type="button"
+                    className="fi-icon-btn fi-size-md fi-color-gray fi-topbar-database-notifications-btn"
+                    title={summary.triggerLabel}
+                    aria-label={summary.triggerLabel}
+                    onClick={open}
+                >
+                    <Icon icon={config.icons.trigger} size="lg" />
+
+                    {summary.unreadCount > 0 && (
+                        <div className="fi-icon-btn-badge-ctn">
+                            <span className={config.triggerBadgeClass}>
+                                {summary.unreadCount}
+                            </span>
+                        </div>
+                    )}
+                </button>
+            )}
 
             {isOpen && (
                 <PageContext.Provider

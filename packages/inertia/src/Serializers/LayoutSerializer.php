@@ -3,6 +3,7 @@
 namespace Filament\Inertia\Serializers;
 
 use Filament\Actions\Action;
+use Filament\Enums\UserMenuPosition;
 use Filament\Facades\Filament;
 use Filament\Inertia\Hosts\HostLifecycle;
 use Filament\Navigation\NavigationGroup;
@@ -157,8 +158,17 @@ class LayoutSerializer
             })
             ->values();
 
+        $userName = Filament::getUserName(Filament::auth()->user());
+
         return [
+            // In the sidebar (the default without a top bar) the trigger shows the user's name and a chevron, and the
+            // menu opens above it (`user-menu`).
+            'position' => ($panel->getUserMenuPosition() === UserMenuPosition::Sidebar) ? 'sidebar' : 'topbar',
             'label' => __('filament-panels::layout.actions.open_user_menu.label'),
+            'triggerLabel' => filled($userName) ? $userName : __('filament-panels::layout.actions.open_user_menu.label'),
+            'icons' => [
+                'toggle' => Frontend::icon(Heroicon::ChevronUp, PanelsIconAlias::USER_MENU_TOGGLE_BUTTON),
+            ],
             'itemsBeforeThemeSwitcher' => $items->where('isBeforeThemeSwitcher', true)->values()->all(),
             'itemsAfterThemeSwitcher' => $items->where('isBeforeThemeSwitcher', false)->values()->all(),
             'themeSwitcher' => ($panel->hasDarkMode() && (! $panel->isDarkModeForced()) && $panel->hasThemeSwitcher()) ? [

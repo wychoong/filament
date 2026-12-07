@@ -37,7 +37,10 @@ export type LayoutNode = {
     sidebarCollapseLabel: string
     user: { name: string; avatarUrl: string; avatarAlt: string }
     userMenu: {
+        position: 'topbar' | 'sidebar'
         label: string
+        triggerLabel: string
+        icons: { toggle: string | null }
         itemsBeforeThemeSwitcher: UserMenuItem[]
         itemsAfterThemeSwitcher: UserMenuItem[]
         themeSwitcher: {
@@ -220,7 +223,7 @@ function Topbar({
                         />
                     )}
 
-                    {layout.userMenu && (
+                    {layout.userMenu?.position === 'topbar' && (
                         <UserMenu layout={layout} menu={layout.userMenu} />
                     )}
                 </div>
@@ -247,12 +250,6 @@ function Sidebar({ layout, isOpen }: { layout: LayoutNode; isOpen: boolean }) {
                 {layout.globalSearch?.position === 'sidebar' && (
                     <GlobalSearch search={layout.globalSearch} />
                 )}
-
-                {layout.databaseNotifications?.position === 'sidebar' && (
-                    <DatabaseNotifications
-                        notifications={layout.databaseNotifications}
-                    />
-                )}
             </div>
 
             <nav aria-label={layout.navigationLabel} className="fi-sidebar-nav">
@@ -266,6 +263,35 @@ function Sidebar({ layout, isOpen }: { layout: LayoutNode; isOpen: boolean }) {
                     ))}
                 </ul>
             </nav>
+
+            <SidebarFooter layout={layout} />
+        </div>
+    )
+}
+
+/**
+ * The database notifications and the user menu when they are in the sidebar (the default for a panel without a top
+ * bar), below the navigation, as the Blade sidebar renders them.
+ */
+function SidebarFooter({ layout }: { layout: LayoutNode }) {
+    const notifications =
+        layout.databaseNotifications?.position === 'sidebar'
+            ? layout.databaseNotifications
+            : null
+    const userMenu =
+        layout.userMenu?.position === 'sidebar' ? layout.userMenu : null
+
+    if (!notifications && !userMenu) {
+        return null
+    }
+
+    return (
+        <div className="fi-sidebar-footer">
+            {notifications && (
+                <DatabaseNotifications notifications={notifications} />
+            )}
+
+            {userMenu && <UserMenu layout={layout} menu={userMenu} />}
         </div>
     )
 }
@@ -399,6 +425,8 @@ function UserMenu({
     menu: NonNullable<LayoutNode['userMenu']>
 }) {
     const [isOpen, setIsOpen] = useState(false)
+    // In the sidebar the trigger shows the user's name, and the menu opens above it.
+    const isInSidebar = menu.position === 'sidebar'
 
     const renderItems = (items: UserMenuItem[]) =>
         items.length > 0 && (
@@ -419,7 +447,7 @@ function UserMenu({
                 <div className="fi-dropdown-trigger">
                     <PopoverTrigger
                         type="button"
-                        aria-label={menu.label}
+                        aria-label={isInSidebar ? menu.triggerLabel : menu.label}
                         className="fi-user-menu-trigger"
                     >
                         <img
@@ -428,15 +456,32 @@ function UserMenu({
                             loading="lazy"
                             className="fi-avatar fi-circular fi-size-md fi-user-avatar"
                         />
+
+                        {isInSidebar && (
+                            <>
+                                <span className="fi-user-menu-trigger-text">
+                                    {layout.user.name}
+                                </span>
+
+                                <Icon icon={menu.icons.toggle} />
+                            </>
+                        )}
                     </PopoverTrigger>
                 </div>
 
                 <PopoverContent
-                    side="bottom"
+                    side={isInSidebar ? 'top' : 'bottom'}
                     align="end"
                     sideOffset={8}
                     role="menu"
                     className="fi-dropdown-panel"
+                    // In the sidebar the menu is as wide as its trigger, as in the Blade sidebar, where the panel is
+                    // laid out inside the footer; this one is positioned against the viewport.
+                    style={
+                        isInSidebar
+                            ? { width: 'max(14rem, var(--anchor-width))' }
+                            : undefined
+                    }
                 >
                     {renderItems(menu.itemsBeforeThemeSwitcher)}
 

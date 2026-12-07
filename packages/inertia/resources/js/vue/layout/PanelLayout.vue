@@ -115,7 +115,7 @@ onBeforeUnmount(() => {
                 </slot>
 
                 <UserMenu
-                    v-if="layout.userMenu"
+                    v-if="layout.userMenu?.position === 'topbar'"
                     :layout="layout"
                     :menu="layout.userMenu"
                 />
@@ -153,16 +153,6 @@ onBeforeUnmount(() => {
                         <GlobalSearch :search="layout.globalSearch" />
                     </slot>
 
-                    <slot
-                        v-if="
-                            layout.databaseNotifications?.position === 'sidebar'
-                        "
-                        name="databaseNotifications"
-                    >
-                        <DatabaseNotifications
-                            :notifications="layout.databaseNotifications"
-                        />
-                    </slot>
                 </div>
 
                 <nav
@@ -178,6 +168,33 @@ onBeforeUnmount(() => {
                         />
                     </ul>
                 </nav>
+
+                <!-- The database notifications and the user menu when they are in the sidebar (the default for a panel
+                     without a top bar), below the navigation, as the Blade sidebar renders them. -->
+                <div
+                    v-if="
+                        layout.databaseNotifications?.position === 'sidebar' ||
+                        layout.userMenu?.position === 'sidebar'
+                    "
+                    class="fi-sidebar-footer"
+                >
+                    <slot
+                        v-if="
+                            layout.databaseNotifications?.position === 'sidebar'
+                        "
+                        name="databaseNotifications"
+                    >
+                        <DatabaseNotifications
+                            :notifications="layout.databaseNotifications"
+                        />
+                    </slot>
+
+                    <UserMenu
+                        v-if="layout.userMenu?.position === 'sidebar'"
+                        :layout="layout"
+                        :menu="layout.userMenu"
+                    />
+                </div>
             </div>
         </template>
 
