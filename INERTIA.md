@@ -1096,24 +1096,29 @@ Two surface variables, read by the CSS with defaults equal to the colours the su
 
 **Proof that defaults did not move.** The same three pages (dashboard, task list, task edit with the delete modal open) in light and dark, at deviceScaleFactor 2, in the React demo and in a Livewire-only demo, were captured before the change and after it (with the rebuilt CSS published by `filament:assets`) and compared pixel by pixel with Pillow (`ImageChops.difference`): 10 of the 12 pairs are identical; in the two form-modal pairs of each install the only differing pixels are one table cell, the comment's relative time ("1 minute ago" → "4 minutes ago"), checked by cropping it. The browser tests below also check the default computed values (radii, white card, `gray-900` dark card, 36px controls, Inter) on Livewire, React and Vue panels.
 
-### Token set and PHP API (as shipped)
+### Token set and PHP API
+
+Round 12 shipped `->radius()`, `->density()` and `->tokens()` side by side; after it they became one `->tokens()` call (see "After round 12"). The API as it is now:
 
 ```php
 $panel
     ->colors(['primary' => Color::Emerald, 'gray' => Color::Stone]) // unchanged: the palette, all neutrals included
     ->font('Lora')                                                   // unchanged; ->monoFont(), ->serifFont() too
-    ->radius('xl')                     // 'none' | 'sm' | 'md' | 'lg' (default) | 'xl' | 'full', or a CSS length
-    ->density('compact')               // 'compact' (0.2rem) | 'default' (0.25rem) | 'comfortable' (0.3rem), or a CSS length
     ->tokens(
-        ['background' => 'oklch(0.96 0.02 85)', 'card' => 'oklch(0.995 0.006 85)'],
+        [
+            'radius' => 'xl',          // 'none' | 'sm' | 'md' | 'lg' (default) | 'xl' | 'full', or a CSS length
+            'density' => 'compact',    // 'compact' (0.2rem) | 'default' (0.25rem) | 'comfortable' (0.3rem), or a CSS length
+            'background' => 'oklch(0.96 0.02 85)',
+            'card' => 'oklch(0.995 0.006 85)',
+        ],
         dark: ['background' => 'oklch(0.17 0.03 250)', 'card' => 'oklch(0.23 0.035 250)'],
     );
 ```
 
-- `radius()` sets `--radius-lg`; `--radius-sm`, `--radius-md` and `--radius-xl` are `calc(R * 0.5)`, `calc(R * 0.75)` and `calc(R * 1.5)`, the ratios of Filament's defaults, so `radius('lg')` gives exactly the default radii and `none` gives square corners everywhere. Pills (`rounded-full`) stay round.
-- `density()` sets Tailwind's `--spacing`. Everything on the spacing scale follows, icons and control heights included; font sizes do not.
-- `tokens()` sets the surface colours, `background` (the page) and `card` (every surface listed above). Light values apply in light mode only, `dark:` values in dark mode only; a token not given for a mode keeps the default there. Calls add up, later values winning.
-- All accept closures. An unknown token name throws `InvalidArgumentException` naming the valid ones (when called, or when a closure is evaluated); a value containing `;`, `{`, `}`, `<`, `>`, `\` or a comment throws too, so a value cannot end the declaration or the `<style>` element.
+- `radius` sets `--radius-lg`; `--radius-sm`, `--radius-md` and `--radius-xl` are `calc(R * 0.5)`, `calc(R * 0.75)` and `calc(R * 1.5)`, the ratios of Filament's defaults, so `radius('lg')` gives exactly the default radii and `none` gives square corners everywhere. Pills (`rounded-full`) stay round.
+- `density` sets Tailwind's `--spacing`. Everything on the spacing scale follows, icons and control heights included; font sizes do not.
+- `background` (the page) and `card` (every surface listed above) are the surface colours. Light values apply in light mode only, `dark:` values in dark mode only; a token not given for a mode keeps the default there. `radius` and `density` apply to both modes, so they are only accepted in the first array (in `dark:` they throw, naming the token). Calls add up, later values winning.
+- The whole array, or any value in it, may be a closure. An unknown token name throws `InvalidArgumentException` naming the valid ones (when called, or when a closure is evaluated); a value containing `;`, `{`, `}`, `<`, `>`, `\` or a comment throws too, so a value cannot end the declaration or the `<style>` element.
 - Code: `Filament\Panel\Concerns\HasThemeTokens` (on `Panel`, so driver-neutral; nothing loads Livewire). `getThemeTokensHtml()` (internal, also on `FilamentManager`) renders one `<style>` block, with the CSP nonce when one is set, after Filament's stylesheets; the Livewire layout (`layout/base.blade.php`) and the Inertia root view (`app.blade.php`) both print it. **A panel that sets no token emits nothing**, so its HTML is unchanged:
 
 ```html
@@ -1161,6 +1166,14 @@ All run after the last code commit (the demo's `--themed`); only this documentat
 - PHPStan on the changed PHP files: no errors in the package code (`HasThemeTokens`, `Panel`, `FilamentManager`, the facade); the new Pest file reports the usual Pest `$this` errors (6: `actingAs()`, `get()`, `->not`), as the other Pest files do. `vendor/bin/pint --dirty`: passed.
 - **Demo**, React (default), `--vue` and `--without-inertia`, each at defaults and with `--themed`, driven in Chromium against `php artisan serve` at deviceScaleFactor 2, light and dark: the dashboard, the task list and the task edit page with the delete modal open; no console errors. Screenshots in the session scratchpad (not committed): `demo-r12-{react,vue,livewire}-{default,themed}-{light,dark}-{dashboard,table,form-modal}.png`, plus `demo-r12-vue-custom-theme.png` and `demo-r12-react-custom-theme-themed.png` for the custom theme check (the React one was taken after switching the Vue demo's provider to `->react()` by hand, so the demo's own components, built for Vue, show the "not available" placeholder there). The demo applications were deleted afterwards.
 
+## After round 12: one `tokens()` call, the panel in the asset version, the sidebar footer
+
+Three changes the user asked for after round 12.
+
+- **One `tokens()` call.** `radius()` and `density()` are removed from `HasThemeTokens`; `radius` and `density` are token names in the first array of `tokens()`, with the same presets, CSS-length escape and derived variables (`--radius-sm/md/lg/xl`, `--spacing`). They apply to both modes, so giving one in `dark:` throws (`MODE_INDEPENDENT_TOKENS`), when called or when a closure is evaluated. Closures are accepted for the whole array or a single value; values are checked as before (unknown names list `radius, density, background, card`). The emitted `<style>` block is unchanged. `getRadius()` and `getDensity()` remain as getters reading the tokens. Updated: `ThemeTokensTest` (two new tests: a later call replacing the radius, and the radius and density refused in dark mode), the demo script's `--themed`, and the round 12 section above. No scaffold stub mentioned the methods.
+- **The panel in the asset version** (open decision 1). `Filament\Inertia\Http\Middleware\HandleInertiaRequests::version()` prefixes Inertia's version with the current panel's ID (`react`, or `react:{hash}` when the application has an asset version). An Inertia visit to another panel then sends the first panel's version, and Inertia answers with a `409` and `X-Inertia-Location`, a full page load that renders the new panel's root view (colours, tokens, fonts, theme, import map, component map); visits within a panel are unchanged. Tests: `AssetVersionTest` (the version per panel, the prefix on an application version, a visit within a panel, a visit from each panel to the other). The test cases (`InertiaTestCase`, `InertiaOnlyTestCase`) send the version a client would send with an Inertia request that has none (`SendsInertiaVersion`: the version of the panel the URL's route belongs to), since every Inertia `GET` without it is now a version mismatch.
+- **Sidebar footer.** With the database notifications or the user menu in the sidebar (the default without a top bar), React and Vue rendered the notifications as the top bar's icon button in the sidebar header (the count floating at the button's corner, away from the bell) and no user menu at all, so a panel with `->topbar(false)` had no way to log out. Both front ends now render `fi-sidebar-footer` below the navigation, as the Blade sidebar does: the notifications as the sidebar's row (bell, "Notifications" label, count in a medium badge; `sidebar.database-notifications-trigger`) and the user menu with the sidebar trigger (avatar, name, chevron; the menu opens above it). The layout props gained `userMenu.position`, `userMenu.triggerLabel` and `userMenu.icons.toggle`, and the notifications `label` and `triggerBadgeClass` (medium in the sidebar, extra small in the top bar's icon button); the sidebar's trigger uses the sidebar's icon alias.
+
 ## Open questions after the proof of concept
 
 ### Upload method signatures (decided for the proof of concept, open afterwards)
@@ -1172,9 +1185,9 @@ Round 6 step 1 settled the proof of concept's arrangement (confirmed by the user
 3. **Open question.** After the proof of concept, either move the three methods (`saveUploadedFile()`, `getUploadedFileNameForStorage()`, `removeUploadedFile()`) off the shared base onto per-driver classes with real types on both (a Livewire field typed `TemporaryUploadedFile`, an Inertia field typed `UploadedFile`), at the cost that the Inertia field would no longer be a `BaseFileUpload` / `FileUpload` (so `instanceof FileUpload` checks, `configureUsing()` on the shared class and the container binding described in round 3 change), or take the signature break (widening the base to `UploadedFile`) in a major version, with an upgrade note for overrides.
 4. **Third-party fields extending `BaseFileUpload` directly, in an Inertia panel**, need: no override of `saveUploadedFile()` / `getUploadedFileNameForStorage()` typed with Livewire's class, or an untyped one (otherwise the override is skipped for Inertia files and the neutral implementation runs); no `saveUploadedFileUsing()` / `getUploadedFileNameForStorageUsing()` closures typed with Livewire's class (they throw a `TypeError` with the Inertia file; the media library plugin's does); the neutral contract's `getTemporaryDiskName()` / `getTemporaryPath()` instead of Livewire's private properties; and a React component registered under their view name, unless they extend `FileUpload` and keep its rendering.
 
-### Later: one `->tokens([...])` call instead of individual methods (user decision, not implemented)
+### One `->tokens([...])` call instead of individual methods (user decision, implemented after round 12)
 
-Round 12 shipped `->radius()`, `->density()` and `->tokens()` side by side. The user decided the token API should be a single call; the proof of concept keeps what round 12 shipped, and this is the change to make afterwards.
+Round 12 shipped `->radius()`, `->density()` and `->tokens()` side by side. The user decided the token API should be a single call; it was made after round 12 (see "After round 12"), as specified here.
 
 ```php
 $panel
@@ -1217,7 +1230,7 @@ Collected from the round reports so they are in one place. The detail is in each
 
 **Open decisions (with the recommendation given to the user; none is decided)**
 
-1. **Force a full load when the panel changes**, by including the panel ID in the Inertia asset version. Recommended: yes; it fixes colours, tokens and both maps at once.
+1. **Force a full load when the panel changes**, by including the panel ID in the Inertia asset version. Recommended: yes; it fixes colours, tokens and both maps at once. **Decided and done after round 12** (see "After round 12").
 2. **`foreground`, `border` and `muted` tokens.** They are gray shades across roughly 200 rules. Recommended: keep them on `->colors(['gray' => …])`.
 3. **Type scale (`--text-*`, `--font-weight-*`) in `tokens()`.** Works without a CSS change; left out to keep the set small. No recommendation.
 4. **Token names and presets.** Names are shadcn-style without a prefix (`background`, `card`); density is 0.2 / 0.25 / 0.3rem. The agent's choices, to confirm or rename.
